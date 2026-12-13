@@ -132,8 +132,11 @@ struct LocationBookTests {
     @Test("Remove reports whether anything was removed")
     func remove() {
         var book = LocationBook(items: [SavedLocation(name: "A", coordinate: Coordinate(latitude: 0, longitude: 0))])
-        #expect(book.remove(named: "a"))
-        #expect(!book.remove(named: "a"))
+        // `remove` mutates, so call it outside the macro (#expect captures its operands immutably).
+        let removed = book.remove(named: "a")
+        let removedAgain = book.remove(named: "a")
+        #expect(removed)
+        #expect(!removedAgain)
     }
 
     @Test("Encodes and decodes; garbage gives an empty book")
