@@ -1,0 +1,146 @@
+import Testing
+import Foundation
+@testable import GhostedCore
+
+@Suite("GPX")
+struct GPXTests {
+    let pts = [Coordinate(latitude: 40.7128, longitude: -74.0060),
+               Coordinate(latitude: 40.7580, longitude: -73.9855)]
+
+    @Test("Export then parse round-trips to 6 decimals")
+    func roundTrip() throws {
+        let parsed = try GPX.parse(GPX.export(name: "Midtown", points: pts))
+        #expect(parsed.count == 2)
+        #expect(abs(parsed[0].latitude - 40.7128) < 1e-6)
+        #expect(abs(parsed[1].longitude - -73.9855) < 1e-6)
+    }
+
+    @Test("Names are XML-escaped")
+    func escaping() {
+        let xml = GPX.export(name: "A & B <c>", points: pts)
+        #expect(xml.contains("A &amp; B &lt;c&gt;"))
+    }
+
+    @Test("Accepts single quotes and route points")
+    func singleQuotesAndRoutePoints() throws {
+        let xml = "<gpx><rte><rtept lat='10.5' lon='20.25'><ele>3</ele></rtept></rte></gpx>"
+        let parsed = try GPX.parse(xml)
+        #expect(parsed == [Coordinate(latitude: 10.5, longitude: 20.25)])
+    }
+
+    @Test("Track points win over waypoints")
+    func trackWins() throws {
+        let xml = "<gpx><wpt lat=\"1\" lon=\"1\"/><trk><trkseg><trkpt lat=\"2\" lon=\"2\"/></trkseg></trk></gpx>"
+        #expect(try GPX.parse(xml) == [Coordinate(latitude: 2, longitude: 2)])
+    }
+
+    @Test("Out-of-range and missing attributes are rejected with the point number")
+    func invalid() {
+        #expect(throws: GPXError.invalidPoint(index: 0)) {
+            try GPX.parse("<gpx><trkpt lat=\"91\" lon=\"0\"/></gpx>")
+        }
+        #expect(throws: GPXError.invalidPoint(index: 1)) {
+            try GPX.parse("<gpx><trkpt lat=\"1\" lon=\"1\"/><trkpt lat=\"2\"/></gpx>")
+        }
+    }
+
+    @Test("A file with no points says so")
+    func empty() {
+        #expect(throws: GPXError.noPoints) { try GPX.parse("<gpx></gpx>") }
+    }
+
+    @Test("Similar tag names are not points")
+    func lookalikeTags() {
+        #expect(throws: GPXError.noPoints) { try GPX.parse("<gpx><trkptx lat=\"1\" lon=\"1\"/></gpx>") }
+    }
+}
+
+@Suite("Joystick")
+struct JoystickTests {
+    let start = Coordinate(latitude: 40, longitude: -75)
+
+    @Test("Full deflection north for 1 s moves one walking-speed step")
+    func movesNorth() {
+        var j = Joystick(start: start, mode: .walking)
+        j.steer(toward: 0, deflection: 1)
+        let p = j.step(dt: 1)
+        #expect(abs(Geo.haversine(start, p) - TravelMode.walking.speed) < 0.05)
+        #expect(p.latitude > start.latitude)
+    }
+
+    @Test("Centred stick does not move")
+    func centred() {
+        var j = Joystick(start: start)
+        j.steer(toward: 90, deflection: 0)
+        #expect(j.step(dt: 1) == start)
+    }
+
+    @Test("Long gaps are clamped so they can't become a jump")
+    func clampsStep() {
+        var j = Joystick(start: start, mode: .driving)
+        j.steer(toward: 90, deflection: 1)
+        let p = j.step(dt: 600)
+        #expect(Geo.haversine(start, p) <= TravelMode.driving.speed * Joystick.maxStep + 0.1)
+    }
+
+    @Test("Bad input is ignored and headings wrap")
+    func sanitises() {
+        var j = Joystick(start: start, heading: -90)
+        #expect(j.heading == 270)
+        j.steer(toward: .nan, deflection: 1)
+        #expect(j.heading == 270)
+        j.steer(toward: 450, deflection: 5)
+        #expect(j.heading == 90)
+        #expect(j.step(dt: .infinity) == start)
+    }
+
+    @Test("Modes are ordered by speed and each has a matching profile")
+    func modes() {
+        let speeds = TravelMode.allCases.map(\.speed)
+        #expect(speeds == speeds.sorted())
+        for m in TravelMode.allCases { #expect(m.profile.cruiseSpeed > 0) }
+        #expect(TravelMode.walking.profile.cruiseSpeed == TravelMode.walking.speed)
+    }
+
+    @Test("Teleport keeps heading and stops motion")
+    func teleport() {
+        var j = Joystick(start: start)
+        j.steer(toward: 45, deflection: 1)
+        let dest = Coordinate(latitude: 1, longitude: 1)
+        j.teleport(to: dest)
+        #expect(j.position == dest)
+        #expect(j.heading == 45)
+        #expect(j.step(dt: 1) == dest)
+    }
+}
+
+@Suite("LocationBook")
+struct LocationBookTests {
+    @Test("Upsert replaces by name, case-insensitively, keeping id and date")
+    func upsert() {
+        var book = LocationBook()
+        let original = SavedLocation(name: "Home", coordinate: Coordinate(latitude: 1, longitude: 1),
+                                     createdAt: Date(timeIntervalSince1970: 100))
+        book.upsert(original)
+        book.upsert(SavedLocation(name: " home ", coordinate: Coordinate(latitude: 2, longitude: 2)))
+        #expect(book.items.count == 1)
+        #expect(book.items[0].id == original.id)
+        #expect(book.items[0].createdAt == original.createdAt)
+        #expect(book.items[0].coordinate.latitude == 2)
+    }
+
+    @Test("Remove reports whether anything was removed")
+    func remove() {
+        var book = LocationBook(items: [SavedLocation(name: "A", coordinate: Coordinate(latitude: 0, longitude: 0))])
+        #expect(book.remove(named: "a"))
+        #expect(!book.remove(named: "a"))
+    }
+
+    @Test("Encodes and decodes; garbage gives an empty book")
+    func persistence() throws {
+        let book = LocationBook(items: [SavedLocation(name: "Pool", coordinate: Coordinate(latitude: 38.9, longitude: -77.1),
+                                                      createdAt: Date(timeIntervalSince1970: 1_700_000_000))])
+        #expect(LocationBook.decodeOrEmpty(try book.encoded()) == book)
+        #expect(LocationBook.decodeOrEmpty(Data("not json".utf8)).items.isEmpty)
+    }
+}

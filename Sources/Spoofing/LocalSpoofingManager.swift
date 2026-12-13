@@ -41,8 +41,8 @@ enum SpoofError: Error, LocalizedError, Equatable {
         case .tunnelDropped(let why): return "Developer tunnel dropped: \(why)"
         case .backendNotLinked:
             return "No native device backend is linked into this build, so nothing has been pushed to the "
-                 + "device. This is expected: the libimobiledevice bridge is behind the IDEVICE_FFI_ENABLED "
-                 + "flag and is off by default. See Sources/IdeviceFFI/ and XCODE.md."
+                 + "device. The IDevice framework is not linked into this build, so the real backend "
+                 + "(IdeviceNativeBackend) is not compiled in. See XCODE.md."
         }
     }
 }

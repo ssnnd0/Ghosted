@@ -1,0 +1,3 @@
+Sources/IdeviceFFI/idevice_shim.c
+Sources/IdeviceFFI/include/idevice_shim.h
+Sources/Spoofing/IdeviceFFIBackend.swift

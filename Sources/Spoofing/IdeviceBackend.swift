@@ -33,10 +33,10 @@ import Foundation
 ///
 /// ## The real bridge
 ///
-/// `IdeviceFFIBackend.swift` implements the same `DeveloperServicesBackend` protocol against the
-/// C shim in `Sources/IdeviceFFI/`, behind the `IDEVICE_FFI_ENABLED` compilation condition. It is
-/// off by default and has never been compiled — see that file's header. To use it, swap the one
-/// `IdeviceBackend()` in `SpoofingSession.init` for `IdeviceFFIBackend(ddiDirectory:)`.
+/// `IdeviceNativeBackend.swift` implements the same `DeveloperServicesBackend` protocol on top of
+/// jkcoxson/idevice. It compiles only when the `IDevice` framework is linked
+/// (`#if canImport(IDevice)`), and `SpoofingSession` picks it automatically in that case. Until
+/// then this backend stays in place so the app refuses to start instead of faking a session.
 ///
 /// ## This is an `actor`, not a `final class` with an `NSLock`
 ///
