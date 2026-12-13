@@ -1,0 +1,164 @@
+name: Build iOS App with native backend (experimental)
+
+# Builds jkcoxson/idevice for iOS, links it into Ghosted, and packages an unsigned IPA whose
+# SpoofingSession uses IdeviceNativeBackend instead of the backend that refuses to start.
+#
+# Run it by hand: Actions -> this workflow -> Run workflow. It is not triggered by pushes, so
+# the normal "Build iOS App (IPA)" workflow stays independent of it.
+#
+# STATUS: never run. The Swift was type-checked against the real idevice.h on Linux
+# (Tools/idevice-abi/typecheck-backend.sh); the iOS cross-build and the link step below were
+# written from the library's justfile and have not been tried. If a step fails, the log in the
+# "Ghosted-native-build-log" artifact has the compiler or linker output to work from.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # jkcoxson/idevice, pinned. Tools/idevice-abi/*.sh were verified against this commit; bump it
+  # deliberately and re-run them.
+  IDEVICE_REF: 49e95846aede47a819177fcd51fcfbf92f1087a1
+  IPHONEOS_DEPLOYMENT_TARGET_RUST: "17.0"
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Fetch idevice at the pinned commit
+        shell: bash
+        run: |
+          git init idevice
+          git -C idevice fetch --depth 1 https://github.com/jkcoxson/idevice "$IDEVICE_REF"
+          git -C idevice checkout FETCH_HEAD
+          git -C idevice log -1 --format='idevice %h %cd'
+
+      - name: Cache cargo build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            idevice/target
+          key: idevice-ios-${{ env.IDEVICE_REF }}
+
+      - name: Install Rust iOS target
+        shell: bash
+        run: rustup target add aarch64-apple-ios
+
+      - name: Build libidevice_ffi for iOS (device, arm64)
+        shell: bash
+        working-directory: idevice/ffi
+        run: |
+          # Same invocation as the library's own `just apple-build` device step.
+          export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$(xcrun --sdk iphoneos --show-sdk-path)"
+          export IPHONEOS_DEPLOYMENT_TARGET="$IPHONEOS_DEPLOYMENT_TARGET_RUST"
+          cargo build --release --target aarch64-apple-ios --features obfuscate
+
+      - name: Ask rustc which system libraries the static library needs
+        shell: bash
+        working-directory: idevice/ffi
+        run: |
+          export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$(xcrun --sdk iphoneos --show-sdk-path)"
+          export IPHONEOS_DEPLOYMENT_TARGET="$IPHONEOS_DEPLOYMENT_TARGET_RUST"
+          touch src/lib.rs   # force the final crate to be rebuilt so rustc prints the note again
+          cargo rustc --release --target aarch64-apple-ios --features obfuscate \
+            --lib --crate-type staticlib -- --print=native-static-libs 2>&1 | tee "$GITHUB_WORKSPACE/native-libs.log"
+          flags="$(grep -o 'native-static-libs:.*' "$GITHUB_WORKSPACE/native-libs.log" | head -1 | sed 's/native-static-libs: //')"
+          if [ -z "$flags" ]; then
+            echo "::warning::rustc printed no native-static-libs note; using a conservative default"
+            flags="-lresolv -lc++ -framework Security -framework CoreFoundation -framework SystemConfiguration"
+          fi
+          echo "Link flags: $flags"
+          echo "NATIVE_LIBS=$flags" >> "$GITHUB_ENV"
+
+      - name: Stage the library and its Swift module
+        shell: bash
+        run: |
+          mkdir -p .idevice/include .idevice/lib
+          cp idevice/ffi/idevice.h .idevice/include/idevice.h
+          cp idevice/swift/include/module.modulemap .idevice/include/module.modulemap
+          cp idevice/target/aarch64-apple-ios/release/libidevice_ffi.a .idevice/lib/
+          ls -lh .idevice/lib .idevice/include
+          grep -q 'location_simulation_set' .idevice/include/idevice.h \
+            || { echo "::error::idevice.h has no location_simulation_set"; exit 1; }
+
+      - name: Build Ghosted with the native backend linked
+        shell: bash
+        run: |
+          # Passing these on the command line (instead of editing the Xcode project) means the
+          # project still builds without the library, and `canImport(IDevice)` turns on only here.
+          xcodebuild \
+            -scheme Ghosted \
+            -configuration Release \
+            -derivedDataPath build \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_INCLUDE_PATHS="$GITHUB_WORKSPACE/.idevice/include" \
+            LIBRARY_SEARCH_PATHS="$GITHUB_WORKSPACE/.idevice/lib" \
+            OTHER_LDFLAGS="\$(inherited) -lidevice_ffi $NATIVE_LIBS" \
+            build 2>&1 | tee build.log
+
+      - name: Confirm the native backend was really compiled in
+        shell: bash
+        run: |
+          BIN="build/Build/Products/Release-iphoneos/Ghosted.app/Ghosted"
+          test -f "$BIN" || { echo "::error::no binary at $BIN"; exit 1; }
+          # If canImport(IDevice) had been false, the file compiles to nothing and the app would
+          # silently keep the backend that refuses to start. Fail loudly instead.
+          if nm "$BIN" 2>/dev/null | grep -q 'IdeviceNativeBackend' \
+             && nm "$BIN" 2>/dev/null | grep -q 'location_simulation_set'; then
+            echo "IdeviceNativeBackend and the idevice C API are both in the binary."
+          else
+            echo "::error::Native backend or libidevice_ffi is missing from the binary"
+            exit 1
+          fi
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          APP="build/Build/Products/Release-iphoneos/Ghosted.app"
+          rm -rf build/ipa && mkdir -p build/ipa/Payload
+          cp -R "$APP" build/ipa/Payload/
+          ( cd build/ipa && zip -qry "$GITHUB_WORKSPACE/Ghosted-native-unsigned.ipa" Payload )
+          ls -lh Ghosted-native-unsigned.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ghosted-native-IPA
+          path: Ghosted-native-unsigned.ipa
+          retention-days: 30
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ghosted-native-build-log
+          path: |
+            build.log
+            native-libs.log
+          retention-days: 14
+
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Native backend build"
+            echo "- **idevice**: \`$IDEVICE_REF\`"
+            echo "- **Link flags**: \`${NATIVE_LIBS:-not computed}\`"
+            echo ""
+            echo "A green run means the library cross-compiled, the app linked against it, and"
+            echo "IdeviceNativeBackend is present in the binary. It does **not** mean location"
+            echo "spoofing works: that needs a signed install on a real iPhone with Developer Mode,"
+            echo "a mounted developer disk image and a running loopback VPN."
+          } >> "$GITHUB_STEP_SUMMARY"
