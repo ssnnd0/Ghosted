@@ -1,16 +1,18 @@
 // The real device backend, built on jkcoxson/idevice (the library StikDebug uses).
 //
 // ==========================================================================================
-// STATUS: checked against the library's generated C header; NOT compiled as Swift, NOT run on
-// a device.
+// STATUS: type-checked against the real idevice.h; NOT built for iOS, NOT run on a device.
 // ==========================================================================================
-// Verified (Tools/idevice-abi/check.sh, against jkcoxson/idevice commit 49e9584):
-//   - every C function this file calls exists in the real `idevice.h`, with the parameter
-//     types and ownership rules described below (read from ffi/src/*.rs and the C example);
-//   - a pairing file of the right shape is accepted and a provider is created;
-//   - a refused connection returns error code 1, which `NativeFailure` maps to "unreachable".
-// Not verified: that this Swift compiles (no Swift toolchain was available), the full tunnel
-// chain, and anything involving a real iPhone.
+// Verified, on Linux with Swift 6.0.3 and idevice commit 49e9584:
+//   - this file type-checks under Swift 6 strict concurrency against the library's real,
+//     generated header (Tools/idevice-abi/typecheck-backend.sh), so every C call has the right
+//     argument and return types; a deliberately wrong argument type is rejected;
+//   - the C ownership rules below match the library's sources and example;
+//   - a pairing file of the right shape is accepted and a refused connection returns error
+//     code 1, which `NativeFailure` maps to "unreachable" (Tools/idevice-abi/check.sh).
+// Not verified: building against the iOS SDK, linking the iOS static library, the tunnel chain,
+// and anything involving a real iPhone. The "Build iOS App with native backend" workflow does
+// the first two; the rest needs a device.
 //
 // The file is gated on `canImport(IDevice)`. Until the `IDevice` XCFramework is linked into the
 // app target it compiles to nothing and `SpoofingSession` keeps using the refusing

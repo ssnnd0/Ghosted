@@ -7,7 +7,7 @@ using the app. **[D]** below means read from the code, **[U]** means not verifie
 
 | Capability | Vanish | Ghosted today | Status after this change |
 |---|---|---|---|
-| Actually moves the device location | Yes, no jailbreak | **Not yet verified.** Backend now written on jkcoxson/idevice (`IdeviceNativeBackend`), never compiled or run **[U]** | Written; C calls checked against the real header, never compiled or run on a device. |
+| Actually moves the device location | Yes, no jailbreak | **Not yet verified.** Backend now written on jkcoxson/idevice (`IdeviceNativeBackend`), not yet built for iOS or run on a device **[U]** | Written; type-checked against the real header (Swift 6, Linux). Not built for iOS or run on a device. |
 | Teleport to a picked place | Yes | Typed coordinates only | `Joystick.teleport(to:)`, `LocationBook` (saved places) |
 | Fake a drive | Yes | Yes, with camera-aware routing and stops/turn physics | Unchanged. Ghosted's strongest feature |
 | Walk / run / cycle presets | Common across the category | Driving profile only | `TravelMode` with matching `MovementProfile`s |

@@ -42,30 +42,38 @@ Only `Ghosted.xcscheme` is shared. Its Test action has **no testables** — the 
 [jkcoxson/idevice](https://github.com/jkcoxson/idevice) (MIT, the library StikDebug is built
 on). It is wrapped in `#if canImport(IDevice)`, so it does nothing until that module exists.
 
-**Status:** every C call was checked against the library's generated `idevice.h`, and
-`Tools/idevice-abi/check.sh` re-runs that check on any host. The Swift itself has never been
-compiled and nothing has run on a device.
+**What has been checked:** the file type-checks against the library's real generated header
+(`Tools/idevice-abi/typecheck-backend.sh`), and the C error behaviour it relies on was observed
+against the real library (`Tools/idevice-abi/check.sh`). **What has not:** building for iOS,
+linking, and running on a device.
 
-1. On a Mac with Rust and Xcode, clone idevice and build the XCFramework with its `justfile`
-   (`just xcframework`). It writes `swift/IDevice.xcframework` and `swift/bundle.zip`. Check
-   the repo's Releases page first; a prebuilt bundle may be published there.
-2. In Xcode, add `IDevice.xcframework` to the **Ghosted** app target (Frameworks, Libraries,
-   and Embedded Content). Its module map exposes `idevice.h` as the `IDevice` module.
-3. Build. If the compiler rejects a call in `IdeviceNativeBackend.swift`, compare it with the
-   generated `idevice.h`: this file was written from the Rust sources, not from the header.
-4. The library's default features (`full` + `aws-lc`) already include everything the backend
+### Easiest: the CI workflow
+
+Actions -> **Build iOS App with native backend (experimental)** -> Run workflow. It builds
+idevice for iOS, links it into the app with build settings passed on the command line (the
+Xcode project itself is unchanged), checks that `IdeviceNativeBackend` is in the binary, and
+uploads `Ghosted-native-unsigned.ipa`. It has never been run; if a step fails, the
+`Ghosted-native-build-log` artifact has the compiler or linker output.
+
+### By hand, on a Mac
+
+1. Build the device library (this is the library's own recipe):
+   `cd ffi && BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$(xcrun --sdk iphoneos --show-sdk-path)" IPHONEOS_DEPLOYMENT_TARGET=17.0 cargo build --release --target aarch64-apple-ios --features obfuscate`
+2. Put `ffi/idevice.h`, `swift/include/module.modulemap` and `libidevice_ffi.a` somewhere, then
+   build with `SWIFT_INCLUDE_PATHS` (the header and module map), `LIBRARY_SEARCH_PATHS` (the
+   `.a`) and `OTHER_LDFLAGS="$(inherited) -lidevice_ffi <flags>"`. The extra flags are whatever
+   `cargo rustc ... -- --print=native-static-libs` reports; the workflow shows how.
+3. The library's default features (`full` + `aws-lc`) already include everything the backend
    needs, including `tss`, which the disk-image mount uses to contact Apple's signing servers.
    Do not turn features off.
 
-What to check on a real iPhone, in order:
+### What to check on a real iPhone, in order
 
 - `LocalSpoofingManager.Config.loopbackHost` defaults to `10.7.0.1`, but idevice's own heartbeat
   example uses `10.7.0.2`. Use whichever address your loopback VPN app gives the device.
 - `ddiMounted()` treats a non-empty `image_mounter_copy_devices` list as "mounted".
 - idevice has a 5 second global timeout by default (`idevice_set_global_timeout`). A large
   disk-image upload may need it raised.
-- C `size_t` parameters (the mount lengths) import into Swift as `Int`, and `uintptr_t` ones as
-  `UInt`. The file uses that split; if the compiler disagrees, trust the compiler.
 
 ## Build Configuration
 
