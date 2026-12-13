@@ -12,7 +12,8 @@ import GhostedCore
 ///
 /// The five pieces are separate by design, and this is the only place they meet:
 ///
-/// - `IdeviceBackend`      — native bridge (state only; the idevice FFI is not wired yet)
+/// - `IdeviceNativeBackend` — real device bridge on jkcoxson/idevice, compiled only when the
+///                           `IDevice` framework is linked; otherwise `IdeviceBackend` (refuses)
 /// - `LocalSpoofingManager`— lifecycle state machine: pairing → DDI → channel → heartbeat
 /// - `RoutePlanner`         — turn start/end points into a camera-aware route
 /// - `RouteStreamer`        — 1 Hz clock around the portable `MovementSimulator`
@@ -72,10 +73,17 @@ final class SpoofingSession {
             .urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("DDI", isDirectory: true)
 
-        manager = LocalSpoofingManager(
-            backend: IdeviceBackend(),
-            config: LocalSpoofingManager.Config(ddiDirectory: ddi)
-        )
+        let config = LocalSpoofingManager.Config(ddiDirectory: ddi)
+
+        // The real backend exists only once the IDevice XCFramework is linked (see XCODE.md).
+        // Without it the app keeps the backend that refuses to start rather than pretending.
+        #if canImport(IDevice)
+        let backend: DeveloperServicesBackend = IdeviceNativeBackend(host: config.loopbackHost)
+        #else
+        let backend: DeveloperServicesBackend = IdeviceBackend()
+        #endif
+
+        manager = LocalSpoofingManager(backend: backend, config: config)
 
         let resolvedPlanner = planner ?? RoutePlanner.makeDefault(cameras: cameras)
         self.planner = resolvedPlanner

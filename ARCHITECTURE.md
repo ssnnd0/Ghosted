@@ -43,12 +43,11 @@ Ghosted/
 │   ├── Spoofing/
 │   │   ├── LocalSpoofingManager.swift   state machine, recovery, pairing store
 │   │   ├── IdeviceBackend.swift         state-tracking adapter; refuses rather than fakes a session
-│   │   ├── IdeviceFFIBackend.swift      libimobiledevice adapter — behind IDEVICE_FFI_ENABLED (off)
+│   │   ├── IdeviceNativeBackend.swift   real backend on jkcoxson/idevice — compiled only if `IDevice` is linked
 │   │   ├── URLSessionTransport.swift    URLSession → GhostedCore.HTTPTransport
 │   │   └── BackgroundKeepAlive.swift    silent audio + background location
 │   └── Alerts/
 │       └── ProximityAlertManager.swift
-├── Sources/IdeviceFFI/                 C shim over libimobiledevice — NOT in any build target
 ├── Ghosted/                            Info.plist, LaunchScreen.storyboard, Assets.xcassets
 ├── ExportOptions.plist                 for a *signed* local archive (xcodebuild -exportArchive)
 ├── Tests/GhostedTests/                 87 tests, GhostedCore only

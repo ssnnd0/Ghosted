@@ -109,7 +109,7 @@ injecting a type error and confirming the run failed. Its limits are documented 
 | 2 | ~~No test or CI type-check for the app layer~~ **CLOSED** | `Tools/IOSTypeCheck/check.sh` type-checks the iOS-only layer against stub SDK modules on any host, wired into `.github/workflows/app-typecheck.yml`. |
 | 3 | No Messages extension target | A `.stickersiconset` would be inert; there is no `com.apple.product-type.app-extension` target to consume it. |
 | 4 | macOS + watchOS entries in `AppIcon.appiconset` | 20 PNGs, 1.27 MB, for platforms this project has no target for (`TARGETED_DEVICE_FAMILY = 1`). `actool` skips them, so they are dead weight rather than a build error. Measured, not estimated. |
-| 5 | `IdeviceBackend` is a state skeleton, not a bridge | It models the state machine `LocalSpoofingManager` needs but calls no FFI. The app will reach `.ready` and then push nothing to the real location service. |
+| 5 | Real device backend is unverified | **[U]** `IdeviceNativeBackend` (jkcoxson/idevice) replaces the earlier libimobiledevice shim, whose C calls were not checked against any real header and which could not run inside an iOS app. It is written from idevice's Rust sources (commit 49e9584), compiled only when the `IDevice` framework is linked, and has never been built or run. `IdeviceBackend` remains the fallback and refuses to start a session. |
 
 **Closed this pass:** spoofing/alert layers in no target; missing `UIBackgroundModes`;
 the duplicate `Config/Info.plist`; the superseded `MovementController` duplicate; the

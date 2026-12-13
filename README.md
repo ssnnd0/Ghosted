@@ -17,8 +17,11 @@ Everything in this repo compiles and the test suite passes, but **it is still no
   on every push via `.github/workflows/app-typecheck.yml`; it complements, but does not
   replace, a real iOS build.
 - Device runtime contract: not implemented in compiled code; live validation must
-  happen on a real iPhone. `IdeviceBackend` is a state skeleton with no FFI behind it,
-  so the session reports that the backend is unavailable instead of claiming it is ready.
+  happen on a real iPhone. `IdeviceNativeBackend` implements the device path on
+  jkcoxson/idevice but has never been compiled; without the `IDevice` framework linked the app
+  uses `IdeviceBackend`, which refuses to start a session instead of claiming it is ready.
+
+See COMPARISON.md for how Ghosted lines up against Vanish and similar location changers.
 
 ## Architecture
 

@@ -27,7 +27,7 @@ let package = Package(
             name: "Ghosted",
             dependencies: ["GhostedCore"],
             path: "Sources",
-            exclude: ["GhostedCore", "IdeviceFFI"],
+            exclude: ["GhostedCore"],
             sources: ["Ghosted", "Spoofing", "Alerts"]
         ),
 

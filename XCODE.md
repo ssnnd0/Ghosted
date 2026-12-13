@@ -36,6 +36,37 @@ Only `Ghosted.xcscheme` is shared. Its Test action has **no testables** — the 
 `GhostedCore` tests live in `Tests/GhostedTests/` and run through SwiftPM
 (`swift test`), not `xcodebuild test`.
 
+## Linking the real device backend
+
+`Sources/Spoofing/IdeviceNativeBackend.swift` talks to the device through
+[jkcoxson/idevice](https://github.com/jkcoxson/idevice) (MIT, the library StikDebug is built
+on). It is wrapped in `#if canImport(IDevice)`, so it does nothing until that module exists.
+
+**Status:** every C call was checked against the library's generated `idevice.h`, and
+`Tools/idevice-abi/check.sh` re-runs that check on any host. The Swift itself has never been
+compiled and nothing has run on a device.
+
+1. On a Mac with Rust and Xcode, clone idevice and build the XCFramework with its `justfile`
+   (`just xcframework`). It writes `swift/IDevice.xcframework` and `swift/bundle.zip`. Check
+   the repo's Releases page first; a prebuilt bundle may be published there.
+2. In Xcode, add `IDevice.xcframework` to the **Ghosted** app target (Frameworks, Libraries,
+   and Embedded Content). Its module map exposes `idevice.h` as the `IDevice` module.
+3. Build. If the compiler rejects a call in `IdeviceNativeBackend.swift`, compare it with the
+   generated `idevice.h`: this file was written from the Rust sources, not from the header.
+4. The library's default features (`full` + `aws-lc`) already include everything the backend
+   needs, including `tss`, which the disk-image mount uses to contact Apple's signing servers.
+   Do not turn features off.
+
+What to check on a real iPhone, in order:
+
+- `LocalSpoofingManager.Config.loopbackHost` defaults to `10.7.0.1`, but idevice's own heartbeat
+  example uses `10.7.0.2`. Use whichever address your loopback VPN app gives the device.
+- `ddiMounted()` treats a non-empty `image_mounter_copy_devices` list as "mounted".
+- idevice has a 5 second global timeout by default (`idevice_set_global_timeout`). A large
+  disk-image upload may need it raised.
+- C `size_t` parameters (the mount lengths) import into Swift as `Int`, and `uintptr_t` ones as
+  `UInt`. The file uses that split; if the compiler disagrees, trust the compiler.
+
 ## Build Configuration
 
 ### iOS App Target
