@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ghosted — fluid flow prototype</title>
+<style>
+:root{--w:390px;--h:844px;--label:#0b0b0f;--l2:rgba(60,60,67,.62);--l3:rgba(60,60,67,.28);--sep:rgba(60,60,67,.14);
+--tint:#0a64d8;--alt:rgba(120,130,150,.75);--amber:#e08a00;--red:#ff3b30;--green:#28b14c;
+--glass:rgba(255,255,255,.62);--glass-hi:rgba(255,255,255,.85);--glass-edge:rgba(255,255,255,.7);--chipbg:rgba(120,120,128,.12);
+--map1:#eef1ec;--map2:#e1e8f2;--road:#fff;--spring:cubic-bezier(.22,1.25,.36,1);--ease:cubic-bezier(.32,.72,0,1)}
+.dark{--label:#f5f5f7;--l2:rgba(235,235,245,.62);--l3:rgba(235,235,245,.28);--sep:rgba(255,255,255,.1);
+--tint:#4aa3ff;--alt:rgba(140,150,170,.6);--amber:#ffb340;--red:#ff453a;--green:#30d158;
+--glass:rgba(28,28,32,.55);--glass-hi:rgba(44,44,50,.75);--glass-edge:rgba(255,255,255,.14);--chipbg:rgba(120,120,128,.24);
+--map1:#161b1a;--map2:#121722;--road:#262b33}
+@media (prefers-reduced-motion:reduce){:root{--spring:linear;--ease:linear}*{transition-duration:.01s!important;animation:none!important}}
+*{box-sizing:border-box;margin:0}
+body{font:15px -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;background:#7d7f86;color:var(--label);padding:24px;display:flex;gap:32px;align-items:flex-start}
+body.dark{background:#0c0c0e}
+.notes{color:#fff;max-width:320px;font-size:13px;line-height:1.5}.notes h1{font:600 18px system-ui;margin-bottom:8px}.notes button{margin:8px 6px 0 0;padding:6px 12px;border-radius:8px;border:0;font:600 13px system-ui}
+.phone{width:var(--w);height:var(--h);border-radius:54px;border:9px solid #000;position:relative;overflow:hidden;flex:none;background:var(--map1)}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:120px;height:34px;border-radius:20px;background:#000;z-index:20}
+/* map */
+.map{position:absolute;inset:0;background:linear-gradient(165deg,var(--map1),var(--map2));transition:transform .7s var(--ease)}
+.map svg{position:absolute;inset:0;width:100%;height:100%}
+[data-s=drive] .map{transform:scale(1.18) translateY(-40px)}
+.route{fill:none;stroke-linecap:round;transition:stroke .4s,stroke-width .4s,opacity .45s,stroke-dashoffset 1.1s var(--ease)}
+.r-draw{stroke-dasharray:900;stroke-dashoffset:900}
+[data-s=compare] .r-draw,[data-s=drive] .r-draw{stroke-dashoffset:0}
+.r-idle{opacity:1}[data-s=compare] .r-idle,[data-s=drive] .r-idle{opacity:0}
+.cam circle.halo{transform-box:fill-box;transform-origin:center;animation:pulse 2.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(.85);opacity:.22}50%{transform:scale(1.15);opacity:.1}}
+.me{transition:transform 1s var(--ease)}
+/* glass */
+.glass{background:var(--glass);backdrop-filter:blur(22px) saturate(1.8);-webkit-backdrop-filter:blur(22px) saturate(1.8);border:.5px solid var(--glass-edge);box-shadow:0 8px 30px rgba(0,0,0,.14),inset 0 1px 0 var(--glass-hi)}
+.fabs{position:absolute;right:14px;top:64px;z-index:6;display:flex;flex-direction:column;border-radius:22px;overflow:hidden;transition:opacity .35s,transform .5s var(--spring)}
+.fabs div{width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-size:17px}.fabs div+div{border-top:.5px solid var(--sep)}
+[data-s=drive] .fabs{opacity:0;transform:translateX(70px)}
+.pill{position:absolute;left:14px;top:64px;z-index:6;border-radius:18px;padding:8px 12px;font-size:12px;display:flex;gap:6px;align-items:center;transition:opacity .35s,transform .5s var(--spring)}
+[data-s=drive] .pill{opacity:0;transform:translateY(-30px)}
+/* top banner in drive */
+.banner{position:absolute;left:12px;right:12px;top:56px;z-index:7;border-radius:26px;padding:14px 18px;display:flex;gap:14px;align-items:center;transform:translateY(-140px);opacity:0;transition:transform .6s var(--spring),opacity .3s}
+[data-s=drive] .banner{transform:none;opacity:1}
+.num{font:600 28px -apple-system,system-ui;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+.alert{position:absolute;left:12px;right:12px;top:150px;z-index:7;border-radius:22px;padding:12px 16px;display:flex;gap:10px;align-items:center;font-weight:600;background:color-mix(in srgb,var(--amber) 88%,transparent);color:#1a1200;backdrop-filter:blur(12px);transform:scale(.9) translateY(-20px);opacity:0;transition:transform .55s var(--spring),opacity .3s}
+.alert.on{transform:none;opacity:1}.alert small{display:block;font-weight:400;opacity:.7}
+/* sheet */
+.sheet{position:absolute;left:8px;right:8px;bottom:8px;z-index:10;border-radius:38px;padding:8px 18px 18px;height:var(--sh,250px);transition:height .55s var(--spring),border-radius .4s;overflow:hidden;touch-action:none}
+.sheet.dragging{transition:none}
+.grab{width:38px;height:5px;border-radius:3px;background:var(--l3);margin:0 auto 12px;cursor:grab}
+.search{display:flex;align-items:center;gap:10px;background:var(--chipbg);border-radius:14px;height:44px;padding:0 14px;color:var(--l2)}
+.search b{color:var(--label);font-weight:500}
+.pane{position:absolute;left:18px;right:18px;top:110px;transition:opacity .35s var(--ease),transform .5s var(--spring)}
+.pane.off{opacity:0;transform:translateY(24px);pointer-events:none}
+.chips{display:flex;gap:8px;margin:0 0 12px}.chip{background:var(--chipbg);border-radius:16px;padding:7px 12px;font-size:13px}.chip.on{background:var(--tint);color:#fff}
+.sub{font-size:13px;color:var(--l2)}.ttl{font-weight:600}
+.btn{height:52px;border-radius:26px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:17px;color:#fff;background:var(--tint);cursor:pointer;transition:transform .2s var(--spring)}
+.btn:active{transform:scale(.96)}.btn.soft{background:var(--chipbg);color:var(--tint)}.btn.stop{background:var(--chipbg);color:var(--red)}
+.opt{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:20px;margin-bottom:6px;cursor:pointer;transition:background .3s,transform .3s var(--spring)}
+.opt.sel{background:color-mix(in srgb,var(--tint) 14%,transparent)}.opt:active{transform:scale(.98)}
+.opt .num{font-size:22px}
+.badge{border-radius:12px;padding:3px 9px;font-size:12px;font-weight:600;white-space:nowrap;background:color-mix(in srgb,var(--amber) 18%,transparent);color:var(--amber)}
+.badge.ok{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
+.slider{display:flex;align-items:center;gap:10px;margin:10px 4px 12px}.slider input{flex:1;accent-color:var(--tint)}
+.two{display:flex;gap:10px}.two .btn{flex:1}
+.stat{display:flex;justify-content:space-between;align-items:flex-end;margin:2px 2px 14px}
+.toast{position:absolute;left:50%;bottom:28px;transform:translate(-50%,120px);z-index:30;border-radius:20px;padding:10px 16px;font-size:13px;transition:transform .5s var(--spring)}
+.toast.on{transform:translate(-50%,0)}
+</style></head><body>
+<div class="phone glasshost" id="ph" data-s="idle">
+  <div class="island"></div>
+  <div class="map"><svg viewBox="0 0 360 780" preserveAspectRatio="none">
+    <g stroke="var(--road)" stroke-width="10" fill="none" stroke-linecap="round"><path d="M-10 150H380M-10 330H380M-10 520H380M80 -10V800M250 -10V800"/><path d="M-10 640 C100 600 260 700 380 620" stroke-width="7"/></g>
+    <path class="route r-idle" d="M60 560 C120 560 120 330 180 330 S260 150 320 150" stroke="var(--tint)" stroke-width="5" stroke-dasharray="1 10"/>
+    <path id="rf" class="route r-draw" d="M60 560 C120 560 120 330 180 330 S260 150 320 150" stroke="var(--alt)" stroke-width="6"/>
+    <path id="rb" class="route r-draw" d="M60 560 C100 520 90 380 180 330 S300 250 320 150" stroke="var(--alt)" stroke-width="6"/>
+    <path id="rl" class="route r-draw" d="M60 560 C80 620 220 620 260 560 S300 330 250 260 S300 170 320 150" stroke="var(--tint)" stroke-width="8"/>
+    <g id="cams"></g>
+    <g class="me" id="me"><circle r="16" fill="var(--tint)" opacity=".2"/><circle r="8" fill="var(--tint)" stroke="#fff" stroke-width="3"/></g>
+  </svg></div>
+  <div class="pill glass"><i style="width:8px;height:8px;border-radius:50%;background:var(--green)"></i>Local only · No account</div>
+  <div class="fabs glass"><div>➤</div><div>◫</div></div>
+  <div class="banner glass"><div class="num" id="left">8.6 km</div><div><div class="ttl" id="rname">Lowest exposure</div><div class="sub">Spoofing · arrives 10:31 PM</div></div></div>
+  <div class="alert" id="alert"><span>📷</span><div>Camera in 400 ft<small>Your route passes 190 m away</small></div></div>
+  <div class="sheet glass" id="sheet">
+    <div class="grab" id="grab"></div>
+    <div class="search" id="search">⌕ <span>Where to? <b id="dest"></b></span></div>
+    <div class="pane" id="p-idle" style="top:78px"><div class="chips"><span class="chip on">All cameras</span><span class="chip">Buffer zones</span><span class="chip">Saved</span></div>
+      <div class="sub" style="margin:0 2px 14px">4 cameras near this route. Compare a fast route with ones that avoid them.</div>
+      <div class="btn" onclick="go('compare')">Compare routes</div></div>
+    <div class="pane off" id="p-compare" style="top:92px">
+      <div class="opt" data-r="rf"><div style="flex:1"><div class="ttl">Fastest</div><div class="sub">9.1 km</div></div><div class="num">22 min</div><span class="badge">4 cameras</span></div>
+      <div class="opt" data-r="rb"><div style="flex:1"><div class="ttl">Balanced</div><div class="sub">9.8 km · +4 min</div></div><div class="num">26 min</div><span class="badge">2 cameras</span></div>
+      <div class="opt sel" data-r="rl"><div style="flex:1"><div class="ttl">Lowest exposure</div><div class="sub">11.4 km · +9 min</div></div><div class="num">31 min</div><span class="badge ok">1 unavoidable</span></div>
+      <div class="slider"><span class="sub">Avoid within</span><input type="range" min="25" max="1000" value="150" oninput="buf.textContent=this.value+' m'"><span class="sub" id="buf" style="width:52px;text-align:right">150 m</span></div>
+      <div class="sub" style="margin:0 2px 12px">Community-mapped cameras. New or mobile ones may be missing.</div>
+      <div class="two"><div class="btn soft" onclick="go('idle')">Cancel</div><div class="btn" onclick="go('drive')">Start Drive</div></div></div>
+    <div class="pane off" id="p-drive" style="top:26px">
+      <div class="stat"><div><div class="num">24 min</div><div class="sub">8.6 km left · 1 camera passed</div></div><div style="text-align:right"><div class="num">3.0×</div><div class="sub">sim speed</div></div></div>
+      <div class="two"><div class="btn soft" id="pz" onclick="this.textContent=this.textContent=='Pause'?'Resume':'Pause'">Pause</div><div class="btn stop" onclick="go('idle');toast('Real location restored')">End Drive</div></div></div>
+  </div>
+  <div class="toast glass" id="toast"></div>
+</div>
+<div class="notes"><h1>Ghosted — fluid flow</h1>
+<p>Tap through: <b>Compare routes → pick a route → Start Drive → End Drive</b>. Drag the grabber to move between sheet heights. One sheet carries the whole flow and changes shape instead of new screens stacking up.</p>
+<p>Motion follows the spec in docs/UI-DESIGN.md: spring sheets, routes that draw in, a map that zooms in for driving, controls that move out of the way. Reduce Motion turns all of it into fades.</p>
+<button onclick="document.body.classList.toggle('dark');document.documentElement.classList.toggle('dark')">Light / Dark</button><button onclick="w()">Width 375 / 440</button><button onclick="demo()">Play</button></div>
+<script>
+const $=id=>document.getElementById(id), ph=$('ph'), sheet=$('sheet');
+const H={idle:270,compare:520,drive:170};
+const camPts=[[150,330],[215,262],[300,200],[105,430]];
+$('cams').innerHTML=camPts.map(([x,y])=>`<g class="cam" transform="translate(${x} ${y})"><circle class="halo" r="26" fill="var(--amber)"/><path d="M0 0L24 -15L24 15Z" fill="var(--amber)" opacity=".35"/><circle r="6" fill="var(--amber)" stroke="#fff" stroke-width="2"/></g>`).join('');
+const start=[60,560];$('me').setAttribute('transform',`translate(${start})`);
+function pick(id){document.querySelectorAll('.opt').forEach(o=>o.classList.toggle('sel',o.dataset.r==id));
+  ['rf','rb','rl'].forEach(r=>{const e=$(r);e.style.stroke=r==id?'var(--tint)':'var(--alt)';e.style.strokeWidth=r==id?8:6;e.parentNode.appendChild(e)});}
+document.querySelectorAll('.opt').forEach(o=>o.onclick=()=>pick(o.dataset.r));
+let timer;
+function go(s){ph.dataset.s=s;sheet.style.setProperty('--sh',H[s]+'px');
+  ['idle','compare','drive'].forEach(p=>$('p-'+p).classList.toggle('off',p!=s));
+  $('search').style.opacity=s=='drive'?0:1;$('dest').textContent=s=='idle'?'':'40.7580, −73.9855';
+  const sel=document.querySelector('.opt.sel').dataset.r;['rf','rb','rl'].forEach(r=>$(r).style.opacity=(s=='drive'&&r!=sel)?0:1);
+  clearTimeout(timer);$('alert').classList.remove('on');
+  if(s=='drive'){const p=$(sel),L=p.getTotalLength(),pt=p.getPointAtLength(L*.32);$('me').setAttribute('transform',`translate(${pt.x} ${pt.y})`);$('rname').textContent=document.querySelector('.opt.sel .ttl').textContent;timer=setTimeout(()=>$('alert').classList.add('on'),900);setTimeout(()=>$('alert').classList.remove('on'),6000)}
+  else $('me').setAttribute('transform',`translate(${start})`);}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),2200)}
+// drag between detents
+let y0,h0;$('grab').onpointerdown=e=>{y0=e.clientY;h0=sheet.offsetHeight;sheet.classList.add('dragging');$('grab').setPointerCapture(e.pointerId)};
+$('grab').onpointermove=e=>{if(y0==null)return;sheet.style.setProperty('--sh',Math.max(120,Math.min(760,h0+(y0-e.clientY)))+'px')};
+$('grab').onpointerup=e=>{sheet.classList.remove('dragging');const h=sheet.offsetHeight,d=[170,250,470,720];sheet.style.setProperty('--sh',d.reduce((a,b)=>Math.abs(b-h)<Math.abs(a-h)?b:a)+'px');y0=null};
+function w(){const r=document.documentElement.style,n=r.getPropertyValue('--w')=='375px';r.setProperty('--w',n?'440px':'375px');r.setProperty('--h',n?'956px':'812px')}
+function demo(){go('idle');setTimeout(()=>go('compare'),900);setTimeout(()=>pick('rb'),2100);setTimeout(()=>pick('rl'),2900);setTimeout(()=>go('drive'),3900);setTimeout(()=>{go('idle');toast('Real location restored')},8500)}
+go('idle');
+const q=location.hash;if(q.includes('dark')){document.body.classList.add('dark');document.documentElement.classList.add('dark')}
+if(q.includes('375')){document.documentElement.style.setProperty('--w','375px');document.documentElement.style.setProperty('--h','812px')}
+if(q.includes('440')){document.documentElement.style.setProperty('--w','440px');document.documentElement.style.setProperty('--h','956px')}
+const st=q.match(/s=(\w+)/);if(st)go(st[1]);
+</script></body></html>
