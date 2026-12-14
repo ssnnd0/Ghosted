@@ -1,6 +1,9 @@
 # Ghosted — iPhone UI design (final)
 
-Status: **final design**, not built. Nothing in `Sources/` has changed.
+Status: **built in UIKit** (Map and Setup tabs, Drive mode, camera inspector). Type-checked against
+stubs and compiled by the macOS IPA job; **not yet run on a simulator or device.** Code:
+`Sources/Ghosted/{MapViewController,SheetViews,MapSupport,DriveViewController,CameraInspectorViewController,SetupViewController,Theme,AppModel}.swift`,
+comparison logic in `Sources/GhostedCore/RouteComparison.swift`.
 - Mock: `docs/ui/final.html` (open in a browser). Stills: `docs/ui/final-1.png` … `final-6.png`, and
   `final-all.png` for all six together.
 - Earlier explorations (single-sheet flow, five directions, first mocks) are in `docs/ui/explorations/`
@@ -95,28 +98,25 @@ The flow should feel like one continuous surface, not a stack of screens.
 - Status never by colour alone. VoiceOver labels on icon buttons and pins. Reduce Motion: no
   animated route drawing.
 
-## Dependencies on the app layer (required, not present today)
-- **Route options.** `RoutePlanner.plan` returns one route. Comparison needs it to return the
-  fastest provider candidate, the `AvoidanceRouter` result, and a balanced pick (fewest exposure
-  hits among the provider's alternatives), each scored with `ExposureAnalyzer`.
-- **Turn-by-turn.** The final Drive screen shows maneuvers ("Right onto W 48th St"). `RouteCandidate`
-  has no maneuver steps today, so the providers' step data (OSRM `steps=true`, Valhalla maneuvers,
-  GraphHopper instructions) must be parsed. Until then the banner falls back to the next camera.
-- **Progress and failures.** Expose route progress and terminal stream errors (`RouteStreamer` stops
-  silently after repeated sink errors), or the map freezes and never shows Blocked.
-- **Map.** The app has no map view yet; this design needs `MKMapView` (or MapLibre) in the app target.
-- **Alert lifetime and distance.** Clear the alert when passed; pass `alertRadiusMeters` to
-  `ProximityAlertManager` and rebuild it on change.
-- **Start gating.** Gate Start on "a route can be started", not `canStart` (after a plan failure
-  the phase stays `.ready`).
-- **Camera import.** Reload the index and rebuild the planner and alert manager after import.
+## App-layer status
+Done:
+- **Route options.** `RoutePlanner.compare` returns Fastest / Balanced / Private, scored by
+  `RouteComparison` (GhostedCore, tested). Options that are the same route say so.
+- **Progress and failures.** `RouteStreamer` reports every accepted update and why a run ended
+  (arrival, or the stream failing); Drive shows both.
+- **Map.** `MKMapView` with muted standard style, camera pins (clustered, visible region only),
+  route lines with time bubbles, buffer circles.
+- **Alert distance and voice.** `alertRadiusMeters` and `speakAlerts` reach `ProximityAlertManager`.
+- **Start gating.** `SpoofingSession.canDrive`.
+- **Camera import.** Setup imports a GeoJSON file and rebuilds the planner and alerts.
 
-## Implementation plan (not done)
-1. Map tab: `MapViewController` with `MKMapView` and a sheet controller; Drive mode as a modal.
-2. `RoutePlanner.compare(from:to:)` returning scored options; tests in GhostedCore.
-3. Setup tab from the existing audit, plus Privacy & data.
-4. Extend `Tools/IOSTypeCheck/Stubs/UIKit.swift` (and a MapKit stub) or the type-check job fails.
-5. Check on a simulator or device at 375 and 440 pt, light/dark, largest accessibility size.
+Still open:
+- **Turn-by-turn.** Provider step data is not parsed, so the Drive banner shows the next camera,
+  and route details say steps are unavailable.
+- **Route drawing animation.** MapKit's polyline renderer has no stroke-end animation; routes fade in.
+- **Buffer trade-off.** The buffer setting does not yet show its time cost.
+- **Report camera.** Needs a DeFlock account flow; left out.
 
 ## Not verified
-No Swift toolchain or iOS simulator was available here, so nothing native was built or run.
+Nothing has been run on a simulator or device: layout at 375/440 pt, light/dark, the largest text
+size, VoiceOver and the device-session flow all still need a check.

@@ -1,0 +1,213 @@
+// Stub MapKit for the type-check harness. NOT part of any shipped product.
+// Only the surface the Map tab and Drive mode use (MapSupport, MapViewController,
+// DriveViewController).
+//
+// Fidelity notes:
+//   * MKMapView and the annotation views are UIViews, so they are main-actor isolated like UIKit.
+//   * MKAnnotation's `title`/`subtitle` are optional protocol requirements in Objective-C; the
+//     stub gives them defaults so a conforming class need not declare them, as on device.
+//   * MKLocalSearch and its Response are *not* main-actor isolated here, so the call from the
+//     map screen is checked under the stricter assumption.
+
+@_exported import UIKit
+@_exported import CoreLocation
+
+public struct MKCoordinateSpan: Sendable {
+    public var latitudeDelta: CLLocationDegrees
+    public var longitudeDelta: CLLocationDegrees
+    public init(latitudeDelta: CLLocationDegrees, longitudeDelta: CLLocationDegrees) {
+        self.latitudeDelta = latitudeDelta
+        self.longitudeDelta = longitudeDelta
+    }
+}
+
+public struct MKCoordinateRegion: Sendable {
+    public var center: CLLocationCoordinate2D
+    public var span: MKCoordinateSpan
+    public init(center: CLLocationCoordinate2D, span: MKCoordinateSpan) {
+        self.center = center
+        self.span = span
+    }
+    public init(center: CLLocationCoordinate2D, latitudinalMeters: CLLocationDistance, longitudinalMeters: CLLocationDistance) {
+        self.center = center
+        self.span = MKCoordinateSpan(latitudeDelta: 0, longitudeDelta: 0)
+    }
+}
+
+public protocol MKAnnotation: NSObjectProtocol {
+    var coordinate: CLLocationCoordinate2D { get }
+    var title: String? { get }
+    var subtitle: String? { get }
+}
+extension MKAnnotation {
+    public var title: String? { nil }
+    public var subtitle: String? { nil }
+}
+
+public protocol MKOverlay: MKAnnotation {}
+
+open class MKShape: NSObject, MKAnnotation {
+    open var title: String?
+    open var subtitle: String?
+    open var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D() }
+}
+
+open class MKPointAnnotation: MKShape {
+    private var _coordinate = CLLocationCoordinate2D()
+    open override var coordinate: CLLocationCoordinate2D {
+        get { _coordinate }
+        set { _coordinate = newValue }
+    }
+}
+
+open class MKMultiPoint: MKShape {}
+open class MKPolyline: MKMultiPoint, MKOverlay {
+    public convenience init(coordinates: UnsafePointer<CLLocationCoordinate2D>, count: Int) { self.init() }
+}
+open class MKCircle: MKShape, MKOverlay {
+    public convenience init(center: CLLocationCoordinate2D, radius: CLLocationDistance) { self.init() }
+}
+
+@MainActor open class MKClusterAnnotation: NSObject, MKAnnotation {
+    nonisolated public var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D() }
+    open var memberAnnotations: [any MKAnnotation] { [] }
+}
+
+public enum MKOverlayLevel: Int, Sendable { case aboveRoads, aboveLabels }
+
+@MainActor open class MKOverlayRenderer: NSObject {
+    public init(overlay: any MKOverlay) { super.init() }
+}
+open class MKOverlayPathRenderer: MKOverlayRenderer {
+    open var fillColor: UIColor?
+    open var strokeColor: UIColor?
+    open var lineWidth: CGFloat = 0
+    open var lineCap: CGLineCap = .round
+    open var lineJoin: CGLineJoin = .round
+}
+open class MKPolylineRenderer: MKOverlayPathRenderer {
+    public init(polyline: MKPolyline) { super.init(overlay: polyline) }
+}
+open class MKCircleRenderer: MKOverlayPathRenderer {
+    public init(circle: MKCircle) { super.init(overlay: circle) }
+}
+
+public struct MKFeatureDisplayPriority: RawRepresentable, Sendable {
+    public let rawValue: Float
+    public init(rawValue: Float) { self.rawValue = rawValue }
+    public static let required = MKFeatureDisplayPriority(rawValue: 1000)
+    public static let defaultHigh = MKFeatureDisplayPriority(rawValue: 750)
+    public static let defaultLow = MKFeatureDisplayPriority(rawValue: 250)
+}
+public struct MKAnnotationViewZPriority: RawRepresentable, Sendable {
+    public let rawValue: Float
+    public init(rawValue: Float) { self.rawValue = rawValue }
+    public static let max = MKAnnotationViewZPriority(rawValue: 1000)
+    public static let defaultSelected = MKAnnotationViewZPriority(rawValue: 1000)
+    public static let defaultUnselected = MKAnnotationViewZPriority(rawValue: 500)
+    public static let min = MKAnnotationViewZPriority(rawValue: 0)
+}
+public enum MKAnnotationViewCollisionMode: Int, Sendable { case rectangle, circle, none }
+public enum MKFeatureVisibility: Int, Sendable { case adaptive, hidden, visible }
+
+open class MKAnnotationView: UIView {
+    public init(annotation: (any MKAnnotation)?, reuseIdentifier: String?) { super.init(frame: .zero) }
+    public override init(frame: CGRect) { super.init(frame: frame) }
+    public required init?(coder: NSCoder) { fatalError() }
+    open var annotation: (any MKAnnotation)?
+    open var displayPriority: MKFeatureDisplayPriority = .required
+    open var zPriority: MKAnnotationViewZPriority = .defaultUnselected
+    open var collisionMode: MKAnnotationViewCollisionMode = .rectangle
+    open var clusteringIdentifier: String?
+}
+
+open class MKMarkerAnnotationView: MKAnnotationView {
+    open var markerTintColor: UIColor?
+    open var glyphImage: UIImage?
+    open var glyphText: String?
+    open var titleVisibility: MKFeatureVisibility = .adaptive
+    open var subtitleVisibility: MKFeatureVisibility = .adaptive
+}
+
+public final class MKPointOfInterestFilter: NSObject, Sendable {
+    public static let includingAll = MKPointOfInterestFilter()
+    public static let excludingAll = MKPointOfInterestFilter()
+}
+
+@MainActor open class MKMapConfiguration: NSObject {
+    public enum ElevationStyle: Int, Sendable { case flat, realistic }
+}
+open class MKStandardMapConfiguration: MKMapConfiguration {
+    public enum EmphasisStyle: Int, Sendable { case `default`, muted }
+    public init(elevationStyle: ElevationStyle, emphasisStyle: EmphasisStyle) { super.init() }
+    open var pointOfInterestFilter: MKPointOfInterestFilter?
+    open var showsTraffic: Bool = false
+}
+open class MKHybridMapConfiguration: MKMapConfiguration {
+    public init(elevationStyle: ElevationStyle) { super.init() }
+}
+
+@MainActor open class MKMapCamera: NSObject {
+    public init(lookingAtCenter centerCoordinate: CLLocationCoordinate2D, fromDistance distance: CLLocationDistance,
+                pitch: CGFloat, heading: CLLocationDirection) { super.init() }
+}
+
+@MainActor public protocol MKMapViewDelegate: NSObjectProtocol {
+    func mapView(_ mapView: MKMapView, rendererFor overlay: any MKOverlay) -> MKOverlayRenderer
+    func mapView(_ mapView: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView?
+    func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool)
+    func mapView(_ mapView: MKMapView, didSelect annotation: any MKAnnotation)
+}
+extension MKMapViewDelegate {
+    public func mapView(_ mapView: MKMapView, rendererFor overlay: any MKOverlay) -> MKOverlayRenderer { MKOverlayRenderer(overlay: overlay) }
+    public func mapView(_ mapView: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView? { nil }
+    public func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {}
+    public func mapView(_ mapView: MKMapView, didSelect annotation: any MKAnnotation) {}
+}
+
+open class MKMapView: UIView {
+    weak open var delegate: (any MKMapViewDelegate)?
+    open var preferredConfiguration: MKMapConfiguration = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .default)
+    open var region = MKCoordinateRegion(center: CLLocationCoordinate2D(), span: MKCoordinateSpan(latitudeDelta: 0, longitudeDelta: 0))
+    open var camera: MKMapCamera = MKMapCamera(lookingAtCenter: CLLocationCoordinate2D(), fromDistance: 0, pitch: 0, heading: 0)
+    open var showsBuildings: Bool = true
+    open var showsCompass: Bool = true
+    open var showsScale: Bool = false
+    open var isPitchEnabled: Bool = true
+    open var annotations: [any MKAnnotation] { [] }
+    open var overlays: [any MKOverlay] { [] }
+    open func setRegion(_ region: MKCoordinateRegion, animated: Bool) {}
+    open func register(_ viewClass: AnyClass?, forAnnotationViewWithReuseIdentifier identifier: String) {}
+    open func dequeueReusableAnnotationView(withIdentifier identifier: String, for annotation: any MKAnnotation) -> MKAnnotationView {
+        MKAnnotationView(annotation: annotation, reuseIdentifier: identifier)
+    }
+    open func addAnnotation(_ annotation: any MKAnnotation) {}
+    open func addAnnotations(_ annotations: [any MKAnnotation]) {}
+    open func removeAnnotation(_ annotation: any MKAnnotation) {}
+    open func removeAnnotations(_ annotations: [any MKAnnotation]) {}
+    open func addOverlay(_ overlay: any MKOverlay, level: MKOverlayLevel) {}
+    open func removeOverlays(_ overlays: [any MKOverlay]) {}
+    open func deselectAnnotation(_ annotation: (any MKAnnotation)?, animated: Bool) {}
+    open func showAnnotations(_ annotations: [any MKAnnotation], animated: Bool) {}
+    open func convert(_ point: CGPoint, toCoordinateFrom view: UIView?) -> CLLocationCoordinate2D { CLLocationCoordinate2D() }
+}
+
+open class MKPlacemark: NSObject {
+    open var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D() }
+}
+open class MKMapItem: NSObject {
+    open var placemark: MKPlacemark { MKPlacemark() }
+}
+
+open class MKLocalSearch: NSObject {
+    open class Request: NSObject {
+        public override init() {}
+        open var naturalLanguageQuery: String?
+        open var region = MKCoordinateRegion(center: CLLocationCoordinate2D(), span: MKCoordinateSpan(latitudeDelta: 0, longitudeDelta: 0))
+    }
+    open class Response: NSObject {
+        open var mapItems: [MKMapItem] { [] }
+    }
+    public init(request: Request) {}
+    open func start() async throws -> Response { Response() }
+}

@@ -94,6 +94,29 @@ struct RoutePlanner: Sendable {
         )
     }
 
+    /// Plans the three options the comparison sheet shows: Fastest, Balanced and Private.
+    ///
+    /// One plain provider call for the alternatives, plus the avoidance search when there is a
+    /// camera index. An avoidance failure does not fail the comparison: the provider's own
+    /// alternatives are still worth showing, and they are scored the same way.
+    func compare(from origin: Coordinate,
+                 to destination: Coordinate) async throws -> [ScoredRoute] {
+        let alternatives = try await provider.routes(from: origin, to: destination,
+                                                     via: [], alternatives: true)
+        var avoided: (route: RouteCandidate, vias: [Coordinate])?
+        if cameras.count > 0 {
+            let router = AvoidanceRouter(provider: provider, cameras: cameras, config: config)
+            if let outcome = try? await router.route(from: origin, to: destination) {
+                avoided = (outcome.route, outcome.vias)
+            }
+        }
+        let analyzer = cameras.count > 0 ? ExposureAnalyzer(index: cameras, radius: config.radius) : nil
+        let options = RouteComparison.options(alternatives: alternatives, avoided: avoided,
+                                              analyzer: analyzer, anchors: [origin, destination])
+        guard !options.isEmpty else { throw RouterError.noRoute }
+        return options
+    }
+
     /// Reads the planned route against the index without calling the router — used to show the
     /// user what a straight route would cost before they commit to streaming it.
     func previewExposure(of polyline: [Coordinate]) -> RouteExposureStatus {
@@ -150,6 +173,20 @@ struct PlannedRoute: Sendable {
             ? "\(Int(distanceMeters.rounded())) m"
             : String(format: "%.1f km", km)
         return "\(distanceText) · ~\(minutes) min · \(pointCount) points"
+    }
+}
+
+extension PlannedRoute {
+    /// A comparison option the user chose to drive.
+    init(option: ScoredRoute) {
+        self.init(polyline: option.candidate.polyline,
+                  distanceMeters: option.distanceMeters,
+                  durationSeconds: option.durationSeconds,
+                  cameraHits: option.hits.map(\.camera),
+                  viaWaypoints: option.vias,
+                  routeCalls: 0,
+                  avoidanceApplied: !option.vias.isEmpty,
+                  message: "\(option.kind.title) route; \(Format.count(option.cameraCount, "camera")) on it.")
     }
 }
 #endif
