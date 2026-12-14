@@ -9,7 +9,7 @@ Ghosted is a Swift package and iOS app shell for route-aware, camera-aware locat
 
 Everything in this repo compiles and the test suite passes, but **it is still not a working app.** See AUDIT.md.
 
-- Core library: builds clean under Swift 6. 136 unit tests in 20 suites, all passing.
+- Core library: builds clean under Swift 6. 157 unit tests in 25 suites (static count; not re-run since the last verified pass).
 - App shell, spoofing, and alert sources are included in both the Xcode app target and the
   SwiftPM `Ghosted` library product used by xtool. iOS-only sources are guarded so host
   SwiftPM builds retain the non-iOS app stub.
@@ -94,7 +94,7 @@ The live runtime contract is defined by these requirements:
 These checks cover the portable logic and the iOS-only app source:
 
 ```bash
-swift test                        # 136 tests, 20 suites, all against GhostedCore
+swift test                        # 157 tests, 25 suites, all against GhostedCore
 Tools/IOSTypeCheck/check.sh 6     # type-check Sources/Spoofing, Sources/Alerts, GhostedApp
 python3 Tools/validate-pbxproj.py # check the Xcode project file for structural errors
 ```
