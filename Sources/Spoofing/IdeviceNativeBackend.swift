@@ -368,6 +368,11 @@ actor IdeviceNativeBackend: DeveloperServicesBackend {
             return phase == .mount
                 ? SpoofError.ddiMountFailed(native.description)
                 : SpoofError.tunnelDropped(native.description)
+        @unknown default:
+            // GhostedCore is built for distribution, so the compiler requires this.
+            return phase == .mount
+                ? SpoofError.ddiMountFailed(native.description)
+                : SpoofError.tunnelDropped(native.description)
         }
     }
 
