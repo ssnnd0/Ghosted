@@ -16,7 +16,8 @@ on:
 
 jobs:
   typecheck:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest is now 26.04, which lacks the libxml2.so.2 the 24.04 toolchain needs.
+    runs-on: ubuntu-24.04
 
     steps:
     - uses: actions/checkout@v4
@@ -62,7 +63,8 @@ jobs:
     # (request shape, response parsing) is asserted against hand-written fixtures. This job
     # re-runs those tests and additionally pins the provider contract, so a change to
     # `RouteProvider` that breaks an unimplemented conformance is caught without a device.
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest is now 26.04, which lacks the libxml2.so.2 the 24.04 toolchain needs.
+    runs-on: ubuntu-24.04
 
     steps:
     - uses: actions/checkout@v4

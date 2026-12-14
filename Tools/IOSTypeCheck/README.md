@@ -21,7 +21,7 @@ provides fast feedback on Linux without an iOS SDK, complementing the full Xcode
 ## How it works
 
 1. `swift build --target GhostedCore` — produces the `GhostedCore.swiftmodule` the app layer imports.
-2. Compiles `Stubs/*.swift` into fake `UIKit`, `CoreLocation`, `AVFoundation`, `Network` and
+2. Compiles `Stubs/*.swift` into fake `UIKit`, `MapKit`, `UniformTypeIdentifiers`, `CoreLocation`, `AVFoundation`, `Network` and
    `Security` modules. Each stub declares only the API surface these files actually touch.
 3. Copies the app-layer sources to a temp dir with `#if os(iOS)` rewritten to `#if true`.
 4. Runs `swiftc -typecheck -swift-version 6` over the copies against the stubs.
