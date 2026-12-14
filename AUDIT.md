@@ -13,7 +13,7 @@ fidelity. See that directory's README for the exact boundary.
 
 ## Build status
 
-- **[V]** `GhostedCore` and its 52 tests compile and **all 52 pass** under Swift 6.3.
+- **[D]** `GhostedCore` has 157 tests (25 suites), counted statically. The last verified run (52 tests, all passing under Swift 6.3) predates the current suite; CI cannot currently run `swift build` (libxml2 on the runner), so the full 157 are unverified.
 - **[V]** `Sources/Spoofing`, `Sources/Alerts` and the `#if os(iOS)` branch of
   `Sources/Ghosted` type-check clean under both `-swift-version 5` and `-swift-version 6`
   against the stub SDK. Not a build: no link, no codegen, no `@objc`.
@@ -78,7 +78,7 @@ Three things had to change to make them compile:
 2. **[D] A third superseded duplicate.** `Sources/Spoofing/MovementController` was an
    actor holding a private copy of the movement physics plus private `MovementProfile`
    and `MovementUpdate` types that **shadowed the tested ones**. `GhostedCore.MovementSimulator`
-   is the same algorithm made clock-free and seedable, covered by the 52 tests. The
+   is the same algorithm made clock-free and seedable, covered by five `MovementSimulator` tests in `GhostedTests.swift`. The
    actor version was deleted and replaced by `RouteStreamer`. This is the same
    pre/post-refactor pattern as the deleted `Sources/Routing/` copies.
 3. **[D] `UIBackgroundModes`.** `BackgroundKeepAlive` sets
@@ -201,7 +201,7 @@ did not catch this, because Xcode has all of it in one target. Both files are no
 
 ## Risk assessment
 - Program structure: **[D]** coherent; the core/app split is real and enforced by the target graph.
-- Core logic: **[V]** compiles and all 52 tests pass. This is the one layer with real test coverage.
+- Core logic: **[D]** 157 tests counted statically; the last verified run was 52 tests, all passing. This is the one layer with real test coverage.
 - App shell: **[V]** single entry point, no duplicated `@main`, and type-checks clean in both language modes.
 - Native device integration: **[U]** abstraction present and now compiled into the app, but the FFI is unwritten and nothing is hardware-validated.
 - Overall: **compiles, tested, type-checked — and still not a working app.** The gap is entirely device-bound.
