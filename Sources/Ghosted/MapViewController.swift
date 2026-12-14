@@ -73,7 +73,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             case .options, .loading:
                 // A drive that is still connecting would otherwise start the stale route.
                 self.driveTask?.cancel()
-                if self.presentedViewController == nil { self.findRoutes() }
+                // Re-plan underneath Settings too, so options are current when it closes;
+                // only a running drive keeps its route.
+                if !(self.presentedViewController is DriveViewController) { self.findRoutes() }
             default:
                 break
             }
