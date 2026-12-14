@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ghosted — iPhone UI prototype</title>
+<style>
+:root{--w:390px;--bg:#f2f2f7;--card:#fff;--label:#000;--l2:rgba(60,60,67,.6);--l3:rgba(60,60,67,.3);--sep:rgba(60,60,67,.18);--fill:rgba(120,120,128,.12);
+--tint:#5e5ce6;--green:#34c759;--orange:#ff9500;--red:#ff3b30;--bar:rgba(249,249,249,.94);--map1:#e4ebe3;--map2:#d6e0f0}
+.dark{--bg:#000;--card:#1c1c1e;--label:#fff;--l2:rgba(235,235,245,.6);--l3:rgba(235,235,245,.3);--sep:rgba(84,84,88,.6);--fill:rgba(120,120,128,.24);
+--tint:#7d7aff;--green:#30d158;--orange:#ff9f0a;--red:#ff453a;--bar:rgba(30,30,30,.94);--map1:#1f2a22;--map2:#1d2433}
+*{box-sizing:border-box;margin:0}
+body{font:15px -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;background:#8e8e93;padding:24px;color:var(--label)}
+body.dark{background:#111}
+h1{font:600 18px system-ui;color:#fff;margin-bottom:4px}p.n{color:#ddd;font-size:13px;margin-bottom:18px}
+.row{display:flex;gap:24px;align-items:flex-start}
+.cap{color:#fff;font:600 13px system-ui;margin:0 0 8px}
+.phone{width:var(--w);height:calc(var(--w)*2.16);background:var(--bg);border-radius:44px;overflow:hidden;position:relative;border:8px solid #000;display:flex;flex-direction:column}
+.island{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:110px;height:32px;border-radius:20px;background:#000;z-index:5}
+.status{height:54px;flex:none}
+.scroll{flex:1;overflow:hidden;padding:0 16px}
+.nav{padding:0 16px 6px;display:flex;justify-content:space-between;align-items:center;height:36px}
+.nav b{color:var(--tint);font-weight:400}
+.large{font:700 34px -apple-system,system-ui;letter-spacing:.3px;padding:0 16px 10px}
+.map{height:210px;border-radius:14px;position:relative;overflow:hidden;background:linear-gradient(135deg,var(--map1),var(--map2));margin-bottom:12px}
+.map svg{position:absolute;inset:0;width:100%;height:100%}
+.chip{position:absolute;left:10px;bottom:10px;right:10px;background:var(--bar);backdrop-filter:blur(20px);border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;font-size:15px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.sub{font-size:13px;color:var(--l2)}
+.group{background:var(--card);border-radius:12px;margin-bottom:8px;overflow:hidden}
+.cellrow{display:flex;align-items:center;min-height:44px;padding:0 14px;gap:12px}
+.cellrow+.cellrow{border-top:.5px solid var(--sep);margin-left:14px;padding-left:0}
+.cellrow .k{width:48px;color:var(--l2)}.cellrow .v{flex:1;font-variant-numeric:tabular-nums}
+.foot{font-size:13px;color:var(--l2);padding:0 16px 10px}
+.banner{background:color-mix(in srgb,var(--orange) 16%,var(--card));border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center;margin-bottom:10px;color:var(--label)}
+.banner b{color:var(--orange)}
+.btn{height:50px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:17px;gap:8px}
+.fill{background:var(--tint);color:#fff}.tinted{background:var(--fill);color:var(--tint)}.destr{background:var(--fill);color:var(--red)}
+.two{display:flex;gap:10px}.two .btn{flex:1}
+.slider{display:flex;align-items:center;gap:10px;padding:12px 14px}
+.track{flex:1;height:4px;background:var(--fill);border-radius:2px;position:relative}.track i{position:absolute;left:0;top:0;bottom:0;width:30%;background:var(--tint);border-radius:2px}
+.track u{position:absolute;left:30%;top:-12px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);margin-left:-14px}
+.tab{height:83px;flex:none;background:var(--bar);border-top:.5px solid var(--sep);display:flex;padding-top:7px}
+.tab div{flex:1;text-align:center;font-size:10px;color:var(--l2)}.tab div.on{color:var(--tint)}.tab span{display:block;font-size:22px;line-height:26px}
+.ic{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;flex:none;color:#fff}
+.ttl{font-weight:500}.small{font-size:13px;color:var(--l2)}
+.tg{position:fixed;right:24px;top:20px;z-index:9;display:flex;gap:8px}.tg button{padding:6px 12px;border-radius:8px;border:0;font:600 13px system-ui}
+</style></head><body>
+<div class="tg"><button onclick="document.body.classList.toggle('dark');document.documentElement.classList.toggle('dark')">Light / Dark</button><button onclick="var r=document.documentElement.style;r.setProperty('--w',r.getPropertyValue('--w')=='375px'?'440px':'375px')">Width 375 / 440</button></div>
+<h1>Ghosted — iPhone UI</h1><p class="n">Prototype of the native UIKit design in docs/UI-DESIGN.md. Web stand-in: SF Symbols and the system font are approximated; the real build uses UIKit system components.</p>
+<div class="row" id="r"></div>
+<script>
+const map=(route,pin,cams,chip='')=>`<div class="map"><svg viewBox="0 0 360 210" preserveAspectRatio="none"><g stroke="var(--l3)" stroke-width="6" fill="none" opacity=".5"><path d="M0 60H360M0 140H360M90 0V210M230 0V210"/></g>${route}${cams}${pin}</svg>${chip}</div>`;
+const camsSvg=`<g fill="var(--red)" opacity=".85"><circle cx="150" cy="105" r="16" opacity=".25"/><circle cx="150" cy="105" r="4"/><circle cx="265" cy="52" r="16" opacity=".25"/><circle cx="265" cy="52" r="4"/></g>`;
+const idleRoute=`<path d="M40 170 C100 170 120 60 200 60 S300 140 320 150" stroke="var(--tint)" stroke-width="4" stroke-dasharray="2 8" stroke-linecap="round" fill="none"/>`;
+const liveRoute=`<path d="M40 170 C100 170 120 60 200 60 S300 140 320 150" stroke="var(--tint)" stroke-width="4" stroke-linecap="round" fill="none" opacity=".35"/><path d="M40 170 C100 170 120 60 170 62" stroke="var(--tint)" stroke-width="5" stroke-linecap="round" fill="none"/>`;
+const pin=`<circle cx="170" cy="62" r="9" fill="var(--tint)" stroke="#fff" stroke-width="3"/>`;
+const tabs=(on)=>`<div class="tab">${[['◉','Drive'],['◎','Cameras'],['☑︎','Setup']].map((t,i)=>`<div class="${i==on?'on':''}"><span>${t[0]}</span>${t[1]}</div>`).join('')}</div>`;
+const shell=(cap,title,body,on,navR='')=>`<div><p class="cap">${cap}</p><div class="phone"><div class="island"></div><div class="status"></div><div class="nav"><span></span>${navR}</div><div class="large">${title}</div><div class="scroll">${body}</div>${tabs(on)}</div></div>`;
+const fields=`<div class="group"><div class="cellrow"><span class="k">From</span><span class="v">40.7128, −74.0060</span></div><div class="cellrow"><span class="k">To</span><span class="v">40.7580, −73.9855</span></div></div>`;
+var chip=(c,t,s)=>`<div class="chip"><i class="dot" style="background:var(--${c})"></i><div><div class="ttl">${t}</div><div class="sub">${s}</div></div></div>`;
+const drive_idle=shell('Drive · idle','Drive',map(idleRoute,'','',chip('l3','Not spoofing','Your real location is in use'))+fields+`<div class="foot">Plans a route that steers around known ALPR cameras.</div><div class="btn fill">Start Drive</div>`,0,'<b>Places</b>').replace('</div></div><div class="group">','</div></div><div class="group">');
+const drive_live=shell('Drive · streaming, camera ahead','Drive',map(liveRoute,pin,camsSvg,chip('green','Spoofing · 14.2 km left','2 cameras avoided · 0 on route'))+`<div class="banner"><span>📷</span><div><b>Camera 180 m ahead</b><div class="sub">Not on your route</div></div></div><div class="group"><div class="slider"><span class="sub">Speed</span><div class="track"><i></i><u></u></div><span style="font-variant-numeric:tabular-nums">3.0×</span></div></div><div class="two"><div class="btn tinted">Pause</div><div class="btn destr">End Drive</div></div>`,0,'<b>Places</b>');
+const drive_fail=shell('Drive · blocked / plan failed','Drive',`<div class="group" style="padding:16px;margin-top:4px"><div style="display:flex;gap:12px"><div class="ic" style="background:var(--red)">!</div><div><div class="ttl">Can’t start</div><div class="sub">Pairing file is missing or stale. Import a fresh one from a trusted computer.</div></div></div></div><div class="group"><div class="cellrow"><span class="ttl" style="color:var(--tint)">Open Setup</span><span style="margin-left:auto" class="sub">›</span></div></div>`+fields+`<div class="group" style="padding:12px 14px"><span class="ttl">No route is streaming.</span><div class="sub">Planning failed: no route found. You can drive the built-in demo route instead.</div><div class="ttl" style="color:var(--tint);margin-top:8px">Use demo route</div></div><div class="btn fill" style="opacity:.4">Start Drive</div>`,0,'<b>Places</b>');
+const row=(c,i,t,s)=>`<div class="cellrow" style="padding:10px 14px;align-items:flex-start"><div class="ic" style="background:var(--${c})">${i}</div><div style="flex:1"><div class="ttl">${t}</div><div class="small">${s}</div></div></div>`;
+const setup=shell('Setup · runtime contract','Setup',`<div class="foot" style="margin-top:-4px">3 of 8 ready. Finish the rest on this iPhone.</div><div class="group">${row('green','✓','Loopback VPN','Connected')}${row('green','✓','Developer Disk Image','Mounted for iOS 17.6')}${row('red','✕','Pairing file','Import a valid pairing file')}${row('l3','…','Developer Mode','Check in Settings › Privacy &amp; Security')}${row('orange','!','Camera index','No cameras.geojson — alerts are off')}${row('green','✓','Background keep-alive','Silent audio + location on')}</div><div class="group"><div class="cellrow"><span style="color:var(--tint)">Import pairing file…</span></div></div>`.replace(/var\(--l3\)/g,'var(--l3)'),2);
+const cams=shell('Cameras','Cameras',`<div class="group"><div class="cellrow"><span class="k" style="width:auto;flex:1;color:var(--label)">Cameras loaded</span><span class="sub">12,481</span></div><div class="cellrow"><span class="k" style="width:auto;flex:1;color:var(--label)">Source</span><span class="sub">cameras.geojson</span></div><div class="cellrow"><span class="k" style="width:auto;flex:1;color:var(--label)">Alert distance</span><span class="sub">300 m ›</span></div></div><div class="group"><div class="cellrow"><span style="color:var(--tint)">Import cameras.geojson…</span></div></div><div class="foot">Alerts use the simulated position, never your real GPS.</div>`,1);
+document.getElementById('r').innerHTML=[drive_idle,drive_live,drive_fail,cams,setup].join('');
+if(location.hash.includes('dark')){document.body.classList.add('dark');document.documentElement.classList.add('dark')}
+if(location.hash.includes('375'))document.documentElement.style.setProperty('--w','375px');
+</script></body></html>
