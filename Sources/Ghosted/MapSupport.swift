@@ -1,0 +1,223 @@
+// Map pieces shared by the Map tab and Drive mode: annotations, overlays and their views. iOS-only.
+
+#if os(iOS)
+import MapKit
+import UIKit
+import GhostedCore
+
+extension Coordinate {
+    var cl: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+}
+
+extension CLLocationCoordinate2D {
+    var ghosted: Coordinate { Coordinate(latitude: latitude, longitude: longitude) }
+}
+
+extension CameraNode {
+    /// Compass text for the camera's facing, or nil when the export does not say.
+    var facingText: String? {
+        guard let direction, direction.isFinite else { return nil }
+        let names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+        let normalized = (direction.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+        let name = names[Int((normalized / 45).rounded()) % 8]
+        return "\(name) · \(Int(normalized.rounded()))°"
+    }
+}
+
+/// A camera pin. Not main-actor isolated: MapKit reads `coordinate` from its own machinery.
+final class CameraAnnotation: NSObject, MKAnnotation {
+    let camera: CameraNode
+    let coordinate: CLLocationCoordinate2D
+    let title: String?
+    let subtitle: String?
+
+    init(_ camera: CameraNode) {
+        self.camera = camera
+        coordinate = camera.coordinate.cl
+        title = "Camera"
+        subtitle = camera.facingText.map { "Faces \($0)" }
+        super.init()
+    }
+}
+
+/// The time bubble Google-style on each route option ("22 min · 1 camera").
+final class RouteBubbleAnnotation: NSObject, MKAnnotation {
+    let kind: RouteOptionKind
+    let coordinate: CLLocationCoordinate2D
+    let text: String
+    let cameraCount: Int
+
+    init(kind: RouteOptionKind, coordinate: CLLocationCoordinate2D, text: String, cameraCount: Int) {
+        self.kind = kind
+        self.coordinate = coordinate
+        self.text = text
+        self.cameraCount = cameraCount
+        super.init()
+    }
+}
+
+enum MapStyle {
+    static let cameraReuse = "camera"
+    static let bubbleReuse = "bubble"
+    static let positionReuse = "position"
+    /// Title of the simulated-position annotation in Drive mode.
+    static let positionTitle = "Simulated position"
+
+    /// Desaturated base so routes and pins stand out (docs/UI-DESIGN.md, "Visual system").
+    @MainActor
+    static func configure(_ map: MKMapView, driving: Bool) {
+        let config = MKStandardMapConfiguration(elevationStyle: driving ? .realistic : .flat,
+                                                emphasisStyle: .muted)
+        config.pointOfInterestFilter = driving ? .excludingAll : .includingAll
+        config.showsTraffic = false
+        map.preferredConfiguration = config
+        map.showsBuildings = true
+        map.showsCompass = !driving
+        map.showsScale = false
+        map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: cameraReuse)
+        map.register(RouteBubbleView.self, forAnnotationViewWithReuseIdentifier: bubbleReuse)
+        map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: positionReuse)
+    }
+
+    /// Polylines are tagged through `title`: the option kind's raw value, or "drive".
+    @MainActor
+    static func line(_ coordinates: [Coordinate], tag: String) -> MKPolyline {
+        let points = coordinates.map(\.cl)
+        let line = MKPolyline(coordinates: points, count: points.count)
+        line.title = tag
+        return line
+    }
+
+    @MainActor
+    static func renderer(for overlay: any MKOverlay, selectedTag: String?) -> MKOverlayRenderer {
+        if let circle = overlay as? MKCircle {
+            let r = MKCircleRenderer(circle: circle)
+            r.fillColor = Theme.camera.withAlphaComponent(0.14)
+            r.strokeColor = Theme.camera.withAlphaComponent(0.6)
+            r.lineWidth = 1
+            return r
+        }
+        if let line = overlay as? MKPolyline {
+            let r = MKPolylineRenderer(polyline: line)
+            let selected = line.title == selectedTag || line.title == "drive"
+            r.strokeColor = selected ? Theme.route : Theme.routeAlternative.withAlphaComponent(0.75)
+            r.lineWidth = selected ? 7 : 5
+            r.lineCap = .round
+            r.lineJoin = .round
+            return r
+        }
+        return MKOverlayRenderer(overlay: overlay)
+    }
+
+    /// Camera pin: amber marker with a camera glyph, clustered when dense.
+    @MainActor
+    static func view(for annotation: any MKAnnotation, on map: MKMapView,
+                     selectedKind: RouteOptionKind?) -> MKAnnotationView? {
+        if let camera = annotation as? CameraAnnotation {
+            let v = map.dequeueReusableAnnotationView(withIdentifier: cameraReuse, for: camera)
+            if let marker = v as? MKMarkerAnnotationView {
+                marker.markerTintColor = Theme.camera
+                marker.glyphImage = UIImage(systemName: "video.fill")
+                marker.clusteringIdentifier = "camera"
+                marker.displayPriority = .defaultHigh
+                marker.titleVisibility = .hidden
+                marker.subtitleVisibility = .hidden
+            }
+            v.accessibilityLabel = "Camera" + (camera.camera.facingText.map { ", faces \($0)" } ?? "")
+            return v
+        }
+        if let cluster = annotation as? MKClusterAnnotation {
+            let v = MKMarkerAnnotationView(annotation: cluster, reuseIdentifier: nil)
+            v.markerTintColor = Theme.camera
+            v.glyphText = "\(cluster.memberAnnotations.count)"
+            v.accessibilityLabel = "\(cluster.memberAnnotations.count) cameras"
+            return v
+        }
+        if let bubble = annotation as? RouteBubbleAnnotation {
+            let v = map.dequeueReusableAnnotationView(withIdentifier: bubbleReuse, for: bubble)
+            (v as? RouteBubbleView)?.configure(bubble, selected: bubble.kind == selectedKind)
+            return v
+        }
+        if let point = annotation as? MKPointAnnotation, point.title == positionTitle {
+            let v = map.dequeueReusableAnnotationView(withIdentifier: positionReuse, for: annotation)
+            if let marker = v as? MKMarkerAnnotationView {
+                marker.markerTintColor = Theme.route
+                marker.glyphImage = UIImage(systemName: "location.north.fill")
+                marker.displayPriority = .required
+                marker.titleVisibility = .hidden
+            }
+            return v
+        }
+        return nil
+    }
+
+    /// Up to `limit` cameras inside the visible region, for pins. A national export can hold
+    /// tens of thousands; adding them all would stall MapKit.
+    static func cameras(in region: MKCoordinateRegion, from index: CameraQuadtree, limit: Int = 400) -> [CameraNode] {
+        let rect = GeoRect(minLat: region.center.latitude - region.span.latitudeDelta / 2,
+                           maxLat: region.center.latitude + region.span.latitudeDelta / 2,
+                           minLon: region.center.longitude - region.span.longitudeDelta / 2,
+                           maxLon: region.center.longitude + region.span.longitudeDelta / 2)
+        var found: [CameraNode] = []
+        index.query(in: rect) { cam in
+            if found.count < limit { found.append(cam) }
+        }
+        return found
+    }
+
+    static func region(fitting coordinates: [Coordinate], padding: Double = 1.3) -> MKCoordinateRegion? {
+        guard let first = coordinates.first else { return nil }
+        var minLat = first.latitude, maxLat = first.latitude
+        var minLon = first.longitude, maxLon = first.longitude
+        for c in coordinates {
+            minLat = min(minLat, c.latitude); maxLat = max(maxLat, c.latitude)
+            minLon = min(minLon, c.longitude); maxLon = max(maxLon, c.longitude)
+        }
+        let center = CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2)
+        let span = MKCoordinateSpan(latitudeDelta: max((maxLat - minLat) * padding, 0.005),
+                                    longitudeDelta: max((maxLon - minLon) * padding, 0.005))
+        return MKCoordinateRegion(center: center, span: span)
+    }
+}
+
+/// The pill label MapKit shows for each route option.
+final class RouteBubbleView: MKAnnotationView {
+    private let label = UILabel()
+    private let pill = UIView()
+
+    override init(annotation: (any MKAnnotation)?, reuseIdentifier: String?) {
+        super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
+        pill.layer.cornerRadius = 12
+        pill.layer.cornerCurve = .continuous
+        pill.translatesAutoresizingMaskIntoConstraints = false
+        label.font = Theme.digits(.caption1, .semibold)
+        label.adjustsFontForContentSizeCategory = true
+        label.translatesAutoresizingMaskIntoConstraints = false
+        pill.addSubview(label)
+        addSubview(pill)
+        NSLayoutConstraint.activate([
+            label.topAnchor.constraint(equalTo: pill.topAnchor, constant: 5),
+            label.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -5),
+            label.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 10),
+            label.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -10),
+            pill.centerXAnchor.constraint(equalTo: centerXAnchor),
+            pill.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        frame = CGRect(x: 0, y: 0, width: 110, height: 28)
+        displayPriority = .required
+        collisionMode = .rectangle
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func configure(_ bubble: RouteBubbleAnnotation, selected: Bool) {
+        annotation = bubble
+        label.text = bubble.text
+        pill.backgroundColor = selected ? Theme.route : .systemBackground
+        label.textColor = selected ? .white : .label
+        zPriority = selected ? .max : .defaultUnselected
+        accessibilityLabel = "\(bubble.kind.title) route, \(bubble.text)"
+    }
+}
+#endif

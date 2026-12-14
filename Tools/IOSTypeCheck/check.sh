@@ -39,7 +39,8 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-MODULES=(UIKit CoreLocation AVFoundation Network Security)
+# Order matters: a stub may import the ones before it (MapKit re-exports UIKit and CoreLocation).
+MODULES=(UniformTypeIdentifiers CoreLocation UIKit AVFoundation Network Security MapKit)
 SWIFT_BUILD_OPTIONS=()
 if [ -n "${SWIFT_BUILD_SCRATCH_PATH:-}" ]; then
     SWIFT_BUILD_OPTIONS+=(--scratch-path "$SWIFT_BUILD_SCRATCH_PATH")
@@ -66,7 +67,7 @@ for m in "${MODULES[@]}"; do
     # Compiled in Swift 5 mode on purpose: the stubs exist to model the SDK's API surface, and
     # building them under the language mode under test would fail for stub-internal reasons.
     swiftc -emit-module -emit-module-path "$WORK/stubs/$m.swiftmodule" \
-        -module-name "$m" -swift-version 5 -suppress-warnings "$HERE/Stubs/$m.swift"
+        -module-name "$m" -swift-version 5 -suppress-warnings -I "$WORK/stubs" "$HERE/Stubs/$m.swift"
 done
 
 # --- 3. Rewrite the iOS sources so they compile on this host -----------------------
@@ -81,7 +82,7 @@ for f in "$ROOT"/Sources/Ghosted/*.swift "$ROOT"/Sources/Spoofing/*.swift "$ROOT
     # enumerated list means a new `@objc` handler is covered the moment it is written, instead
     # of silently going unchecked because someone forgot to update this script.
     sed -e 's/^#if os(iOS)$/#if true/' \
-        -e 's/#selector(\([A-Za-z_][A-Za-z0-9_]*\))/Selector()/g' \
+        -e 's/#selector([A-Za-z_][A-Za-z0-9_]*\(([A-Za-z_:]*)\)\{0,1\})/Selector()/g' \
         -e 's/@objc[[:space:]]\{1,\}private[[:space:]]\{1,\}func/@objc_removed private func/' \
         -e 's/^@main$//' \
         -e 's/^\( *\)configuration.waitsForConnectivity = false.*$/\1\/\/ harness: corelibs-foundation makes this get-only/' \

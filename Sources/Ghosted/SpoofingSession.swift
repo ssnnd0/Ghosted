@@ -55,10 +55,14 @@ final class SpoofingSession {
     var onAlert: (@MainActor (ProximityAlertManager.Alert) -> Void)?
     /// Fired when a route finishes planning, successfully or not.
     var onRoutePlanned: (@MainActor (Result<PlannedRoute, Error>) -> Void)?
+    /// Every simulated position the device accepted. Drives the map and trip progress.
+    var onProgress: (@MainActor (MovementUpdate) -> Void)?
+    /// A drive ended on its own: arrival, or the stream failing for good.
+    var onDriveEnded: (@MainActor (RouteStreamer.Ending) -> Void)?
 
     private let manager: LocalSpoofingManager
-    private let planner: RoutePlanner
-    private let alerts: ProximityAlertManager?
+    private(set) var planner: RoutePlanner
+    private var alerts: ProximityAlertManager?
     private var streamer: RouteStreamer?
     private var keepAlive: BackgroundKeepAlive?
 
@@ -68,7 +72,8 @@ final class SpoofingSession {
     /// - Parameter cameras: prebuilt camera index. Pass an empty quadtree when no
     ///   GeoJSON export is present — proximity alerts are then simply inert and route
     ///   planning skips avoidance rather than failing.
-    init(cameras: CameraQuadtree, planner: RoutePlanner? = nil) {
+    init(cameras: CameraQuadtree, planner: RoutePlanner? = nil,
+         alertRadius: Double = AppSettings.defaultAlertRadius) {
         let ddi = FileManager.default
             .urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("DDI", isDirectory: true)
@@ -88,13 +93,48 @@ final class SpoofingSession {
         let resolvedPlanner = planner ?? RoutePlanner.makeDefault(cameras: cameras)
         self.planner = resolvedPlanner
 
-        let built: ProximityAlertManager? = cameras.count > 0
-            ? ProximityAlertManager(index: cameras)
-            : nil
-        alerts = built
-
+        alerts = nil
         // Only safe once every stored property is initialised.
-        built?.onAlert = { [weak self] alert in self?.onAlert?(alert) }
+        alerts = makeAlerts(cameras, radius: alertRadius)
+    }
+
+    private func makeAlerts(_ cameras: CameraQuadtree, radius: Double) -> ProximityAlertManager? {
+        guard cameras.count > 0 else { return nil }
+        let built = ProximityAlertManager(index: cameras, radius: radius)
+        built.speaks = speaksAlerts
+        built.onAlert = { [weak self] alert in self?.onAlert?(alert) }
+        return built
+    }
+
+    /// Whether proximity alerts are spoken as well as shown. Haptics fire either way.
+    var speaksAlerts = true {
+        didSet { alerts?.speaks = speaksAlerts }
+    }
+
+    /// Swap in a new camera index (after an import) or new radii (after a settings change).
+    /// Refused while a drive is streaming, so a running drive never changes its alert source
+    /// underneath the user.
+    @discardableResult
+    func replaceCameras(_ cameras: CameraQuadtree, planner: RoutePlanner, alertRadius: Double) -> Bool {
+        guard !isStreaming else { return false }
+        self.planner = planner
+        alerts = makeAlerts(cameras, radius: alertRadius)
+        return true
+    }
+
+    /// True when Start Drive can stream right now. Distinct from `canStart`, which is about
+    /// bringing the device session up: after a failed plan the phase stays `.ready`.
+    var canDrive: Bool { phase == .ready && !isStreaming }
+
+    /// Route options for the comparison sheet. Plans only; streams nothing.
+    func compare(from origin: Coordinate, to destination: Coordinate) async throws -> [ScoredRoute] {
+        try await planner.compare(from: origin, to: destination)
+    }
+
+    /// Stream a route the user picked from the comparison.
+    func drive(option: ScoredRoute) {
+        drive(route: option.candidate.polyline)
+        activeRoute = PlannedRoute(option: option)
     }
 
     /// Bring the device session up, then arm the background privileges.
@@ -157,6 +197,8 @@ final class SpoofingSession {
             // here would silently disable that filter.
             await alerts?.update(position: update.coordinate, heading: update.bearing)
         }
+        streamer.onUpdate = { [weak self] update in self?.onProgress?(update) }
+        streamer.onEnded = { [weak self] ending in self?.onDriveEnded?(ending) }
         self.streamer = streamer
         streamer.start(polyline: route)
     }

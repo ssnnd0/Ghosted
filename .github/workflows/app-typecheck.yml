@@ -23,6 +23,8 @@ jobs:
 
     - name: Install Swift 6.3
       run: |
+        # The runner image no longer ships libxml2.so.2, which swift-build loads at startup.
+        sudo apt-get update -qq && sudo apt-get install -y -qq libxml2
         curl -fsSL -o /tmp/swift.tar.gz \
           https://download.swift.org/swift-6.3-release/ubuntu2404/swift-6.3-RELEASE/swift-6.3-RELEASE-ubuntu24.04.tar.gz
         mkdir -p /tmp/swift
@@ -69,6 +71,8 @@ jobs:
 
     - name: Install Swift 6.3
       run: |
+        # The runner image no longer ships libxml2.so.2, which swift-build loads at startup.
+        sudo apt-get update -qq && sudo apt-get install -y -qq libxml2
         curl -fsSL -o /tmp/swift.tar.gz \
           https://download.swift.org/swift-6.3-release/ubuntu2404/swift-6.3-RELEASE/swift-6.3-RELEASE-ubuntu24.04.tar.gz
         mkdir -p /tmp/swift
