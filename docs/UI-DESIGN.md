@@ -1,7 +1,9 @@
 # Ghosted — iPhone UI design
 
-Status: design only. Nothing in `Sources/` has changed. `docs/ui/prototype.html` is a browser mock
-(toggle light/dark and 375/440 pt); screenshots are `docs/ui/*.png`. SF Symbols and the system font
+Status: design only. Nothing in `Sources/` has changed. **`docs/ui/flow.html` is the main mock**: one
+tappable phone that animates through idle → compare → drive (Play button, drag the sheet grabber,
+light/dark, 375/440 pt); stills are `docs/ui/flow-*.png`. `docs/ui/prototype.html` shows every state
+side by side, including camera inspector, blocked and Setup. SF Symbols and the system font
 are approximated in the mock; the build uses UIKit system components.
 
 Direction: map-first, Apple/Google Maps ergonomics, with camera exposure given the same weight as
@@ -44,6 +46,30 @@ Drive mode is a full-screen cover without the tab bar.
 6. **Setup.** All eight `RuntimeContractAudit` checks, unobserved ones Pending. Camera index row
    (count, import via document picker). **Privacy & data** row: local-only storage, no account,
    no route or telemetry logging, which hosts are contacted (the routing server).
+
+## Fluid motion and material
+The flow should feel like one continuous surface, not a stack of screens.
+- **One sheet carries the flow.** Search, route options and drive controls are the same sheet
+  changing content and height (`UISheetPresentationController` detents with
+  `animateChanges`). No push navigation inside the Map tab. Search lives at the top of the sheet,
+  as in Apple Maps, instead of a separate floating card.
+- **Springs, interruptible.** Sheet height, banners and cards move on springs
+  (`UIView.animate(springDuration:bounce:)`, bounce ≈ 0.15–0.25) and can be grabbed mid-motion.
+  Content inside the sheet cross-fades and lifts ~24 pt rather than sliding whole screens.
+- **The map reacts.** Compare draws the three routes in (stroke-end animation, ~1 s); selecting a
+  card re-colours and raises its polyline. Start Drive zooms and tilts the camera to follow the
+  position (`MKMapCamera`), while recenter/style buttons and the privacy pill move off-screen.
+- **Drive banners** drop in from the top on a spring; the camera alert scales in, holds, and
+  leaves on its own. Ending a drive returns the sheet to idle and shows a brief "Real location
+  restored" toast.
+- **Material.** Floating controls and the sheet use system blur materials
+  (`UIBlurEffect(style: .systemThinMaterial)`, or the current glass material on newer iOS), large
+  continuous corner radii, and pill-shaped buttons. Fewer boxed cards: route options are rows
+  with a tinted selection instead of bordered cards.
+- **Feel.** Press states scale to ~0.96. One light haptic when a drive starts and when it ends;
+  none on scrolling or selection.
+- **Reduce Motion:** replace springs, zooms and route drawing with short cross-fades; keep
+  layout identical. **Reduce Transparency:** solid sheet and control backgrounds.
 
 ## Trust states
 - **Unavoidable cameras:** a calm badge ("1 unavoidable camera"), never an empty or error state.
