@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ghosted — final iPhone design</title>
+<style>
+:root{--card:#fff;--label:#1d1d1f;--l2:#6b6b70;--l3:#a1a1a6;--sep:#e8e8ec;--fill:#f2f2f5;--tint:#1a73e8;--route:#2f6bff;--routeEdge:#1c4fd1;--alt:#9fb9f2;--altEdge:#7d9ae0;--green:#188038;--amber:#e8930c;--red:#d93025;
+--m-bg:#f3f1ec;--m-bld:#e2dfd8;--m-bld2:#d9d5cd;--m-roof:#ebe8e2;--m-road:#fff;--m-edge:#dcd8d0;--m-major:#fff6d8;--m-majorEdge:#efd98f;--m-park:#c9e7c3;--m-tree:#a9d69f;--m-water:#a8d4f5;--m-label:#4c5058;--halo:#fff}
+.dark{--card:#1c1c1e;--label:#f5f5f7;--l2:#9a9aa0;--l3:#636366;--sep:#2c2c2e;--fill:#2c2c2e;--tint:#4c94ff;--route:#4c8dff;--routeEdge:#2d64d6;--alt:#3d4f74;--altEdge:#33425f;--green:#34c759;--amber:#ffb340;--red:#ff453a;
+--m-bg:#1b1e23;--m-bld:#262a31;--m-bld2:#2c313a;--m-roof:#30353f;--m-road:#3b404a;--m-edge:#16181c;--m-major:#4a4f5a;--m-majorEdge:#1a1c20;--m-park:#1d3024;--m-tree:#244030;--m-water:#14304a;--m-label:#b4bac4;--halo:#1b1e23}
+*{box-sizing:border-box;margin:0}
+body{font:13px -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;background:#e9e7e1;padding:24px;color:#1d1d1f}
+h1{font:600 17px system-ui;margin-bottom:4px}.lead{color:#555;font-size:12px;margin-bottom:18px;max-width:980px;line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(3,auto);gap:30px 26px;justify-content:start}.cap{font:600 12px system-ui;margin-bottom:8px;color:#333}
+.phone{width:375px;height:812px;border-radius:52px;border:9px solid #0b0b0c;overflow:hidden;position:relative;background:var(--m-bg);color:var(--label);flex:none;box-shadow:0 20px 40px rgba(0,0,0,.18)}
+.island{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:112px;height:33px;border-radius:20px;background:#000;z-index:60}
+.status{position:absolute;top:16px;left:30px;right:28px;display:flex;justify-content:space-between;font:600 14px system-ui;z-index:55}
+.abs{position:absolute}.tn{font-variant-numeric:tabular-nums}
+.mapwrap{position:absolute;inset:0;overflow:hidden}.mapwrap svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.tilt svg{transform-origin:30px 560px;transform:translate(157px,90px) perspective(800px) rotateX(50deg) scale(2.1)}
+.card{background:var(--card);box-shadow:0 2px 12px rgba(0,0,0,.16)}
+.search{left:10px;right:10px;top:54px;border-radius:18px;padding:2px 12px;display:flex;align-items:center;gap:10px;z-index:20}
+.search .rows{flex:1}.search .r{display:flex;align-items:center;gap:10px;height:38px}.search .r+.r{border-top:1px solid var(--sep)}
+.dotc{width:11px;height:11px;border-radius:50%;border:2.5px solid var(--tint)}.pin{width:11px;height:11px;border-radius:50% 50% 50% 0;background:var(--red);transform:rotate(-45deg)}
+.round{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--label)}
+.stack{right:10px;display:flex;flex-direction:column;border-radius:14px;overflow:hidden;z-index:20}.stack div{width:42px;height:42px;display:flex;align-items:center;justify-content:center;font-size:15px}.stack div+div{border-top:1px solid var(--sep)}
+.sheet{left:0;right:0;bottom:0;border-radius:22px 22px 0 0;padding:8px 16px 30px;z-index:30;box-shadow:0 -3px 16px rgba(0,0,0,.14)}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--l3);opacity:.6;margin:0 auto 10px}
+.tabs{display:flex;border-bottom:1px solid var(--sep);margin:0 -16px 12px;padding:0 8px}
+.tab{flex:1;text-align:center;padding:8px 2px 9px;font-size:12px;color:var(--l2);white-space:nowrap}.tab b{display:block;font-size:13px;color:var(--label);font-weight:600}.tab.on{border-bottom:3px solid var(--tint)}.tab.on b{color:var(--tint)}
+.big{font:600 21px -apple-system,system-ui;font-variant-numeric:tabular-nums}.sub{font-size:12px;color:var(--l2)}
+.pb{height:38px;border-radius:19px;display:inline-flex;align-items:center;gap:6px;padding:0 16px;font-weight:600;font-size:13px}
+.blue{background:var(--tint);color:#fff}.ol{border:1px solid var(--sep);color:var(--tint)}
+.bubble{position:absolute;padding:4px 8px;border-radius:9px;font:600 11px system-ui;box-shadow:0 1px 6px rgba(0,0,0,.25);white-space:nowrap;z-index:15}
+.bubble.sel{background:var(--tint);color:#fff}.bubble.alt{background:var(--card);color:var(--label)}.bubble small{font-weight:500;opacity:.8}
+.sec{border-top:8px solid var(--fill);margin:12px -16px 0;padding:12px 16px 0}
+.li{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--sep)}
+.ci{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;flex:none}
+.am{background:color-mix(in srgb,var(--amber) 20%,var(--card));color:var(--amber)}.gr{background:var(--fill);color:var(--l2)}.bl{background:color-mix(in srgb,var(--tint) 14%,var(--card));color:var(--tint)}
+.chips{left:10px;top:150px;display:flex;gap:6px;z-index:20}.chip{background:var(--card);border-radius:16px;padding:6px 11px;font-size:12px;box-shadow:0 1px 5px rgba(0,0,0,.18);white-space:nowrap}.chip.on{background:color-mix(in srgb,var(--tint) 14%,var(--card));color:var(--tint);font-weight:600}
+.ban{left:0;right:0;top:0;padding:54px 16px 14px;display:flex;align-items:center;gap:12px;color:#fff;z-index:30;border-radius:0 0 24px 24px}
+.sign{width:56px;border:2px solid #111;border-radius:7px;background:#fff;color:#111;text-align:center;padding:3px 0 1px;box-shadow:0 1px 5px rgba(0,0,0,.3);z-index:25}
+.sign small{display:block;font:800 7.5px system-ui;letter-spacing:.3px;line-height:1.15}.sign b{font:700 22px system-ui;line-height:1.1}
+.eta{left:0;right:0;bottom:0;padding:12px 16px 32px;display:flex;align-items:center;gap:18px;border-radius:22px 22px 0 0;z-index:30}
+.eta div b{display:block;font:600 19px system-ui;font-variant-numeric:tabular-nums}.eta div span{font-size:12px;color:var(--l2)}
+.end{margin-left:auto;background:var(--red);color:#fff;border-radius:20px;padding:10px 20px;font-weight:600}
+.home{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:var(--label);opacity:.85;z-index:70}
+.bar{left:12px;width:10px;border-radius:5px;z-index:20;box-shadow:0 0 0 2px var(--card),0 2px 6px rgba(0,0,0,.25)}
+</style></head><body>
+<h1>Ghosted — final iPhone design</h1>
+<p class="lead">Google Maps planning (From/To card, route bubbles, tabbed sheet with Start/Preview, detail sections) + Apple Maps driving (top banner, road-sign badge, 3D tilted map, slim arrival bar) + the Navigation SDK trip progress bar showing cameras ahead. Cameras amber, selected route blue, End red. 13 pt body, 11–12 pt secondary. Map data is illustrative.</p>
+<div class="grid" id="g"></div>
+<script>
+// ---------- city generator (deterministic) ----------
+let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646};
+const AV=[{x:-195,w:7,n:'Riverside Dr'},{x:-120,w:7,n:'Amsterdam Ave'},{x:-45,w:7,n:'West End Ave'},{x:30,w:7,n:'1st Ave'},{x:105,w:12,n:'2nd Ave',major:1},{x:180,w:7,n:'3rd Ave'},{x:255,w:12,n:'Lexington Ave',major:1},{x:330,w:7,n:'5th Ave'},{x:405,w:7,n:'Madison Ave'}];
+const ST=[120,190,260,330,400,470,540,610,680,750,820,890].map((y,i)=>({y,w:(y==260||y==540)?12:7,major:(y==260||y==540),n:['W 61st St','W 57th St','W 52nd St','W 48th St','W 44th St','W 40th St','W 34th St','W 30th St','W 26th St','W 22nd St','W 18th St','W 14th St'][i]}));
+const BWY=x=>750-2.1*(x-30);
+function city(){seed=7;let s='';
+ // water + pier
+ s+=`<path d="M-300 -300 H600 V62 C300 80 230 52 140 70 S20 66 -300 78Z" fill="var(--m-water)"/><text x="200" y="40" font-size="10" font-style="italic" fill="color-mix(in srgb,var(--m-water) 30%,#246)" text-anchor="middle" letter-spacing="3">HUDSON RIVER</text>`;
+ const xs=[...AV.map(a=>a.x),400],ys=[...ST.map(t=>t.y),850];
+ for(let i=-1;i<AV.length;i++)for(let j=0;j<ST.length;j++){
+  const x0=(i<0?-280:AV[i].x)+8,x1=(i+1<AV.length?AV[i+1].x:480)-8,y0=ST[j].y+8,y1=(j+1<ST.length?ST[j+1].y:850)-8;
+  if(x1-x0<10)continue;
+  const park=(i==5&&(j==5))||(i==6&&j==7)||(i==2&&j==2)||(i==1&&j==9);
+  if(park){s+=`<rect x="${x0}" y="${y0}" width="${x1-x0}" height="${y1-y0}" rx="4" fill="var(--m-park)"/>`;for(let k=0;k<14;k++)s+=`<circle cx="${x0+6+rnd()*(x1-x0-12)}" cy="${y0+6+rnd()*(y1-y0-12)}" r="${2.5+rnd()*3}" fill="var(--m-tree)"/>`;s+=`<path d="M${x0+4} ${y0+(y1-y0)/2} Q${(x0+x1)/2} ${y0+6} ${x1-4} ${y1-8}" stroke="var(--m-road)" stroke-width="2" fill="none" stroke-dasharray="3 3"/>`;continue;}
+  // buildings in a row along block
+  let cx=x0;while(cx<x1-6){const w=Math.min(x1-cx,10+rnd()*20);const half=rnd()<.5;
+   const hh=(y1-y0);const top=rnd()<.6;
+   s+=`<rect x="${cx}" y="${y0}" width="${w-2}" height="${hh*(.45+rnd()*.15)}" rx="1.5" fill="${rnd()<.5?'var(--m-bld)':'var(--m-bld2)'}"/>`;
+   s+=`<rect x="${cx}" y="${y0+hh*.62}" width="${w-2}" height="${hh*.38}" rx="1.5" fill="${rnd()<.5?'var(--m-bld)':'var(--m-bld2)'}"/>`;
+   cx+=w;}
+ }
+ // roads: casing then fill
+ const roads=[];AV.forEach(a=>roads.push({d:`M${a.x} -20 V960`,w:a.w,m:a.major}));ST.forEach(t=>roads.push({d:`M-300 ${t.y} H600`,w:t.w,m:t.major}));
+ roads.push({d:`M-100 ${BWY(-100)} L420 ${BWY(420)}`,w:12,m:1});
+ s+=roads.map(r=>`<path d="${r.d}" stroke="${r.m?'var(--m-majorEdge)':'var(--m-edge)'}" stroke-width="${r.w+2}" fill="none"/>`).join('');
+ s+=roads.map(r=>`<path d="${r.d}" stroke="${r.m?'var(--m-major)':'var(--m-road)'}" stroke-width="${r.w}" fill="none"/>`).join('');
+ return s;}
+function labels(){let s='';const t=(x,y,txt,rot=0,size=8.5)=>`<text x="${x}" y="${y}" font-size="${size}" font-weight="500" fill="var(--m-label)" text-anchor="middle" transform="rotate(${rot} ${x} ${y})" style="paint-order:stroke;stroke:var(--halo);stroke-width:3px">${txt}</text>`;
+ ST.forEach((st,i)=>{s+=t(i%2?62:300,st.y+3,st.n)});AV.forEach((a,i)=>{s+=t(a.x+3,i%2?430:640,a.n,-90)});s+=t(-10,460,'W 44th St')+t(-10,600,'W 30th St');
+ s+=t(70,BWY(70)+3,'BROADWAY',-64.5,8);
+ s+=t(215,505,'Bryant Park',0,8)+t(290,655,'Madison Sq',0,8);
+ const poi=(x,y,ic,c,n)=>`<g><circle cx="${x}" cy="${y}" r="7.5" fill="${c}" stroke="var(--halo)" stroke-width="1.5"/><text x="${x}" y="${y+3}" font-size="8" text-anchor="middle" fill="#fff">${ic}</text>${t(x,y+17,n,0,7.5)}</g>`;
+ s+=poi(140,300,'☕','#b4672e','Blue Bottle')+poi(222,580,'⛽','#3478f6','Shell')+poi(60,520,'P','#3478f6','Garage')+poi(300,450,'🍴','#e8710a','Joe’s');
+ return s;}
+const CAM=[[160,477,30],[225,340,30],[290,204,30],[255,190,0]];
+const RT={fast:"M105 700 L105 592.5 L316.7 148 L330 148 L330 150",bal:"M105 700 L105 592.5 L180 435 L180 190 L330 190 L330 150",low:"M105 700 L30 700 L30 330 L180 330 L180 190 L330 190 L330 150"};
+function camSvg([x,y,a]){return `<g transform="translate(${x} ${y})"><path d="M0 0 L22 -11 A24 24 0 0 1 22 11 Z" transform="rotate(${-a})" fill="var(--amber)" opacity=".28"/><circle r="9.5" fill="var(--card)" stroke="var(--amber)" stroke-width="2.4"/><path d="M-4.5 -2.5h6v5h-6z M1.5 -1l3.5 -2v6l-3.5 -2z" fill="var(--amber)"/></g>`}
+function mapSvg(o={}){const r=o.routes||[];
+ let s=`<svg viewBox="0 0 375 812" preserveAspectRatio="none">${city()}`;
+ r.filter(x=>!x.sel).forEach(x=>s+=`<path d="${RT[x.k]}" fill="none" stroke="var(--altEdge)" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/><path d="${RT[x.k]}" fill="none" stroke="var(--alt)" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>`);
+ r.filter(x=>x.sel).forEach(x=>{s+=`<path d="${RT[x.k]}" fill="none" stroke="var(--routeEdge)" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/><path d="${RT[x.k]}" fill="none" stroke="var(--route)" stroke-width="7.5" stroke-linejoin="round" stroke-linecap="round"/>`;if(x.done)s+=`<path d="${x.done}" fill="none" stroke="#8e95a3" stroke-width="7.5" stroke-linejoin="round" stroke-linecap="round"/>`;});
+ s+=labels();
+ if(o.buffer)CAM.forEach(([x,y])=>s+=`<circle cx="${x}" cy="${y}" r="34" fill="var(--amber)" opacity=".12" stroke="var(--amber)" stroke-opacity=".5" stroke-dasharray="3 3"/>`);
+ CAM.forEach((c,i)=>s+= o.focus===i?`<g transform="translate(${c[0]} ${c[1]}) scale(1.5) translate(${-c[0]} ${-c[1]})">${camSvg(c)}</g>`:camSvg(c));
+ if(r.length){s+=`<g transform="translate(330 150)"><circle r="10" fill="var(--red)" stroke="#fff" stroke-width="3"/><circle r="3" fill="#fff"/></g>`;if(!o.me)s+=`<circle cx="105" cy="700" r="8" fill="#fff" stroke="var(--route)" stroke-width="4"/>`;}
+ if(o.me)s+=`<g transform="translate(${o.me[0]} ${o.me[1]}) rotate(${o.heading||0})"><circle r="24" fill="var(--route)" opacity=".16"/><circle r="13" fill="#fff"/><path d="M0 -9 L7 8 L0 4 L-7 8Z" fill="var(--route)"/></g>`;
+ if(o.here)s+=`<g transform="translate(${o.here[0]} ${o.here[1]})"><circle r="22" fill="var(--route)" opacity=".15"/><circle r="8" fill="var(--route)" stroke="#fff" stroke-width="3"/></g>`;
+ return `<div class="mapwrap ${o.tilt?'tilt':''}">${s}</svg></div>`}
+// ---------- chrome ----------
+const status=(c='var(--label)')=>`<div class="status" style="color:${c}"><span>10:23</span><span style="font-size:12px">▂▄▆ 5G ▭</span></div>`;
+const phone=(cap,inner,dark)=>`<div><p class="cap">${cap}</p><div class="phone ${dark?'dark':''}"><div class="island"></div>${inner}<div class="home"></div></div></div>`;
+const search=(to)=>`<div class="abs card search"><div class="rows"><div class="r"><span class="dotc"></span><span>Your location</span></div><div class="r"><span class="pin"></span><span class="tn">${to}</span></div></div><span style="color:var(--l2);font-size:16px">⇅</span></div>`;
+const tabs=on=>`<div class="tabs">${[['Fastest','22 min'],['Balanced','26 min'],['Private','31 min']].map((t,i)=>`<div class="tab ${i==on?'on':''}"><b>${t[0]}</b>${t[1]}</div>`).join('')}</div>`;
+const S=[];
+// 1 Explore
+S.push(phone('1 · Explore',status()+mapSvg({here:[150,560]})+
+`<div class="abs card search" style="height:46px"><span style="color:var(--l2)">⌕</span><span style="flex:1;color:var(--l2)">Where to?</span><span style="width:28px;height:28px;border-radius:50%;background:var(--tint);color:#fff;display:flex;align-items:center;justify-content:center;font:600 12px system-ui">S</span></div>
+<div class="abs chips" style="top:110px"><span class="chip on">📷 Cameras</span><span class="chip">◌ Buffers</span><span class="chip">★ Saved</span><span class="chip">⌂ Home</span></div>
+<div class="abs card stack" style="top:150px"><div>◫</div><div style="color:var(--tint)">➤</div></div>
+<div class="abs card" style="left:10px;bottom:262px;border-radius:14px;padding:6px 10px;font-size:11px;display:flex;gap:6px;align-items:center;z-index:20"><i style="width:7px;height:7px;border-radius:50%;background:var(--green)"></i>Local only · No account</div>
+<div class="abs card sheet"><div class="grab"></div><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px"><b style="font-size:16px">Nearby</b><span class="sub">4 cameras within 1 km</span></div>
+<div class="li"><div class="ci bl">⌂</div><div style="flex:1"><div>Home</div><div class="sub">W 61st St · 12 min</div></div><span class="sub">›</span></div>
+<div class="li"><div class="ci bl">★</div><div style="flex:1"><div>Office</div><div class="sub">5th Ave & W 57th · 9 min</div></div><span class="sub">›</span></div>
+<div class="li" style="border:0"><div class="ci am">📷</div><div style="flex:1"><div>Nearest camera</div><div class="sub">Broadway at W 40th · 250 m</div></div><span class="sub">›</span></div></div>`));
+// 2 Plan
+S.push(phone('2 · Plan: compare routes',status()+mapSvg({routes:[{k:'fast'},{k:'bal'},{k:'low',sel:1}]})+search('W 61st St & 5th Ave')+
+`<div class="abs card stack" style="top:150px"><div>◫</div><div style="color:var(--tint)">◎</div></div>
+<div class="bubble sel" style="left:36px;top:395px">31 min <small>· 1 📷</small></div><div class="bubble alt" style="left:186px;top:395px">26 min <small>· 2 📷</small></div><div class="bubble alt" style="left:212px;top:262px">22 min <small>· 3 📷</small></div>
+<div class="abs card sheet"><div class="grab"></div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:16px">Drive</b><span style="display:flex;gap:8px"><span class="round" style="width:30px;height:30px;background:var(--fill);font-size:12px">⚙︎</span><span class="round" style="width:30px;height:30px;background:var(--fill);font-size:12px">✕</span></span></div>${tabs(2)}
+<div class="big" style="color:var(--green)">31 min <span style="font-size:14px;color:var(--l2);font-weight:400">(11.4 km)</span></div>
+<div class="sub" style="margin:2px 0 6px">Lowest exposure · +9 min vs fastest · arrive 10:54 PM</div>
+<div style="display:flex;gap:10px;margin-bottom:14px;font-size:12px"><span style="color:var(--amber);font-weight:600">📷 1 unavoidable</span><span class="sub">✓ avoids 2 cameras</span><span class="sub">◌ 150 m buffer</span></div>
+<div style="display:flex;gap:8px"><span class="pb blue">▶ Start</span><span class="pb ol">Preview</span><span class="pb ol">Details</span></div></div>`));
+// 3 Details
+const bars=[0,0,1,0,0,0,0,2,0,0].map((v,i)=>`<div style="flex:1;display:flex;align-items:flex-end;height:44px"><div style="width:100%;height:${v?10+v*14:3}px;border-radius:3px;background:${v?'var(--amber)':'var(--sep)'}"></div></div>`).join('');
+S.push(phone('3 · Route details',status()+mapSvg({routes:[{k:'low',sel:1}],buffer:1})+search('W 61st St & 5th Ave')+
+`<div class="abs card sheet" style="top:168px"><div class="grab"></div><b style="font-size:16px">Private route</b>${tabs(2).replace('margin:0 -16px 12px','margin:8px -16px 12px')}
+<div class="big" style="color:var(--green)">31 min <span style="font-size:14px;color:var(--l2);font-weight:400">(11.4 km)</span></div><div class="sub">Arrive 10:54 PM · 2 detours around cameras</div>
+<div class="sec"><div style="display:flex;justify-content:space-between"><b>Exposure along the route</b><span class="sub">150 m buffer</span></div><div class="sub" style="margin:2px 0 8px">Cameras near the route, from start to arrival</div><div style="display:flex;gap:5px">${bars}</div><div style="display:flex;justify-content:space-between;margin-top:4px" class="sub"><span>Start</span><span>Arrive</span></div></div>
+<div class="sec" style="padding-bottom:0"><b>Cameras</b>
+<div class="li"><div class="ci am">📷</div><div style="flex:1"><div>ALPR · W 57th St at Lexington</div><div class="sub">Unavoidable · passes 15 m · DeFlock</div></div><span class="sub tn">9.8 km</span></div>
+<div class="li"><div class="ci gr">✓</div><div style="flex:1"><div>Broadway at W 40th, W 48th</div><div class="sub">Avoided by detour via 1st Ave</div></div><span class="sub">›</span></div></div>
+<div class="sec"><b>Steps</b><div class="li"><div class="ci gr">↑</div><div style="flex:1"><div>Head west on W 26th St</div><div class="sub">0.4 km</div></div></div></div></div>`));
+// 4 Drive light (3D)
+const drive=(dark)=>phone(dark?'5 · Drive at night':'4 · Drive (3D, Apple-style)',status('#fff')+mapSvg({routes:[{k:'low',sel:1,done:"M105 700 L30 700 L30 560"}],me:[30,560],tilt:1})+
+`<div class="abs ban" style="background:${dark?'#2c2c2e':'#1c1c1e'}"><div style="width:48px;height:48px;border-radius:13px;background:var(--amber);display:flex;align-items:center;justify-content:center;font-size:22px;flex:none">↱</div><div style="flex:1"><div class="tn" style="font:700 25px system-ui;line-height:1.1">1.2 km</div><div style="font:500 15px system-ui;opacity:.78">Right onto W 48th St</div></div></div>
+<div class="abs" style="left:0;right:0;top:136px;z-index:29;display:flex;justify-content:center"><div class="card" style="border-radius:0 0 14px 14px;padding:6px 14px;font-size:12px;display:flex;gap:6px;align-items:center;background:var(--amber);color:#1a1200;font-weight:600">📷 Camera in 1.4 km · W 57th St · passes 15 m</div></div>
+<div class="abs sign" style="left:12px;top:178px"><small>CAMERAS</small><small>AHEAD</small><b class="tn">1</b></div>
+<div class="abs card stack" style="top:178px;border-radius:21px"><div style="color:var(--tint)">⤳</div><div>🔊</div><div style="color:var(--amber)">📷+</div></div>
+<div class="abs bar" style="top:262px;height:300px;background:linear-gradient(var(--route) 0 64%,#9aa0a8 64%)"></div>
+<div class="abs" style="left:8px;top:254px;width:18px;height:18px;border-radius:50%;background:var(--red);border:3px solid #fff;z-index:21"></div>
+<div class="abs" style="left:10px;top:300px;width:14px;height:14px;border-radius:4px;background:var(--amber);border:2px solid #fff;z-index:21"></div>
+<div class="abs" style="left:10px;top:440px;width:14px;height:14px;border-radius:4px;background:#9aa0a8;border:2px solid #fff;z-index:21"></div>
+<div class="abs" style="left:9px;top:448px;width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid var(--route);z-index:22"></div>
+<div class="abs card" style="left:50%;transform:translateX(-50%);bottom:132px;border-radius:10px;padding:4px 10px;font:600 12px system-ui;color:var(--tint);border:1.5px solid var(--tint);z-index:25">1st Ave</div>
+<div class="abs card eta"><div><b>10:54</b><span>arrival</span></div><div><b>24</b><span>min</span></div><div><b>8.6</b><span>km</span></div><div><b style="color:var(--amber)">1</b><span>camera</span></div><span class="end">End</span></div>`,dark);
+S.push(drive(0));S.push(drive(1));
+// 6 Camera inspector
+S.push(phone('6 · Camera inspector',status()+mapSvg({routes:[{k:'low',sel:1}],focus:3,buffer:0})+search('W 61st St & 5th Ave')+
+`<div class="abs card sheet"><div class="grab"></div><div style="display:flex;gap:12px;align-items:center;margin-bottom:10px"><div class="ci am" style="width:42px;height:42px;font-size:18px">📷</div><div style="flex:1"><b style="font-size:16px">License plate reader</b><div class="sub">W 57th St at Lexington Ave · faces east</div></div><span class="round" style="width:30px;height:30px;background:var(--fill);font-size:12px">✕</span></div>
+<div style="display:flex;gap:8px;margin-bottom:12px"><span class="pb blue">⤳ Avoid near here</span><span class="pb ol">Report</span><span class="pb ol">Share</span></div>
+<div style="background:var(--fill);border-radius:12px;padding:0 12px">
+<div class="li"><span style="flex:1">On your route</span><span style="color:var(--amber);font-weight:600">Yes · unavoidable</span></div>
+<div class="li"><span style="flex:1">Source</span><span class="sub">DeFlock · OpenStreetMap</span></div>
+<div class="li"><span style="flex:1">Type</span><span class="sub">Flock Safety ALPR</span></div>
+<div class="li" style="border:0"><span style="flex:1">Last confirmed</span><span class="sub">Mar 2026</span></div></div>
+<div class="sub" style="margin-top:10px">Community-mapped. Coverage may be incomplete; mobile and new cameras may be missing.</div></div>`));
+document.getElementById('g').innerHTML=S.join('');
+</script></body></html>
