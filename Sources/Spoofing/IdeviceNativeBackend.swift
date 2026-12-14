@@ -368,6 +368,10 @@ actor IdeviceNativeBackend: DeveloperServicesBackend {
             return phase == .mount
                 ? SpoofError.ddiMountFailed(native.description)
                 : SpoofError.tunnelDropped(native.description)
+        @unknown default:
+            return phase == .mount
+                ? SpoofError.ddiMountFailed(native.description)
+                : SpoofError.tunnelDropped(native.description)
         }
     }
 
