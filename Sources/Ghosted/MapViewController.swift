@@ -71,6 +71,8 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             guard let self else { return }
             switch self.stage {
             case .options, .loading:
+                // A drive that is still connecting would otherwise start the stale route.
+                self.driveTask?.cancel()
                 if self.presentedViewController == nil { self.findRoutes() }
             default:
                 break
@@ -813,6 +815,12 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 if startedHere { await session.stop() }
                 return
             }
+            // Cameras or the buffer changed while connecting: plan again rather than drive stale hits.
+            guard self.optionsGeneration == self.model.planningGeneration else {
+                if startedHere { await session.stop() }
+                self.findRoutes()
+                return
+            }
             guard session.canDrive else {
                 let reason: String
                 if case .failed(let why) = session.phase { reason = why } else { reason = session.phase.message }
@@ -834,6 +842,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         guard let demo = RouteComparison.options(alternatives: [candidate], avoided: nil,
                                                  analyzer: analyzer, anchors: []).first else { return }
         options = [demo]
+        optionsGeneration = model.planningGeneration
         selected = demo.kind
         drawRoutes(animated: true)
         startDrive()
