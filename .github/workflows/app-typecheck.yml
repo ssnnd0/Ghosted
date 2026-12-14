@@ -16,15 +16,14 @@ on:
 
 jobs:
   typecheck:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest is now 26.04, which lacks the libxml2.so.2 the 24.04 toolchain needs.
+    runs-on: ubuntu-24.04
 
     steps:
     - uses: actions/checkout@v4
 
     - name: Install Swift 6.3
       run: |
-        # The runner image no longer ships libxml2.so.2, which swift-build loads at startup.
-        sudo apt-get update -qq && sudo apt-get install -y -qq libxml2
         curl -fsSL -o /tmp/swift.tar.gz \
           https://download.swift.org/swift-6.3-release/ubuntu2404/swift-6.3-RELEASE/swift-6.3-RELEASE-ubuntu24.04.tar.gz
         mkdir -p /tmp/swift
@@ -64,15 +63,14 @@ jobs:
     # (request shape, response parsing) is asserted against hand-written fixtures. This job
     # re-runs those tests and additionally pins the provider contract, so a change to
     # `RouteProvider` that breaks an unimplemented conformance is caught without a device.
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest is now 26.04, which lacks the libxml2.so.2 the 24.04 toolchain needs.
+    runs-on: ubuntu-24.04
 
     steps:
     - uses: actions/checkout@v4
 
     - name: Install Swift 6.3
       run: |
-        # The runner image no longer ships libxml2.so.2, which swift-build loads at startup.
-        sudo apt-get update -qq && sudo apt-get install -y -qq libxml2
         curl -fsSL -o /tmp/swift.tar.gz \
           https://download.swift.org/swift-6.3-release/ubuntu2404/swift-6.3-RELEASE/swift-6.3-RELEASE-ubuntu24.04.tar.gz
         mkdir -p /tmp/swift
