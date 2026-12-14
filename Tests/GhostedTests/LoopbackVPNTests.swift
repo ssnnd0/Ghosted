@@ -6,8 +6,8 @@ import Foundation
 struct LoopbackVPNTests {
 
     @Test("Config routes only the host address and looks like SideStore's")
-    func shape() {
-        let c = WireGuardLoopbackConfig.make(hostAddress: "10.7.0.1", privateKey: "PRIV", peerPublicKey: "PUB")
+    func shape() throws {
+        let c = try WireGuardLoopbackConfig.make(hostAddress: "10.7.0.1", privateKey: "PRIV", peerPublicKey: "PUB")
         #expect(c.contains("[Interface]"))
         #expect(c.contains("Address = 10.7.0.10/24"))
         #expect(c.contains("AllowedIPs = 10.7.0.1/32"))
@@ -17,8 +17,8 @@ struct LoopbackVPNTests {
     }
 
     @Test("A different host address moves the whole tunnel with it")
-    func customHost() {
-        let c = WireGuardLoopbackConfig.make(hostAddress: "10.9.4.1", privateKey: "A", peerPublicKey: "B")
+    func customHost() throws {
+        let c = try WireGuardLoopbackConfig.make(hostAddress: "10.9.4.1", privateKey: "A", peerPublicKey: "B")
         #expect(c.contains("Address = 10.9.4.10/24"))
         #expect(c.contains("AllowedIPs = 10.9.4.1/32"))
     }
@@ -34,8 +34,8 @@ struct LoopbackVPNTests {
     }
 
     @Test("generate() gives a config with real-looking keys")
-    func generate() {
-        let c = WireGuardLoopbackConfig.generate()
+    func generate() throws {
+        let c = try WireGuardLoopbackConfig.generate()
         let keys = c.split(separator: "\n").filter { $0.contains("Key = ") }
         #expect(keys.count == 2)
         #expect(keys.allSatisfy { $0.split(separator: "=").last.map { Data(base64Encoded: String($0).trimmingCharacters(in: .whitespaces)) != nil } ?? false })
@@ -44,5 +44,21 @@ struct LoopbackVPNTests {
     @Test("Both apps have setup steps")
     func steps() {
         for app in LoopbackVPNApp.allCases { #expect(!app.setupSteps.isEmpty) }
+    }
+
+    @Test("A host ending in .10 gets a different device address")
+    func collision() throws {
+        let c = try WireGuardLoopbackConfig.make(hostAddress: "10.7.0.10", privateKey: "A", peerPublicKey: "B")
+        #expect(c.contains("Address = 10.7.0.11/24"))
+        #expect(c.contains("AllowedIPs = 10.7.0.10/32"))
+    }
+
+    @Test("Malformed host addresses are rejected")
+    func invalidHosts() {
+        for bad in ["", "10.7.0", "10.7.0.256", "10.7.0.x", "a.b.c.d", "10.7.0.1/32", "10.7.0.1\nX = 1", "1.2.3.4.5"] {
+            #expect(throws: WireGuardLoopbackConfig.ConfigError.invalidHostAddress(bad)) {
+                try WireGuardLoopbackConfig.make(hostAddress: bad, privateKey: "A", peerPublicKey: "B")
+            }
+        }
     }
 }
