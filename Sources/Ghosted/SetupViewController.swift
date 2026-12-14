@@ -414,7 +414,7 @@ final class ConnectGuideViewController: UIViewController {
 
         stack.addArrangedSubview(Theme.label("Loopback VPN app", .headline, .semibold))
         for app in LoopbackVPNApp.allCases {
-            let note = app == .localDevVPN ? " (recommended)" : " (alternative)"
+            let note = app == .localDevVPN ? " (recommended)" : " (alternative, untested)"
             stack.addArrangedSubview(infoRow(symbol: "network", tint: Theme.route,
                                              title: app.displayName + note,
                                              detail: app.setupSteps.joined(separator: " ")))
@@ -458,19 +458,34 @@ extension ConnectGuideViewController {
     func shareWireGuardConfig() {
         let defaults = UserDefaults.standard
         let key = "wireGuardLoopbackConfig"
-        let config = defaults.string(forKey: key) ?? WireGuardLoopbackConfig.generate()
+        let config: String
+        do {
+            config = try defaults.string(forKey: key) ?? WireGuardLoopbackConfig.generate()
+        } catch {
+            showConfigError(error)
+            return
+        }
         defaults.set(config, forKey: key)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Ghosted-loopback.conf")
         do {
             try config.write(to: url, atomically: true, encoding: .utf8)
         } catch {
-            let alert = UIAlertController(title: "Couldn't write the config",
-                                          message: error.localizedDescription, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "OK", style: .default))
-            present(alert, animated: true)
+            showConfigError(error)
             return
         }
-        present(UIActivityViewController(activityItems: [url], applicationActivities: nil), animated: true)
+        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        // iPad presents share sheets as popovers and crashes without an anchor.
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY,
+                                                                 width: 0, height: 0)
+        present(sheet, animated: true)
+    }
+
+    private func showConfigError(_ error: Error) {
+        let alert = UIAlertController(title: "Couldn't prepare the config",
+                                      message: error.localizedDescription, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
     }
 }
 
