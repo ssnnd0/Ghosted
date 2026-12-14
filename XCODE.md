@@ -32,7 +32,7 @@ no test target in the Xcode project — the unit tests are a SwiftPM concern (se
 
 ### Scheme
 
-Only `Ghosted.xcscheme` is shared. Its Test action has **no testables** — the 136
+Only `Ghosted.xcscheme` is shared. Its Test action has **no testables** — the 157
 `GhostedCore` tests live in `Tests/GhostedTests/` and run through SwiftPM
 (`swift test`), not `xcodebuild test`.
 
@@ -187,7 +187,7 @@ On a non-iOS host the iOS implementation is excluded by platform guards and
 and installs the `Ghosted` product using the configuration above.
 `.github/workflows/swift.yml` runs `swift build` and `swift test` on macOS.
 
-The 136 tests cover `GhostedCore` only. `swift test` does not exercise iOS app behavior.
+The 157 tests cover `GhostedCore` only. `swift test` does not exercise iOS app behavior.
 The iOS sources are also type-checked by the stub-SDK harness, and the real Xcode build
 checks them against Apple's SDK:
 

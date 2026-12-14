@@ -1,6 +1,6 @@
 # Ghosted — architecture notes
 
-**Status:** the portable library compiles and its 157 tests pass; the iOS app layer is type-checked on every push against stub SDK modules (`Tools/IOSTypeCheck/`). The native `idevice` layer is still a skeleton with no FFI behind it. Swift 6 language mode, iOS 17.4+.
+**Status:** the portable library compiles and has 157 tests (static count; last verified full run predates the current suite); the iOS app layer is type-checked on every push against stub SDK modules (`Tools/IOSTypeCheck/`). The native `idevice` layer is still a skeleton with no FFI behind it. Swift 6 language mode, iOS 17.4+.
 
 ## Where the original prompt's premises were wrong
 
