@@ -10,6 +10,22 @@ Direction: map-first, Apple/Google Maps ergonomics, with camera exposure given t
 travel time. Adapted for a native iPhone app (points, sheets with detents, Dynamic Type, 44 pt
 targets) rather than a web viewport.
 
+## Reference: Apple Maps and Google Maps
+Mock: `docs/ui/maps.html` (`maps-inspired.png`). It takes planning from Google Maps and driving
+from Apple Maps.
+- **Google Maps, planning:** a From/To card with a swap button at the top. All route options
+  stay on the map with time bubbles. A bottom sheet has tabs and a large coloured time, with
+  Start, Preview and option pills. Pulled up, the sheet shows detail sections. Ghosted uses
+  the traffic histogram slot for cameras along the route and the steps slot for the camera list.
+- **Apple Maps, driving:** a dark banner pinned to the top edge, with a large distance and the
+  street below. A road-sign-style badge sits on the left (Ghosted: "Cameras left" in place of the
+  speed limit), with round controls on the right. A slim bottom bar shows arrival · min ·
+  distance and has a red End button.
+- **Google Navigation SDK:** a vertical trip progress bar running from the current position to
+  the destination. Ghosted marks cameras on it in amber, where Google marks traffic.
+- The banner shows the next camera, not the next turn, because the routing data has no
+  maneuvers (see dependencies).
+
 ## Structure
 `UITabBarController`, two tabs:
 

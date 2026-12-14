@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ghosted — Apple + Google Maps inspired</title>
+<style>
+:root{--bg:#f4f3ef;--card:#fff;--label:#1d1d1f;--l2:#6b6b70;--sep:#e6e6ea;--fill:#f1f1f3;--tint:#1a73e8;--route:#2f6bff;--alt:#a9c1f5;--green:#188038;--amber:#e8930c;--red:#d93025;
+--m-bg:#f2f1ec;--m-block:#e4e3de;--m-road:#ffffff;--m-road2:#fafaf7;--m-park:#cfeccd;--m-water:#aadaff;--m-label:#5d6066;--ban:#0f6b4a;--ban2:#1c1c1e}
+.dark{--bg:#000;--card:#1c1c1e;--label:#f5f5f7;--l2:#9a9aa0;--sep:#2c2c2e;--fill:#2c2c2e;--tint:#4c94ff;--route:#4c8dff;--alt:#3a4a6b;--green:#34c759;--amber:#ffb340;--red:#ff453a;
+--m-bg:#1d2026;--m-block:#262a31;--m-road:#3a3f48;--m-road2:#30343c;--m-park:#1e3326;--m-water:#1b3550;--m-label:#9aa0aa}
+*{box-sizing:border-box;margin:0}
+body{font:13px -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;background:#ebeae4;padding:24px;color:#1d1d1f}
+h1{font:600 17px system-ui;margin-bottom:4px}.lead{color:#555;font-size:12px;margin-bottom:18px;max-width:900px}
+.row{display:flex;gap:26px;align-items:flex-start}.cap{font:600 12px system-ui;margin-bottom:8px;color:#333}
+.phone{width:375px;height:812px;border-radius:50px;border:8px solid #000;overflow:hidden;position:relative;background:var(--m-bg);color:var(--label);flex:none}
+.island{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:110px;height:32px;border-radius:20px;background:#000;z-index:50}
+.abs{position:absolute}.tn{font-variant-numeric:tabular-nums}
+svg.map{position:absolute;inset:0;width:100%;height:100%}
+.search{left:10px;right:10px;top:52px;background:var(--card);border-radius:18px;box-shadow:0 2px 10px rgba(0,0,0,.16);padding:4px 12px;display:flex;align-items:center;gap:10px}
+.search .rows{flex:1}.search .r{display:flex;align-items:center;gap:10px;height:36px}.search .r+.r{border-top:1px solid var(--sep)}
+.dotc{width:10px;height:10px;border-radius:50%;border:2px solid var(--l2)}.pin{width:10px;height:10px;border-radius:50% 50% 50% 0;background:var(--red);transform:rotate(-45deg)}
+.round{width:44px;height:44px;border-radius:50%;background:var(--card);box-shadow:0 2px 8px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--label)}
+.sheet{left:0;right:0;bottom:0;background:var(--card);border-radius:20px 20px 0 0;box-shadow:0 -2px 14px rgba(0,0,0,.14);padding:8px 16px 30px}
+.grab{width:36px;height:5px;border-radius:3px;background:#c7c7cc;margin:0 auto 10px}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--sep);margin:0 -16px 12px;padding:0 10px}
+.tab{flex:1;text-align:center;padding:8px 2px 9px;font-size:12px;color:var(--l2);white-space:nowrap}.tab.on{color:var(--tint);border-bottom:3px solid var(--tint);font-weight:600}
+.big{font:600 20px -apple-system,system-ui;font-variant-numeric:tabular-nums}
+.sub{font-size:12px;color:var(--l2)}
+.pillbtn{height:38px;border-radius:19px;display:inline-flex;align-items:center;gap:6px;padding:0 18px;font-weight:600;font-size:13px}
+.blue{background:var(--tint);color:#fff}.outline{border:1px solid var(--sep);color:var(--tint)}
+.callout{position:absolute;padding:4px 8px;border-radius:8px;font:600 11px system-ui;box-shadow:0 1px 5px rgba(0,0,0,.25);white-space:nowrap}
+.callout.sel{background:var(--tint);color:#fff}.callout.alt{background:var(--card);color:var(--label)}
+.sec{border-top:8px solid var(--fill);margin:12px -16px 0;padding:12px 16px 0}
+.camrow{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--sep)}
+.ci{width:28px;height:28px;border-radius:50%;background:color-mix(in srgb,var(--amber) 18%,var(--card));color:var(--amber);display:flex;align-items:center;justify-content:center;font-size:13px}
+.navban{left:8px;right:8px;top:48px;border-radius:18px;padding:12px 14px;display:flex;align-items:center;gap:12px;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.sign{width:54px;border:2px solid #111;border-radius:6px;background:#fff;color:#111;text-align:center;padding:3px 0;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.sign small{display:block;font:700 7.5px system-ui;letter-spacing:.3px;line-height:1.1}.sign b{font:700 22px system-ui;line-height:1.1}
+.progress{left:14px;width:10px;border-radius:5px;background:var(--route);box-shadow:0 0 0 2px var(--card)}
+.etabar{left:0;right:0;bottom:0;background:var(--card);border-radius:20px 20px 0 0;padding:12px 16px 32px;display:flex;align-items:center;gap:18px;box-shadow:0 -2px 12px rgba(0,0,0,.12)}
+.eta b{display:block;font:600 19px system-ui;font-variant-numeric:tabular-nums}.eta span{font-size:12px;color:var(--l2)}
+.exit{margin-left:auto;background:var(--red);color:#fff;border-radius:20px;padding:10px 20px;font-weight:600}
+.chev{width:34px;height:34px;border-radius:50%;background:var(--fill);display:flex;align-items:center;justify-content:center;color:var(--l2)}
+.street{position:absolute;font:500 10px system-ui;color:var(--m-label);background:var(--card);padding:2px 6px;border-radius:5px;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+</style></head><body>
+<h1>Ghosted — Apple Maps × Google Maps</h1>
+<p class="lead">Google's planning (From/To card, route bubbles on the map, a tabbed sheet with Preview/Start, rich detail sections) plus Apple's driving (dark maneuver banner, sign badge, slim arrival · min · distance bar) and the Navigation SDK's trip progress bar, repurposed to show cameras ahead. Cameras amber, selected route blue, End red. 13 pt body.</p>
+<div class="row" id="r"></div>
+<script>
+const R={fast:"M70 650 C70 560 120 520 160 470 S250 330 260 250 S300 150 310 120",bal:"M70 650 C130 600 110 470 180 420 S290 300 280 220 S300 150 310 120",low:"M70 650 C40 560 60 440 90 380 S70 230 150 190 S270 150 310 120"};
+const CAMS=[[160,470],[220,370],[262,260],[118,560]];
+function mapSvg(routes,me){
+ let blocks='';for(let y=0;y<820;y+=62)for(let x=0;x<400;x+=58){if((x*7+y*3)%11<2)continue;blocks+=`<rect x="${x+6}" y="${y+6}" width="46" height="50" rx="3" fill="var(--m-block)"/>`;}
+ return `<svg class="map" viewBox="0 0 375 812" preserveAspectRatio="none"><rect width="375" height="812" fill="var(--m-bg)"/>${blocks}
+ <path d="M240 520 h120 v140 h-120z" fill="var(--m-park)"/><path d="M-10 90 C80 70 200 110 400 60 V-10 H-10Z" fill="var(--m-water)"/>
+ <g stroke="var(--m-road)" fill="none" stroke-linecap="round"><path d="M-10 372H400M-10 620H400M116 -10V820M290 -10V820" stroke-width="11"/><path d="M-10 186H400M-10 496H400M58 -10V820M174 -10V820M232 -10V820" stroke-width="6"/></g>
+ ${routes.map(r=>`<path d="${R[r.k]}" fill="none" stroke="${r.sel?'#fff':'transparent'}" stroke-width="${r.sel?12:0}" stroke-linecap="round"/><path d="${R[r.k]}" fill="none" stroke="${r.sel?'var(--route)':'var(--alt)'}" stroke-width="${r.sel?8:6}" stroke-linecap="round"/>`).join('')}
+ ${CAMS.map(([x,y])=>`<g><circle cx="${x}" cy="${y}" r="13" fill="var(--card)" stroke="var(--amber)" stroke-width="2.5"/><path d="M${x-5} ${y-3}h7v6h-7z M${x+2} ${y-1}l4 -2v6l-4 -2z" fill="var(--amber)"/></g>`).join('')}
+ <g transform="translate(310 120)"><circle r="9" fill="var(--red)" stroke="#fff" stroke-width="3"/></g>
+ ${me?`<g transform="translate(${me[0]} ${me[1]})"><circle r="26" fill="var(--route)" opacity=".15"/><path d="M0 -14 L11 12 L0 6 L-11 12Z" fill="var(--route)" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></g>`:''}</svg>`}
+const phone=(cap,inner,dark)=>`<div><p class="cap">${cap}</p><div class="phone ${dark?'dark':''}"><div class="island"></div>${inner}</div></div>`;
+const search=`<div class="abs search"><div class="rows"><div class="r"><span class="dotc"></span><span>Current spot</span></div><div class="r"><span class="pin"></span><span class="tn">40.7580, −73.9855</span></div></div><span style="color:var(--l2);font-size:16px">⇅</span></div>`;
+const side=(top)=>`<div class="abs" style="right:12px;top:${top}px;display:flex;flex-direction:column;gap:10px"><div class="round">◫</div><div class="round" style="color:var(--tint)">◎</div></div>`;
+const tabs=(on)=>`<div class="tabs">${['Fastest · 22m','Balanced · 26m','Private · 31m'].map((t,i)=>`<div class="tab ${i==on?'on':''}">${t}</div>`).join('')}</div>`;
+// 1 Plan
+const plan=phone('1 · Plan (Google-style sheet)',mapSvg([{k:'fast'},{k:'bal'},{k:'low',sel:1}])+search+side(150)+
+`<div class="callout alt" style="left:178px;top:440px">22 min · 4 📷</div><div class="callout alt" style="left:196px;top:400px;display:none"></div><div class="callout sel" style="left:30px;top:330px">31 min · 1 📷</div><div class="callout alt" style="left:200px;top:330px">26 min · 2 📷</div>`+
+`<div class="abs sheet"><div class="grab"></div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:17px">Drive</b><span style="display:flex;gap:8px"><span class="chev">⚙︎</span><span class="chev">✕</span></span></div>${tabs(2)}
+<div class="big" style="color:var(--green)">31 min <span style="font-size:14px;color:var(--l2);font-weight:400">(11.4 km)</span></div>
+<div class="sub" style="margin:2px 0 6px">Lowest exposure · +9 min vs fastest</div>
+<div style="display:flex;gap:6px;margin-bottom:14px"><span class="sub" style="color:var(--amber);font-weight:600">📷 1 unavoidable</span><span class="sub">· avoids 3 cameras</span></div>
+<div style="display:flex;gap:8px"><span class="pillbtn blue">▶ Start</span><span class="pillbtn outline">Preview</span><span class="pillbtn outline">150 m buffer</span></div></div>`);
+// 2 Details
+const bars=[2,0,1,0,0,3,1,0].map((v,i)=>`<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:46px"><div style="height:${v?8+v*10:3}px;border-radius:3px;background:${v?'var(--amber)':'var(--sep)'};opacity:${i==5?1:.6}"></div></div>`).join('');
+const details=phone('2 · Route details (sheet pulled up)',mapSvg([{k:'low',sel:1}])+search+
+`<div class="abs sheet" style="top:150px;border-radius:20px 20px 0 0"><div class="grab"></div><b style="font-size:17px">Lowest exposure</b>${tabs(2).replace('margin:0 -16px 12px','margin:8px -16px 12px')}
+<div class="big" style="color:var(--green)">31 min <span style="font-size:14px;color:var(--l2);font-weight:400">(11.4 km)</span></div><div class="sub">Arrive 10:49 PM · routing via 2 detours</div>
+<div class="sec"><b>Exposure along the route</b><div class="sub" style="margin:2px 0 8px">Cameras within 150 m, by distance</div><div style="display:flex;gap:6px">${bars}</div><div style="display:flex;justify-content:space-between" class="sub"><span>Start</span><span>Arrive</span></div></div>
+<div class="sec"><b>Cameras on this route</b>
+<div class="camrow"><div class="ci">📷</div><div style="flex:1"><div>ALPR #4821 · unavoidable</div><div class="sub">7th Ave at W 52nd · passes 40 m</div></div><span class="sub">8.1 km</span></div>
+<div class="camrow"><div class="ci" style="background:var(--fill);color:var(--l2)">✓</div><div style="flex:1"><div>3 cameras avoided</div><div class="sub">Detours add 9 min</div></div><span class="sub">›</span></div></div>
+<div class="sub" style="margin-top:10px">Community-mapped data (DeFlock, OSM). New or mobile cameras may be missing.</div>
+<div class="abs" style="left:16px;right:16px;bottom:30px;display:flex;gap:8px"><span class="pillbtn blue">▶ Start</span><span class="pillbtn outline">Preview</span></div></div>`);
+// 3 Drive (Apple-style)
+const drive=(dark)=>phone(dark?'4 · Drive, dark':'3 · Drive (Apple-style banner + progress bar)',mapSvg([{k:'low',sel:1}],[90,470])+
+`<div class="abs navban" style="background:${dark?'#2c2c2e':'#1c1c1e'};border-radius:0 0 22px 22px;left:0;right:0;top:0;padding:54px 16px 14px"><div style="width:46px;height:46px;border-radius:12px;background:var(--amber);display:flex;align-items:center;justify-content:center;font-size:22px">📷</div><div style="flex:1"><div class="tn" style="font:700 24px system-ui">400 ft</div><div style="font:500 15px system-ui;opacity:.75">Camera ahead · 190 m off route</div></div></div>
+<div class="abs" style="left:12px;top:162px"><div class="sign"><small>CAMERAS</small><small>LEFT</small><b class="tn">1</b></div></div>
+<div class="abs" style="right:12px;top:162px;display:flex;flex-direction:column;gap:10px"><div class="round" style="color:var(--tint)">⤳</div><div class="round" style="color:var(--amber)">📷+</div></div>
+<div class="abs progress" style="top:260px;height:340px;background:linear-gradient(var(--route) 0 62%,#9aa0a8 62%)"></div>
+<div class="abs" style="left:10px;top:252px;width:18px;height:18px;border-radius:50%;background:var(--red);border:3px solid #fff"></div>
+${[[300,1],[430,0],[520,0]].map(([y,u])=>`<div class="abs" style="left:13px;top:${y}px;width:12px;height:12px;border-radius:3px;background:var(--amber);border:2px solid #fff;${u?'':'opacity:.45'}"></div>`).join('')}
+<div class="abs" style="left:11px;top:463px;width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid var(--route)"></div>
+<div class="abs street" style="left:120px;top:600px">7th Ave</div><div class="abs street" style="left:190px;top:378px">W 52nd St</div>
+<div class="abs etabar"><div class="eta"><b>10:49</b><span>arrival</span></div><div class="eta"><b>24</b><span>min</span></div><div class="eta"><b>8.6</b><span>km</span></div><div class="eta"><b style="color:var(--amber)">1</b><span>camera</span></div><span class="exit">End</span></div>`,dark);
+document.getElementById('r').innerHTML=[plan,details,drive(0),drive(1)].join('');
+</script></body></html>
