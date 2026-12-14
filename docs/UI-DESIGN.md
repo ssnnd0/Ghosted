@@ -18,8 +18,8 @@ checklist competes with the drive controls, and nothing scrolls, so large Dynami
 | Cameras | `camera.metering.unknown` | camera index status and import |
 | Setup | `checklist` | runtime contract (iOS 17.4, Developer Mode, pairing, VPN, DDI, channel, keep-alive) |
 
-Drive's top-right bar button is **Places** (saved locations, GPX), opening a sheet. It is the home
-for the unbuilt joystick/GPX/saved-places work; hide it until that exists.
+Drive's top-right bar button will be **Places** (saved locations, GPX), opening a sheet. It is the home
+for the unbuilt joystick/GPX/saved-places work, so it is left out of the mock and hidden until that exists.
 
 ## Drive
 Scrolling content (`UIScrollView` + stack), so it survives Dynamic Type and 375 pt width.
@@ -49,6 +49,23 @@ Inset grouped list built from `RuntimeContractAudit.checklist`. Row: coloured ci
 (green `checkmark`, red `xmark`, orange `exclamationmark`, grey `ellipsis`), title, requirement as
 secondary text. Tapping pushes the `detail` text. Header: "3 of 8 ready". Footer = the audit summary.
 Pending stays grey; never shown as ready unless observed.
+
+## Behaviour the UI needs from the app layer
+Review found that the design leans on state `SpoofingSession` does not expose today. Each item is a
+required change, not an assumption that it already works.
+- **Progress and failures.** Expose route progress and terminal stream errors (`RouteStreamer` stops
+  silently after repeated sink errors). Without this the map freezes and never reaches Blocked.
+- **Alert banner lifetime.** `ProximityAlertManager` fires only when a camera enters range. The
+  banner clears when the camera is passed or after a bounded time (about 10 s), not on a user action.
+- **Alert distance.** The picker must pass the radius to the alert manager (rebuild on change). Until
+  that is wired, show the value read-only.
+- **Start gating.** Gate the Start button on "a route can be started", not `canStart`. After
+  planning fails the phase stays `.ready`, so `!canStart` would block retry and the demo route.
+  A failed *startup* is retryable: the button stays enabled and reads "Try again".
+- **Camera import.** Importing a file reloads the index and rebuilds the planner and alert manager;
+  the index is currently loaded once in the controller initialiser.
+- **Setup honesty.** Checks the app has not observed stay Pending. The mock shows all eight
+  checks; the ready count derives from their statuses.
 
 ## Native rules applied
 - System components only; swipe-back and bar buttons untouched; no hamburger or custom footer.
