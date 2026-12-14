@@ -733,15 +733,19 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         planTask?.cancel()
         show(.loading("Finding the place…"))
         let generation = model.planningGeneration
+        // Snapshot the endpoints: later edits must not change this request.
+        let (knownFrom, fromText) = (origin, fromField.text)
+        let (knownTo, toText) = (destination, toField.text)
         planTask = Task { [weak self] in
             guard let self else { return }
             do {
-                var from = self.origin
-                if from == nil { from = try await self.resolve(self.fromField.text, label: "From") }
-                var to = self.destination
-                if to == nil { to = try await self.resolve(self.toField.text, label: "To") }
+                var from = knownFrom
+                if from == nil { from = try await self.resolve(fromText, label: "From") }
+                try Task.checkCancellation()
+                var to = knownTo
+                if to == nil { to = try await self.resolve(toText, label: "To") }
                 guard let from, let to else { return }
-                guard !Task.isCancelled else { return }
+                try Task.checkCancellation()
                 self.origin = from
                 self.destination = to
                 self.model.lastOrigin = from
