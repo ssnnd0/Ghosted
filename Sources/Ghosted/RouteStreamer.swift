@@ -37,6 +37,19 @@ final class RouteStreamer {
     /// and it exists nowhere else in the pipeline.
     private let sink: @Sendable (MovementUpdate) async throws -> Void
 
+    /// Why a run ended on its own. A `stop()` from the caller reports nothing.
+    enum Ending: Equatable {
+        case finished
+        /// The sink kept failing (the device session is gone). Carries the last error's text.
+        case failed(String)
+    }
+
+    /// Every update the sink accepted, for the drive screen's progress and map.
+    var onUpdate: (@MainActor (MovementUpdate) -> Void)?
+    /// Fired once when a run ends without `stop()`: arrival, or a run of sink failures.
+    /// Without this the map froze and never said why when the device session dropped.
+    var onEnded: (@MainActor (Ending) -> Void)?
+
     /// - Parameter sink: receives every simulated step. `LocalSpoofingManager.setLocation(_:)`
     ///   is the intended implementation — it is the single seam where recovery happens.
     init(sink: @escaping @Sendable (MovementUpdate) async throws -> Void) {
@@ -59,6 +72,7 @@ final class RouteStreamer {
             var sim = MovementSimulator(path: path, profile: profile)
             let clock = ContinuousClock()
             var failures = 0
+            var ending: Ending?
 
             while !Task.isCancelled {
                 try? await clock.sleep(for: .seconds(1))
@@ -69,21 +83,35 @@ final class RouteStreamer {
                 if update.finished {
                     // Push the final position before tearing down, otherwise the device is
                     // left reporting wherever the penultimate tick put it.
-                    try? await sink(update)
+                    // Arrival is reported only once the device accepted the final position.
+                    do {
+                        try await sink(update)
+                        if run == self.generation { self.onUpdate?(update) }
+                        ending = .finished
+                    } catch {
+                        ending = .failed((error as? LocalizedError)?.errorDescription ?? "\(error)")
+                    }
                     break
                 }
                 do {
                     try await sink(update)
                     failures = 0
+                    if run == self.generation { self.onUpdate?(update) }
                 } catch {
                     // The manager already attempts recovery; a long run of failures means
                     // the session is gone, so stop burning battery.
                     failures += 1
-                    if failures >= 10 { break }
+                    if failures >= 10 {
+                        ending = .failed((error as? LocalizedError)?.errorDescription ?? "\(error)")
+                        break
+                    }
                 }
             }
             // Only clear our own handle: a newer run may already own `task`.
-            if run == self.generation { self.task = nil }
+            if run == self.generation {
+                self.task = nil
+                if let ending { self.onEnded?(ending) }
+            }
         }
     }
 
