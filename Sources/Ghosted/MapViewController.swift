@@ -18,13 +18,12 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     }
 
     private let model: AppModel
-    /// Switches to the Setup tab; `true` scrolls to Privacy & data. Set by the tab controller.
-    var openSetup: ((Bool) -> Void)?
 
     private let map = MKMapView()
     private let sheet = BottomSheetView(frame: .zero)
-    private let controls = Theme.panel(cornerRadius: 22)
-    private let chips = UIStackView()
+    private let topBar = Theme.panel(cornerRadius: 24)
+    private let rail = Theme.panel(cornerRadius: 22)
+    private let railStack = UIStackView()
     private let privacyPill = Theme.panel(cornerRadius: 15)
 
     // Route fields live for the whole flow so their text survives stage changes.
@@ -44,8 +43,6 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     init(model: AppModel) {
         self.model = model
         super.init(nibName: nil, bundle: nil)
-        tabBarItem = UITabBarItem(title: "Map", image: UIImage(systemName: "map"),
-                                  selectedImage: UIImage(systemName: "map.fill"))
     }
 
     @available(*, unavailable)
@@ -60,6 +57,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         configureFields()
         show(.explore)
 
+        model.observeMapStyle(self) { [weak self] in self?.applyMapStyle() }
         model.observeCameras(self) { [weak self] in
             guard let self else { return }
             self.refreshCameraPins()
@@ -80,6 +78,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         map.translatesAutoresizingMaskIntoConstraints = false
         map.delegate = self
         MapStyle.configure(map, driving: false)
+        if model.satelliteMap { applyMapStyle() }
         view.addSubview(map)
         NSLayoutConstraint.activate([
             map.topAnchor.constraint(equalTo: view.topAnchor),
@@ -95,25 +94,38 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         map.addGestureRecognizer(press)
     }
 
+    /// Top: settings gear and search in one floating bar. Right: a vertical tool rail, map
+    /// tools within thumb reach of the right hand. Bottom left: the privacy pill.
     private func buildFloatingControls() {
-        // Layers and recenter, stacked like Google Maps' round buttons.
-        let layers = Theme.roundButton(symbol: "square.3.layers.3d", label: "Switch map style") { [weak self] in
-            self?.toggleMapStyle()
+        let gear = Theme.roundButton(symbol: "gearshape.fill", label: "Settings") { [weak self] in
+            self?.presentSettings(privacy: false)
         }
-        let recenter = Theme.roundButton(symbol: "location", label: "Recenter") { [weak self] in
-            self?.recenter()
-        }
-        let stack = UIStackView(arrangedSubviews: [layers, separator(), recenter])
-        stack.axis = .vertical
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        controls.contentView.addSubview(stack)
-        view.addSubview(controls)
+        gear.tintColor = Theme.route
+        var config = UIButton.Configuration.plain()
+        config.title = "Search places or lat, lon"
+        config.image = UIImage(systemName: "magnifyingglass")
+        config.imagePadding = 8
+        config.baseForegroundColor = .secondaryLabel
+        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .footnote)
+        let search = PressableButton(configuration: config, primaryAction: UIAction { [weak self] _ in
+            guard let self else { return }
+            self.show(.plan)
+            self.toField.becomeFirstResponder()
+        })
+        search.contentHorizontalAlignment = .leading
+        search.accessibilityLabel = "Search for a destination"
+        let bar = UIStackView(arrangedSubviews: [gear, search])
+        bar.spacing = 0
+        bar.alignment = .center
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        topBar.contentView.addSubview(bar)
+        view.addSubview(topBar)
 
-        chips.axis = .horizontal
-        chips.spacing = 8
-        chips.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(chips)
-        rebuildChips()
+        railStack.axis = .vertical
+        railStack.translatesAutoresizingMaskIntoConstraints = false
+        rail.contentView.addSubview(railStack)
+        view.addSubview(rail)
+        refreshRail()
 
         let lock = UIImageView(image: UIImage(systemName: "lock.shield"))
         lock.tintColor = .secondaryLabel
@@ -125,22 +137,26 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         pillRow.translatesAutoresizingMaskIntoConstraints = false
         privacyPill.contentView.addSubview(pillRow)
         privacyPill.isAccessibilityElement = true
-        privacyPill.accessibilityLabel = "No account. Opens Privacy and data in Setup."
+        privacyPill.accessibilityLabel = "No account. Opens Privacy and data in Settings."
         privacyPill.accessibilityTraits = .button
         privacyPill.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(privacyTapped)))
         view.addSubview(privacyPill)
 
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: controls.contentView.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: controls.contentView.bottomAnchor),
-            stack.leadingAnchor.constraint(equalTo: controls.contentView.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: controls.contentView.trailingAnchor),
-            controls.topAnchor.constraint(equalTo: chips.bottomAnchor, constant: 12),
-            controls.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+            bar.topAnchor.constraint(equalTo: topBar.contentView.topAnchor, constant: 2),
+            bar.bottomAnchor.constraint(equalTo: topBar.contentView.bottomAnchor, constant: -2),
+            bar.leadingAnchor.constraint(equalTo: topBar.contentView.leadingAnchor, constant: 2),
+            bar.trailingAnchor.constraint(equalTo: topBar.contentView.trailingAnchor, constant: -8),
+            topBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
+            topBar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+            topBar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
 
-            chips.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
-            chips.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
-            chips.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+            railStack.topAnchor.constraint(equalTo: rail.contentView.topAnchor),
+            railStack.bottomAnchor.constraint(equalTo: rail.contentView.bottomAnchor),
+            railStack.leadingAnchor.constraint(equalTo: rail.contentView.leadingAnchor),
+            railStack.trailingAnchor.constraint(equalTo: rail.contentView.trailingAnchor),
+            rail.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: 16),
+            rail.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
 
             pillRow.topAnchor.constraint(equalTo: privacyPill.contentView.topAnchor, constant: 6),
             pillRow.bottomAnchor.constraint(equalTo: privacyPill.contentView.bottomAnchor, constant: -6),
@@ -148,6 +164,68 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             pillRow.trailingAnchor.constraint(equalTo: privacyPill.contentView.trailingAnchor, constant: -10),
             privacyPill.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
         ])
+    }
+
+    /// The tool rail: recenter, directions, satellite, cameras, buffers. Toggles show their
+    /// state with a filled symbol and a VoiceOver value, not colour alone.
+    private func refreshRail() {
+        railStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        func tool(_ symbol: String, _ label: String, on: Bool? = nil,
+                  _ action: @escaping @MainActor () -> Void) -> UIButton {
+            let b = Theme.roundButton(symbol: symbol, label: label, action: action)
+            if let on {
+                b.tintColor = on ? Theme.route : .secondaryLabel
+                b.accessibilityValue = on ? "On" : "Off"
+            } else {
+                b.tintColor = Theme.route
+            }
+            return b
+        }
+        let tools: [UIButton] = [
+            tool("location.fill", "Recenter") { [weak self] in self?.recenter() },
+            tool("arrow.triangle.turn.up.right.diamond.fill", "Directions") { [weak self] in
+                guard let self else { return }
+                self.show(.plan)
+                self.toField.becomeFirstResponder()
+            },
+            tool(model.satelliteMap ? "globe.americas.fill" : "globe.americas", "Satellite map",
+                 on: model.satelliteMap) { [weak self] in
+                guard let self else { return }
+                self.model.satelliteMap.toggle()
+                self.refreshRail()
+            },
+            tool(showCameras ? "video.fill" : "video.slash", "Camera pins", on: showCameras) { [weak self] in
+                guard let self else { return }
+                self.showCameras.toggle()
+                self.refreshCameraPins()
+                self.refreshRail()
+            },
+            tool(showBuffers ? "circle.dashed.inset.filled" : "circle.dashed", "Camera buffers",
+                 on: showBuffers) { [weak self] in
+                guard let self else { return }
+                self.showBuffers.toggle()
+                self.drawRoutes(animated: false)
+                self.refreshRail()
+            },
+        ]
+        for (i, t) in tools.enumerated() {
+            if i > 0 { railStack.addArrangedSubview(separator()) }
+            railStack.addArrangedSubview(t)
+        }
+    }
+
+    /// Settings as a sheet over the map, the way Vanish and Apple Maps both do it, so the
+    /// map stays the whole screen.
+    func presentSettings(privacy: Bool) {
+        let settings = SetupViewController(model: model)
+        let nav = UINavigationController(rootViewController: settings)
+        if let sheet = nav.sheetPresentationController {
+            sheet.detents = [.large()]
+            sheet.prefersGrabberVisible = true
+        }
+        present(nav, animated: true) {
+            if privacy { settings.scrollToPrivacy() }
+        }
     }
 
     private func buildSheet() {
@@ -164,7 +242,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             let hidden = detent == .expanded
             Theme.animate({
                 self.privacyPill.alpha = hidden ? 0 : 1
-                self.controls.alpha = hidden ? 0 : 1
+                self.rail.alpha = hidden ? 0 : 1
             })
             if detent == .expanded, case .options = self.stage { self.showDetailsIfNeeded() }
         }
@@ -190,53 +268,11 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         toField.accessibilityLabel = "To"
     }
 
-    private var satellite = false
-
-    /// Standard (muted) ↔ satellite with labels. Cameras and Buffers are the chips.
-    private func toggleMapStyle() {
-        satellite.toggle()
-        if satellite {
+    private func applyMapStyle() {
+        if model.satelliteMap {
             map.preferredConfiguration = MKHybridMapConfiguration(elevationStyle: .flat)
         } else {
             MapStyle.configure(map, driving: false)
-        }
-    }
-
-    /// Filter chips: Cameras and Buffers toggle layers; saved places start directions.
-    private func rebuildChips() {
-        chips.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        func chip(_ title: String, symbol: String, on: Bool, _ action: @escaping @MainActor () -> Void) -> UIButton {
-            var config: UIButton.Configuration = on ? .tinted() : .gray()
-            config.title = title
-            config.image = UIImage(systemName: symbol)
-            config.imagePadding = 4
-            config.cornerStyle = .capsule
-            config.buttonSize = .small
-            config.baseForegroundColor = on ? Theme.camera : .label
-            config.baseBackgroundColor = on ? Theme.camera : nil
-            config.background.visualEffect = UIBlurEffect(style: .systemThinMaterial)
-            let b = PressableButton(configuration: config, primaryAction: UIAction { _ in action() })
-            b.accessibilityTraits = on ? [.button, .selected] : .button
-            b.heightAnchor.constraint(greaterThanOrEqualToConstant: 34).isActive = true
-            return b
-        }
-        chips.addArrangedSubview(chip("Cameras", symbol: "video.fill", on: showCameras) { [weak self] in
-            guard let self else { return }
-            self.showCameras.toggle()
-            self.refreshCameraPins()
-            self.rebuildChips()
-        })
-        chips.addArrangedSubview(chip("Buffers", symbol: "circle.dashed", on: showBuffers) { [weak self] in
-            guard let self else { return }
-            self.showBuffers.toggle()
-            self.drawRoutes(animated: false)
-            self.rebuildChips()
-        })
-        for place in model.places.items.prefix(2) {
-            chips.addArrangedSubview(chip(place.name, symbol: place.name == "Home" ? "house.fill" : "star.fill",
-                                          on: false) { [weak self] in
-                self?.directions(to: place.coordinate, label: place.name)
-            })
         }
     }
 
@@ -273,28 +309,12 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         stack.axis = .vertical
         stack.spacing = 10
 
-        // "Where to?" opens the directions form, as the search bar does in Apple Maps.
-        var config = UIButton.Configuration.gray()
-        config.title = "Where to?"
-        config.image = UIImage(systemName: "magnifyingglass")
-        config.imagePadding = 8
-        config.cornerStyle = .large
-        config.baseForegroundColor = .secondaryLabel
-        config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)
-        let search = PressableButton(configuration: config, primaryAction: UIAction { [weak self] _ in
-            self?.show(.plan)
-            self?.toField.becomeFirstResponder()
-        })
-        search.contentHorizontalAlignment = .leading
-        search.accessibilityLabel = "Search for a destination"
-        stack.addArrangedSubview(search)
+        // The search lives in the top bar; the sheet says what the map itself does.
+        let hint = infoRow(symbol: "hand.tap", tint: .secondaryLabel, title: "Tap the map or search",
+                           detail: "Touch and hold to drop a pin, get directions or save Home.")
+        stack.addArrangedSubview(hint)
 
         stack.addArrangedSubview(sectionHeader("Nearby"))
-        if model.places.items.isEmpty {
-            stack.addArrangedSubview(infoRow(symbol: "hand.tap", tint: .secondaryLabel,
-                                             title: "Touch and hold the map",
-                                             detail: "to drop a pin, get directions or save Home."))
-        }
         for place in model.places.items.prefix(3) {
             let row = infoRow(symbol: place.name == "Home" ? "house.fill" : "mappin.circle.fill",
                               tint: Theme.route, title: place.name,
@@ -319,9 +339,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             // Trust state: no camera index. Say so calmly and point at the fix.
             let row = infoRow(symbol: "video.slash", tint: .secondaryLabel,
                               title: "Camera avoidance is off",
-                              detail: "No camera data yet. Import a DeFlock GeoJSON export in Setup.")
+                              detail: "No camera data yet. Import a DeFlock GeoJSON export in Settings.")
             row.accessibilityTraits = .button
-            row.addGestureRecognizer(ClosureTap { [weak self] in self?.openSetup?(false) })
+            row.addGestureRecognizer(ClosureTap { [weak self] in self?.presentSettings(privacy: false) })
             stack.addArrangedSubview(row)
         }
         return stack
@@ -404,7 +424,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             stack.addArrangedSubview(Theme.label(
                 model.hasCameras
                     ? "Compares the fastest route with ones that pass fewer cameras."
-                    : "Camera avoidance is off until camera data is imported in Setup.",
+                    : "Camera avoidance is off until camera data is imported in Settings.",
                 .caption1, color: .secondaryLabel))
         }
         return stack
@@ -424,8 +444,8 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             self?.show(.plan)
         })
         if offerSetup {
-            buttons.addArrangedSubview(Theme.button("Open Setup", symbol: "gearshape", kind: .tinted) { [weak self] in
-                self?.openSetup?(false)
+            buttons.addArrangedSubview(Theme.button("Open Settings", symbol: "gearshape", kind: .tinted) { [weak self] in
+                self?.presentSettings(privacy: false)
             })
         }
         stack.addArrangedSubview(buttons)
@@ -476,6 +496,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         stack.addArrangedSubview(timeBlock)
 
         stack.addArrangedSubview(cameraSummary(for: option, fastest: fastest))
+        stack.addArrangedSubview(speedPicker())
 
         let start = Theme.button("Start", symbol: "location.north.fill", kind: .primary) { [weak self] in
             self?.startDrive()
@@ -496,12 +517,30 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         return stack
     }
 
+    /// Simulation speed, chosen before Start like a pace. Drive mode can still change it.
+    private func speedPicker() -> UIView {
+        let choices: [Double] = [1, 2, 5, 10]
+        let picker = UISegmentedControl(items: choices.map { $0 == 1 ? "Real time" : Format.multiplier($0) })
+        picker.selectedSegmentIndex = choices.firstIndex(of: model.settings.speedMultiplier) ?? 0
+        picker.setTitleTextAttributes([.font: Theme.digits(.caption1, .medium)], for: .normal)
+        picker.accessibilityLabel = "Simulation speed"
+        picker.addAction(UIAction { [weak self, weak picker] _ in
+            guard let picker, picker.selectedSegmentIndex >= 0 else { return }
+            self?.model.update { $0.speedMultiplier = choices[picker.selectedSegmentIndex] }
+        }, for: .valueChanged)
+        let label = Theme.label("Speed", .caption1, .medium, color: .secondaryLabel, lines: 1)
+        let row = UIStackView(arrangedSubviews: [label, picker])
+        row.spacing = 10
+        row.alignment = .center
+        return row
+    }
+
     /// "1 unavoidable camera · avoids 2 · 150 m buffer". Calm wording: an unavoidable camera is
     /// an honest outcome, not an error.
     private func cameraSummary(for option: ScoredRoute, fastest: ScoredRoute) -> UIView {
         guard model.hasCameras else {
             return infoRow(symbol: "video.slash", tint: .secondaryLabel, title: "Camera avoidance is off",
-                           detail: "No camera data loaded. Import it in Setup.")
+                           detail: "No camera data loaded. Import it in Settings.")
         }
         let avoided = Set(fastest.hits.map(\.camera.id)).subtracting(option.hits.map(\.camera.id)).count
         var parts = [option.cameraCount == 0 ? "No mapped cameras" : Format.count(option.cameraCount, "camera") + " on route"]
@@ -616,7 +655,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             sheetController.addAction(UIAlertAction(title: "Save as \(name)", style: .default) { [weak self] _ in
                 guard let self else { return }
                 self.model.savePlace(named: name, at: coordinate)
-                self.rebuildChips()
+                self.refreshRail()
                 if case .explore = self.stage { self.show(.explore) }
             })
         }
@@ -630,7 +669,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         present(sheetController, animated: true)
     }
 
-    @objc private func privacyTapped() { openSetup?(true) }
+    @objc private func privacyTapped() { presentSettings(privacy: true) }
 
     private func recenter() {
         if let option = selectedOption, case .options = stage {
@@ -711,7 +750,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             return place.coordinate
         }
         // Place names go to Apple's search service; coordinates and saved places never leave
-        // the device for this step. Setup's privacy section says so.
+        // the device for this step. Settings → Privacy & data says so.
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = trimmed
         request.region = map.region

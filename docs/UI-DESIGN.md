@@ -26,8 +26,13 @@ body and secondary text. Dynamic Type still applies.
   distance.
 
 ## Structure
-Two tabs: **Map** and **Setup**. The map is full-bleed, and all Map-tab work happens in one bottom
-sheet with detents. Drive is a full-screen cover without the tab bar.
+Updated after reviewing a screen recording of Vanish (2026-12-14): **no tab bar.** The map is the
+whole app. A floating top bar holds the Settings gear and search; a vertical tool rail on the
+right holds Recenter, Directions, Satellite, Camera pins and Buffers. All map work happens in one
+bottom sheet with detents. Settings opens as a sheet (iOS Settings style: coloured icon tiles,
+status badges, a tinted "this iPhone" row that opens a connect guide with Check connection).
+Drive is a full-screen cover. The route card has a Speed picker (Real time, 2×, 5×, 10×) before
+Start, like Vanish's pace chips.
 
 ## Screens (final)
 1. **Explore.** "Where to?" search card with a profile button. Filter chips: Cameras, Buffers,

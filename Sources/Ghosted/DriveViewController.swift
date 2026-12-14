@@ -89,6 +89,9 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         map.translatesAutoresizingMaskIntoConstraints = false
         map.delegate = self
         MapStyle.configure(map, driving: true)
+        if model.satelliteMap {
+            map.preferredConfiguration = MKHybridMapConfiguration(elevationStyle: .realistic)
+        }
         map.isPitchEnabled = true
         view.addSubview(map)
         NSLayoutConstraint.activate([
