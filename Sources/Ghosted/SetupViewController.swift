@@ -412,6 +412,18 @@ final class ConnectGuideViewController: UIViewController {
                                              detail: check.requirement))
         }
 
+        stack.addArrangedSubview(Theme.label("Loopback VPN app", .headline, .semibold))
+        for app in LoopbackVPNApp.allCases {
+            let note = app == .localDevVPN ? " (recommended)" : " (alternative)"
+            stack.addArrangedSubview(infoRow(symbol: "network", tint: Theme.route,
+                                             title: app.displayName + note,
+                                             detail: app.setupSteps.joined(separator: " ")))
+        }
+        stack.addArrangedSubview(Theme.button("Share WireGuard config", symbol: "square.and.arrow.up",
+                                              kind: .tinted) { [weak self] in
+            self?.shareWireGuardConfig()
+        })
+
         let phase = model.session.phase
         if case .failed(let why) = phase {
             stack.addArrangedSubview(infoRow(symbol: "exclamationmark.triangle.fill", tint: Theme.danger,
@@ -436,6 +448,29 @@ final class ConnectGuideViewController: UIViewController {
                 Task { await self.model.session.start() }
             })
         }
+    }
+}
+
+extension ConnectGuideViewController {
+    /// Writes a loopback WireGuard config to a temp file and opens the share sheet so it can be
+    /// imported into the WireGuard app. The keys are generated once and kept, so re-sharing gives the
+    /// same tunnel.
+    func shareWireGuardConfig() {
+        let defaults = UserDefaults.standard
+        let key = "wireGuardLoopbackConfig"
+        let config = defaults.string(forKey: key) ?? WireGuardLoopbackConfig.generate()
+        defaults.set(config, forKey: key)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Ghosted-loopback.conf")
+        do {
+            try config.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            let alert = UIAlertController(title: "Couldn't write the config",
+                                          message: error.localizedDescription, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            present(alert, animated: true)
+            return
+        }
+        present(UIActivityViewController(activityItems: [url], applicationActivities: nil), animated: true)
     }
 }
 
