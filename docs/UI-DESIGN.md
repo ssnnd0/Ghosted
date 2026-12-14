@@ -1,90 +1,89 @@
 # Ghosted — iPhone UI design
 
 Status: design only. Nothing in `Sources/` has changed. `docs/ui/prototype.html` is a browser mock
-(open it; toggle light/dark and 375/440 width); screenshots are `docs/ui/*.png`. SF Symbols and the
-system font are approximated in the mock; the build should use UIKit system components.
+(toggle light/dark and 375/440 pt); screenshots are `docs/ui/*.png`. SF Symbols and the system font
+are approximated in the mock; the build uses UIKit system components.
 
-## Why change
-`MapShellViewController` is one screen: a grey placeholder, two text fields, three text buttons, a
-slider and a monospaced checklist dump, laid out with fixed constraints. It has no navigation, the
-checklist competes with the drive controls, and nothing scrolls, so large Dynamic Type clips it.
+Direction: map-first, Apple/Google Maps ergonomics, with camera exposure given the same weight as
+travel time. Adapted for a native iPhone app (points, sheets with detents, Dynamic Type, 44 pt
+targets) rather than a web viewport.
 
 ## Structure
-`UITabBarController`, three tabs, each in a `UINavigationController` with a large title.
+`UITabBarController`, two tabs:
 
 | Tab | Symbol | Purpose |
 |---|---|---|
-| Drive | `location.fill` | plan and run a route |
-| Cameras | `camera.metering.unknown` | camera index status and import |
-| Setup | `checklist` | runtime contract (iOS 17.4, Developer Mode, pairing, VPN, DDI, channel, keep-alive) |
+| Map | `map` | explore cameras, compare routes, drive |
+| Setup | `checklist` | runtime contract, camera data import, Privacy & data |
 
-Drive's top-right bar button will be **Places** (saved locations, GPX), opening a sheet. It is the home
-for the unbuilt joystick/GPX/saved-places work, so it is left out of the mock and hidden until that exists.
+The map is full-bleed under translucent floating controls. Work happens in one bottom sheet
+(`UISheetPresentationController`, detents: small / medium / large) so the map stays visible.
+Drive mode is a full-screen cover without the tab bar.
 
-## Drive
-Scrolling content (`UIScrollView` + stack), so it survives Dynamic Type and 375 pt width.
-1. **Map card** (`MKMapView` when available; today a placeholder) with an overlaid status chip:
-   grey dot "Not spoofing", green "Spoofing · km left", red "Blocked". Camera markers red, route
-   purple; planned route dashed, travelled part solid.
-2. **From / To** as an inset grouped list (labels left, `.numbersAndPunctuation` fields). Footer:
-   "Plans a route that steers around known ALPR cameras."
-3. **Camera alert banner** (orange tint, hidden until `onAlert`): "Camera 180 m ahead". Announce it
-   with `UIAccessibility.post(.announcement)`; no haptic on every update.
-4. **Primary action**, 50 pt tall, full width:
-   - idle/failed: filled **Start Drive** (disabled while `!canStart`)
-   - streaming: **Pause/Resume** (tinted) and **End Drive** (red). End Drive asks for confirmation
-     with an action sheet, because it clears the spoofed position.
-5. **Speed** row (slider 0.1–50×, shown only while streaming, label `monospacedDigit`).
-6. **Failure card** replaces the one-line text: red icon, the `SpoofError` message, and an
-   **Open Setup** row. Plan failures keep today's rule: the fallback demo route is a visible row
-   ("Use demo route") the user must tap, never automatic.
+## Screens
+1. **Map (idle).** Floating From/To card at the top (From defaults to the current simulated or real
+   spot). Filter chips: All cameras, Buffer zones, Saved. Right-side 44 pt buttons: recenter, map
+   style (Standard, Dark, Satellite via `MKMapView` configurations). Privacy pill "Local only · No
+   account" bottom-left, opens Privacy & data. Sheet: "Plan a drive" → **Compare routes**.
+2. **Route comparison** (sheet, medium detent). Up to three cards: **Fastest**, **Balanced**,
+   **Lowest exposure**. Each card: name, time in large tabular digits, delta (`+9 min`), distance,
+   and a camera badge (`4 cameras`, `1 unavoidable`). Tapping a card or its polyline selects it;
+   selected route in the tint colour, alternatives grey. **Avoid within** slider (25–1000 m,
+   `AppSettings.radiusRange`) re-plans and shows the time cost. A one-line coverage disclaimer
+   stays visible. **Start Drive**.
+3. **Drive mode** (full-screen cover). Top banner: remaining distance, route name, arrival time.
+   Amber proximity card "Camera in 400 ft · route passes 190 m away", dismissed once passed or
+   after ~10 s, announced to VoiceOver. Bottom card: time left, distance left, cameras passed,
+   simulation speed. **Pause** and **End Drive** (red, confirms in an action sheet because it
+   restores real GPS). No turn-by-turn: see dependencies.
+4. **Camera inspector** (sheet on pin tap). ID, facing, coordinates, source (DeFlock/OSM
+   community), last seen if present. Actions: **Avoid near here**, **Report** (opens the source
+   site), plus the disclaimer.
+5. **Blocked / plan failed.** Sheet shows the `SpoofError` reason, **Open Setup**, the explicit
+   **Use demo route** row, and **Try again** (startup failures are retryable).
+6. **Setup.** All eight `RuntimeContractAudit` checks, unobserved ones Pending. Camera index row
+   (count, import via document picker). **Privacy & data** row: local-only storage, no account,
+   no route or telemetry logging, which hosts are contacted (the routing server).
 
-## Cameras
-Inset grouped: cameras loaded, source file, alert distance (pushes a picker). **Import
-cameras.geojson…** uses `UIDocumentPickerViewController`. Empty state: "No camera index. Route
-avoidance and alerts are off." with the import row.
+## Trust states
+- **Unavoidable cameras:** a calm badge ("1 unavoidable camera"), never an empty or error state.
+- **Coverage disclaimer:** on route comparison and the inspector.
+- **Buffer trade-off:** the slider shows the time cost of a wider buffer.
+- **No camera index:** comparison collapses to one route with "Camera avoidance is off" and an
+  import action.
+- **Offline:** routing needs the network; say so in the sheet instead of spinning.
 
-## Setup
-Inset grouped list built from `RuntimeContractAudit.checklist`. Row: coloured circle symbol
-(green `checkmark`, red `xmark`, orange `exclamationmark`, grey `ellipsis`), title, requirement as
-secondary text. Tapping pushes the `detail` text. Header: "3 of 8 ready". Footer = the audit summary.
-Pending stays grey; never shown as ready unless observed.
+## Visual system
+- Semantic colours with light and dark values. One tint (blue) for the selected route and actions;
+  grey for alternatives; **amber for cameras and proximity alerts**. Red only for errors and End
+  Drive, so it keeps meaning.
+- Map base desaturated so routes and pins stand out. Dark map by default in Drive mode.
+- Tabular digits for times, distances and countdowns. Text styles everywhere; large sizes wrap.
+- 44 pt minimum targets; primary actions at the bottom in thumb reach.
+- Status never by colour alone. VoiceOver labels on icon buttons and pins. Reduce Motion: no
+  animated route drawing.
 
-## Behaviour the UI needs from the app layer
-Review found that the design leans on state `SpoofingSession` does not expose today. Each item is a
-required change, not an assumption that it already works.
+## Dependencies on the app layer (required, not present today)
+- **Route options.** `RoutePlanner.plan` returns one route. Comparison needs it to return the
+  fastest provider candidate, the `AvoidanceRouter` result, and a balanced pick (fewest exposure
+  hits among the provider's alternatives), each scored with `ExposureAnalyzer`.
+- **Turn-by-turn.** `RouteCandidate` has no maneuvers or speed limits, so Drive mode shows progress,
+  not turns. Turn banners would need step data from the routing provider.
 - **Progress and failures.** Expose route progress and terminal stream errors (`RouteStreamer` stops
-  silently after repeated sink errors). Without this the map freezes and never reaches Blocked.
-- **Alert banner lifetime.** `ProximityAlertManager` fires only when a camera enters range. The
-  banner clears when the camera is passed or after a bounded time (about 10 s), not on a user action.
-- **Alert distance.** The picker must pass the radius to the alert manager (rebuild on change). Until
-  that is wired, show the value read-only.
-- **Start gating.** Gate the Start button on "a route can be started", not `canStart`. After
-  planning fails the phase stays `.ready`, so `!canStart` would block retry and the demo route.
-  A failed *startup* is retryable: the button stays enabled and reads "Try again".
-- **Camera import.** Importing a file reloads the index and rebuilds the planner and alert manager;
-  the index is currently loaded once in the controller initialiser.
-- **Setup honesty.** Checks the app has not observed stay Pending. The mock shows all eight
-  checks; the ready count derives from their statuses.
-
-## Native rules applied
-- System components only; swipe-back and bar buttons untouched; no hamburger or custom footer.
-- Text styles throughout (`preferredFont(forTextStyle:)`, `adjustsFontForContentSizeCategory`);
-  rows self-size and wrap. Replace the fixed 13 pt monospaced fonts.
-- Semantic colours (`systemGroupedBackground`, `secondarySystemGroupedBackground`, `label`,
-  `secondaryLabel`, `systemRed/Orange/Green`) and one tint. Light and dark checked in the mock.
-- 44 pt minimum targets; primary action in the thumb zone; safe areas via layout guides.
-- Colour is never the only signal: status has an icon and text.
-- VoiceOver labels on icon-only items; the status chip is one combined element.
-- Reduce Motion: no animated route drawing.
+  silently after repeated sink errors), or the map freezes and never shows Blocked.
+- **Map.** The app has no map view yet; this design needs `MKMapView` (or MapLibre) in the app target.
+- **Alert lifetime and distance.** Clear the alert when passed; pass `alertRadiusMeters` to
+  `ProximityAlertManager` and rebuild it on change.
+- **Start gating.** Gate Start on "a route can be started", not `canStart` (after a plan failure
+  the phase stays `.ready`).
+- **Camera import.** Reload the index and rebuild the planner and alert manager after import.
 
 ## Implementation plan (not done)
-1. Split `MapShellViewController` into `DriveViewController` (+ view model on `SpoofingSession`
-   callbacks), `CamerasViewController`, `SetupViewController`, and a tab-bar root in `AppDelegate`.
-2. Extend `Tools/IOSTypeCheck/Stubs/UIKit.swift`, which only covers today's UIKit surface; the
-   type-check CI job will fail otherwise.
-3. Run on a simulator or device at 375 and 440 pt, light/dark, and the largest accessibility size.
+1. Map tab: `MapViewController` with `MKMapView` and a sheet controller; Drive mode as a modal.
+2. `RoutePlanner.compare(from:to:)` returning scored options; tests in GhostedCore.
+3. Setup tab from the existing audit, plus Privacy & data.
+4. Extend `Tools/IOSTypeCheck/Stubs/UIKit.swift` (and a MapKit stub) or the type-check job fails.
+5. Check on a simulator or device at 375 and 440 pt, light/dark, largest accessibility size.
 
 ## Not verified
-No Swift toolchain or iOS simulator was available, so nothing native was built or run. The mock
-shows intent, not rendering fidelity.
+No Swift toolchain or iOS simulator was available here, so nothing native was built or run.
