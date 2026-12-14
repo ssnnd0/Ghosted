@@ -24,6 +24,7 @@ final class AppModel {
     private static let settingsKey = "GhostedSettings"
     private static let placesKey = "GhostedPlaces"
     private static let lastOriginKey = "GhostedLastOrigin"
+    private static let satelliteKey = "GhostedSatelliteMap"
 
     /// Default start point while nothing better is known: the demo route's origin (Lower
     /// Manhattan), as the old shell screen used.
@@ -67,6 +68,28 @@ final class AppModel {
             CoordinateInput.parseIfValid(UserDefaults.standard.string(forKey: Self.lastOriginKey)) ?? Self.demoOrigin
         }
         set { UserDefaults.standard.set(CoordinateInput.format(newValue), forKey: Self.lastOriginKey) }
+    }
+
+    /// Satellite imagery with road names instead of the muted standard map.
+    var satelliteMap: Bool {
+        get { UserDefaults.standard.bool(forKey: Self.satelliteKey) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: Self.satelliteKey)
+            mapStyleObservers.values.forEach { $0() }
+        }
+    }
+    private var mapStyleObservers: [ObjectIdentifier: @MainActor () -> Void] = [:]
+
+    func observeMapStyle(_ owner: AnyObject, _ handler: @escaping @MainActor () -> Void) {
+        mapStyleObservers[ObjectIdentifier(owner)] = handler
+    }
+
+    /// "1.0 (12)" from the bundle, for Settings → About.
+    var appVersion: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = info["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
     }
 
     // MARK: Observation

@@ -89,6 +89,10 @@ public struct UIColor: Sendable {
     public static let white = UIColor()
     public static let black = UIColor()
     public static let clear = UIColor()
+    public static let systemPink = UIColor()
+    public static let systemTeal = UIColor()
+    public static let systemGroupedBackground = UIColor()
+    public func setFill() {}
     public var cgColor: CGColor { CGColor() }
 }
 
@@ -238,6 +242,22 @@ open class UIView: UIResponder {
                             completion: ((Bool) -> Void)? = nil) {}
 }
 
+@MainActor open class UIBezierPath: NSObject {
+    public init(roundedRect rect: CGRect, cornerRadius: CGFloat) { super.init() }
+    open func fill() {}
+}
+
+open class UIGraphicsImageRendererContext: NSObject {}
+open class UIGraphicsImageRenderer: NSObject {
+    public init(size: CGSize) { super.init() }
+    open func image(actions: (UIGraphicsImageRendererContext) -> Void) -> UIImage { UIImage(systemName: "")! }
+}
+
+@MainActor open class UIDevice: NSObject {
+    public static let current = UIDevice()
+    open var systemVersion: String { "17.4" }
+}
+
 public enum NSTextAlignment: Int, Sendable { case left, center, right, justified, natural }
 
 open class UILabel: UIView {
@@ -247,6 +267,7 @@ open class UILabel: UIView {
     open var font: UIFont!
     open var textAlignment: NSTextAlignment = .natural
     open var adjustsFontForContentSizeCategory: Bool = false
+    open func sizeToFit() {}
 }
 
 open class UIFont: NSObject, @unchecked Sendable {
@@ -292,6 +313,11 @@ open class UIFontMetrics: NSObject, @unchecked Sendable {
 
 open class UIImage: NSObject, @unchecked Sendable {
     public init?(systemName: String) { super.init() }
+    public init?(systemName: String, withConfiguration configuration: SymbolConfiguration?) { super.init() }
+    public enum RenderingMode: Int, Sendable { case automatic, alwaysOriginal, alwaysTemplate }
+    open var size: CGSize { .zero }
+    open func withTintColor(_ color: UIColor, renderingMode: RenderingMode) -> UIImage { self }
+    open func draw(in rect: CGRect) {}
     public enum SymbolWeight: Int, Sendable { case regular, medium, semibold, bold, heavy }
     public final class SymbolConfiguration: NSObject, @unchecked Sendable {
         public init(textStyle: UIFont.TextStyle) { super.init() }
@@ -348,6 +374,8 @@ open class UIControl: UIView {
 
 public struct UIBackgroundConfiguration: Sendable {
     public var visualEffect: UIVisualEffect?
+    public var backgroundColor: UIColor?
+    public static func listGroupedCell() -> UIBackgroundConfiguration { UIBackgroundConfiguration() }
 }
 
 open class UIButton: UIControl {
@@ -541,6 +569,8 @@ public struct UIListContentConfiguration: UIContentConfiguration {
         public var preferredSymbolConfiguration: UIImage.SymbolConfiguration?
     }
     public static func subtitleCell() -> UIListContentConfiguration { UIListContentConfiguration() }
+    public static func valueCell() -> UIListContentConfiguration { UIListContentConfiguration() }
+    public var imageToTextPadding: CGFloat = 0
     public var text: String?
     public var secondaryText: String?
     public var image: UIImage?
@@ -556,6 +586,7 @@ open class UITableViewCell: UIView {
     open var accessoryType: AccessoryType = .none
     open var selectionStyle: SelectionStyle = .default
     open var contentConfiguration: (any UIContentConfiguration)?
+    open var backgroundConfiguration: UIBackgroundConfiguration?
 }
 
 open class UITableView: UIScrollView {
@@ -590,6 +621,17 @@ public enum UIModalTransitionStyle: Int, Sendable { case coverVertical, flipHori
     open var prefersGrabberVisible: Bool = false
 }
 
+@MainActor open class UIBarButtonItem: NSObject {
+    public enum SystemItem: Int, Sendable { case done, cancel, close }
+    public init(systemItem: SystemItem, primaryAction: UIAction?) { super.init() }
+}
+
+@MainActor open class UINavigationItem: NSObject {
+    public enum LargeTitleDisplayMode: Int, Sendable { case automatic, always, never }
+    open var rightBarButtonItem: UIBarButtonItem?
+    open var largeTitleDisplayMode: LargeTitleDisplayMode = .automatic
+}
+
 @MainActor open class UITabBarItem: NSObject {
     public init(title: String?, image: UIImage?, selectedImage: UIImage?) { super.init() }
 }
@@ -604,6 +646,7 @@ open class UIViewController: UIResponder {
     open var title: String?
     open var tabBarItem: UITabBarItem!
     open var navigationController: UINavigationController? { nil }
+    open var navigationItem: UINavigationItem { UINavigationItem() }
     open var modalPresentationStyle: UIModalPresentationStyle = .automatic
     open var modalTransitionStyle: UIModalTransitionStyle = .coverVertical
     open var overrideUserInterfaceStyle: UIUserInterfaceStyle = .unspecified
@@ -632,6 +675,7 @@ open class UINavigationController: UIViewController {
     public init(rootViewController: UIViewController) { super.init(nibName: nil, bundle: nil) }
     public required init?(coder: NSCoder) { fatalError() }
     open var navigationBar: UINavigationBar { UINavigationBar() }
+    open func pushViewController(_ vc: UIViewController, animated: Bool) {}
 }
 
 open class UITableViewController: UIViewController {
