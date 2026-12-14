@@ -31,15 +31,22 @@ enum Theme {
     // MARK: Type
 
     /// A text-style font at a chosen weight that still follows Dynamic Type.
+    /// Base size at the default (Large) text size. `UIFontMetrics` then applies the user's
+    /// setting once; reading `preferredFont` here would scale twice.
+    private static func baseSize(_ style: UIFont.TextStyle) -> CGFloat {
+        let large = UITraitCollection(preferredContentSizeCategory: .large)
+        return UIFont.preferredFont(forTextStyle: style, compatibleWith: large).pointSize
+    }
+
     static func font(_ style: UIFont.TextStyle, _ weight: UIFont.Weight = .regular) -> UIFont {
-        let base = UIFont.preferredFont(forTextStyle: style).pointSize
+        let base = baseSize(style)
         return UIFontMetrics(forTextStyle: style)
             .scaledFont(for: .systemFont(ofSize: base, weight: weight))
     }
 
     /// Tabular digits for times, distances and counts, so numbers do not jitter as they change.
     static func digits(_ style: UIFont.TextStyle, _ weight: UIFont.Weight = .regular) -> UIFont {
-        let base = UIFont.preferredFont(forTextStyle: style).pointSize
+        let base = baseSize(style)
         return UIFontMetrics(forTextStyle: style)
             .scaledFont(for: .monospacedDigitSystemFont(ofSize: base, weight: weight))
     }

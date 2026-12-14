@@ -123,7 +123,9 @@ final class BottomSheetView: UIView {
 
     private var available: CGFloat {
         guard let superview else { return 600 }
-        return superview.bounds.height - superview.safeAreaInsets.top - 12
+        // The sheet sits 8 pt above the bottom safe area; keep its top 12 pt below the top one.
+        let insets = superview.safeAreaInsets
+        return superview.bounds.height - insets.top - insets.bottom - 8 - 12
     }
 
     private func height(for detent: Detent) -> CGFloat {

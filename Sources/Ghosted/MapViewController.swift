@@ -39,6 +39,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     private var showBuffers = true
     private var droppedPin: MKPointAnnotation?
     private var planTask: Task<Void, Never>?
+    private var driveTask: Task<Void, Never>?
+    /// The model's planning generation the current options were computed with.
+    private var optionsGeneration = -1
 
     init(model: AppModel) {
         self.model = model
@@ -62,6 +65,29 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             guard let self else { return }
             self.refreshCameraPins()
             if case .explore = self.stage { self.show(.explore) }
+        }
+        // New cameras or a new buffer make shown options stale: plan again.
+        model.observePlanning(self) { [weak self] in
+            guard let self else { return }
+            switch self.stage {
+            case .options, .loading:
+                if self.presentedViewController == nil { self.findRoutes() }
+            default:
+                break
+            }
+        }
+    }
+
+    /// Any change to an endpoint invalidates computed options.
+    private func endpointsChanged() {
+        planTask?.cancel()
+        driveTask?.cancel()
+        options = []
+        optionsGeneration = -1
+        drawRoutes(animated: false)
+        switch stage {
+        case .options, .loading, .failed: show(.plan)
+        default: break
         }
     }
 
@@ -375,6 +401,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             guard let self else { return }
             (self.fromField.text, self.toField.text) = (self.toField.text, self.fromField.text)
             (self.origin, self.destination) = (self.destination, self.origin)
+            self.endpointsChanged()
         }
         let row = UIStackView(arrangedSubviews: [fields, swap])
         row.spacing = 4
@@ -395,6 +422,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         label.accessibilityTraits = .header
         let close = Theme.roundButton(symbol: "xmark.circle.fill", label: "Close") { [weak self] in
             self?.planTask?.cancel()
+            self?.driveTask?.cancel()
             self?.view.endEditing(true)
             self?.show(.explore)
         }
@@ -583,7 +611,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         }
         for hit in option.hits {
             let row = infoRow(symbol: "video.fill", tint: Theme.camera,
-                              title: "Unavoidable · at \(Format.distance(hit.along))",
+                              title: "On route · at \(Format.distance(hit.along))",
                               detail: "Passes \(Format.distance(hit.distance))" +
                                 (hit.camera.facingText.map { " · faces \($0)" } ?? ""))
             row.accessibilityTraits = .button
@@ -647,6 +675,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         })
         sheetController.addAction(UIAlertAction(title: "Start from here", style: .default) { [weak self] _ in
             guard let self else { return }
+            self.endpointsChanged()
             self.origin = coordinate
             self.fromField.text = Format.coordinate(coordinate)
             self.show(.plan)
@@ -690,7 +719,8 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     }
 
     func textFieldDidBeginEditing(_ textField: UITextField) {
-        if case .explore = stage { show(.plan) }
+        if case .explore = stage { show(.plan) } else { endpointsChanged() }
+        textField.becomeFirstResponder()
         if textField === fromField { origin = nil } else { destination = nil }
         sheet.move(to: .expanded)
     }
@@ -700,6 +730,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         view.endEditing(true)
         planTask?.cancel()
         show(.loading("Finding the place…"))
+        let generation = model.planningGeneration
         planTask = Task { [weak self] in
             guard let self else { return }
             do {
@@ -714,8 +745,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 self.model.lastOrigin = from
                 self.show(.loading("Comparing routes…"))
                 let options = try await self.model.session.compare(from: from, to: to)
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, generation == self.model.planningGeneration else { return }
                 self.options = options
+                self.optionsGeneration = generation
                 // Default to the most private option, as the design does.
                 self.selected = options.last?.kind ?? .fastest
                 self.drawRoutes(animated: true)
@@ -761,12 +793,25 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
 
     private func startDrive() {
         guard let option = selectedOption else { return }
-        Task { [weak self] in
+        // Options planned before the cameras or buffer changed are stale; plan again instead.
+        guard optionsGeneration == model.planningGeneration else {
+            findRoutes()
+            return
+        }
+        driveTask?.cancel()
+        driveTask = Task { [weak self] in
             guard let self else { return }
             let session = self.model.session
+            var startedHere = false
             if session.phase != .ready {
                 self.show(.loading("Connecting to this iPhone's location service…"))
                 await session.start()
+                startedHere = true
+            }
+            // The person closed the sheet or changed the route while connecting.
+            guard !Task.isCancelled, self.view.window != nil, self.presentedViewController == nil else {
+                if startedHere { await session.stop() }
+                return
             }
             guard session.canDrive else {
                 let reason: String

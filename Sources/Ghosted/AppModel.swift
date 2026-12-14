@@ -123,12 +123,15 @@ final class AppModel {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let data = try Data(contentsOf: url)
+        // The loader drops points outside valid latitude/longitude; a file with none must not
+        // replace the working export.
         let index = try CameraLoader.loadGeoJSON(data: data)
         guard index.count > 0 else { throw ImportError.empty }
         try data.write(to: Self.camerasURL, options: .atomic)
         cameras = index
         rebuild()
         cameraObservers.values.forEach { $0() }
+        planningChangedNow()
         return index.count
     }
 
@@ -137,12 +140,16 @@ final class AppModel {
         change(&next)
         next.normalize()
         guard next != settings else { return }
+        let planningChanged = next.avoidanceRadiusMeters != settings.avoidanceRadiusMeters
+        let alertsChanged = next.alertRadiusMeters != settings.alertRadiusMeters
         settings = next
         if let data = try? JSONEncoder().encode(next) {
             UserDefaults.standard.set(data, forKey: Self.settingsKey)
         }
         session.speaksAlerts = next.speakAlerts
-        rebuild()
+        // Voice or speed changes must not throw away route options; only planning inputs do.
+        if planningChanged || alertsChanged { rebuild() }
+        if planningChanged { planningChangedNow() }
     }
 
     func savePlace(named name: String, at coordinate: Coordinate) {
@@ -150,6 +157,27 @@ final class AppModel {
         if let data = try? places.encoded() {
             UserDefaults.standard.set(data, forKey: Self.placesKey)
         }
+    }
+
+    /// Bumped whenever the camera data or the avoidance buffer changes. Route options record the
+    /// value they were planned with, so stale options are never driven.
+    private(set) var planningGeneration = 0
+    private var planningObservers: [ObjectIdentifier: @MainActor () -> Void] = [:]
+
+    func observePlanning(_ owner: AnyObject, _ handler: @escaping @MainActor () -> Void) {
+        planningObservers[ObjectIdentifier(owner)] = handler
+    }
+
+    private func planningChangedNow() {
+        planningGeneration += 1
+        planningObservers.values.forEach { $0() }
+    }
+
+    /// The demo-server warning, only when the configured service really is the public demo.
+    var routingWarning: String? {
+        routingHost == "router.project-osrm.org"
+            ? "Routing uses the public OSRM demo server: rate-limited, with no uptime guarantee."
+            : nil
     }
 
     private func rebuild() {
