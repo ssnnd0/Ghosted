@@ -369,7 +369,9 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
             bannerDetail.text = reason
         }
         endButton.configuration?.title = "Done"
-        UIAccessibility.post(notification: .announcement, argument: bannerTitle.text)
+        let spoken = [bannerTitle.text, bannerDetail.text].compactMap { $0 }.joined(separator: ", ")
+        banner.accessibilityLabel = spoken
+        UIAccessibility.post(notification: .announcement, argument: spoken)
     }
 
     // MARK: - Controls

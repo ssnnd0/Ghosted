@@ -63,7 +63,15 @@ extension NSAttributedString.Key {
 public enum UIUserInterfaceStyle: Int, Sendable { case unspecified, light, dark }
 
 /// Immutable and Sendable on device, so dynamic colour providers can read it off the main actor.
+public struct UIContentSizeCategory: Hashable, Sendable {
+    public let rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public static let large = UIContentSizeCategory(rawValue: "UICTContentSizeCategoryL")
+}
+
 open class UITraitCollection: NSObject, @unchecked Sendable {
+    public override init() { super.init() }
+    public convenience init(preferredContentSizeCategory: UIContentSizeCategory) { self.init() }
     open var userInterfaceStyle: UIUserInterfaceStyle { .unspecified }
 }
 
@@ -177,6 +185,7 @@ open class UIPanGestureRecognizer: UIGestureRecognizer {
 
 @MainActor
 open class UIView: UIResponder {
+    open var window: UIWindow? { nil }
     public struct AnimationOptions: OptionSet, Sendable {
         public let rawValue: UInt
         public init(rawValue: UInt) { self.rawValue = rawValue }
@@ -272,6 +281,7 @@ open class UILabel: UIView {
 
 open class UIFont: NSObject, @unchecked Sendable {
     public static func preferredFont(forTextStyle style: TextStyle) -> UIFont { UIFont() }
+    public static func preferredFont(forTextStyle style: TextStyle, compatibleWith traits: UITraitCollection?) -> UIFont { UIFont() }
     public static func systemFont(ofSize size: CGFloat, weight: Weight) -> UIFont { UIFont() }
     public static func monospacedSystemFont(ofSize size: CGFloat, weight: Weight) -> UIFont { UIFont() }
     /// Distinct from `monospacedSystemFont` on Apple platforms: this one uses lining figures
@@ -642,6 +652,7 @@ open class UINavigationBar: UIView {
 
 @MainActor
 open class UIViewController: UIResponder {
+    open var presentedViewController: UIViewController? { nil }
     open var view: UIView = UIView()
     open var title: String?
     open var tabBarItem: UITabBarItem!

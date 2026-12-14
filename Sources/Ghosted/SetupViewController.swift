@@ -36,7 +36,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         [
             ("person.crop.circle.badge.xmark", "No account", "Ghosted has no sign-in and no analytics."),
             ("arrow.triangle.turn.up.right.diamond", "Routing requests",
-             "Start and end points go to \(model.routingHost) to plan routes."),
+             "Start and end points, and any detour waypoints, go to \(model.routingHost) to plan routes."),
             ("magnifyingglass", "Place search",
              "Typed place names go to Apple's search. Coordinates and saved places don't."),
             ("internaldrive", "Stored on this iPhone",
@@ -101,7 +101,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
             return "Export cameras from DeFlock as GeoJSON, then import the file here. " +
                 "Camera data is crowdsourced and incomplete."
         case .driving:
-            return "A wider buffer avoids more cameras but can add detours. " + (model.settings.configurationWarning ?? "")
+            return "A wider buffer avoids more cameras but can add detours. " + (model.routingWarning ?? "")
         case .privacy, .about, .none:
             return nil
         }
@@ -233,14 +233,16 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
             content.text = "Camera buffer"
             content.secondaryText = "\(Int(settings.avoidanceRadiusMeters)) m around each camera"
             content.image = Tile.image("circle.dashed", Theme.camera)
-            cell.accessoryView = stepper(value: settings.avoidanceRadiusMeters, label: "Camera buffer") { [weak self] v in
+            cell.accessoryView = stepper(value: settings.avoidanceRadiusMeters, label: "Camera buffer", cell: cell,
+                                         subtitle: { "\(Int($0)) m around each camera" }) { [weak self] v in
                 self?.model.update { $0.avoidanceRadiusMeters = v }
             }
         case .alertDistance:
             content.text = "Alert distance"
             content.secondaryText = "Warn \(Int(settings.alertRadiusMeters)) m before a camera"
             content.image = Tile.image("bell.badge.fill", .systemRed)
-            cell.accessoryView = stepper(value: settings.alertRadiusMeters, label: "Alert distance") { [weak self] v in
+            cell.accessoryView = stepper(value: settings.alertRadiusMeters, label: "Alert distance", cell: cell,
+                                         subtitle: { "Warn \(Int($0)) m before a camera" }) { [weak self] v in
                 self?.model.update { $0.alertRadiusMeters = v }
             }
         case .voice:
@@ -273,17 +275,24 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         return toggle
     }
 
-    private func stepper(value: Double, label: String, _ changed: @escaping @MainActor (Double) -> Void) -> UIStepper {
+    /// Updates its own row's subtitle in place: reloading the section would replace the stepper
+    /// while it is tracking a press-and-hold.
+    private func stepper(value: Double, label: String, cell: UITableViewCell,
+                         subtitle: @escaping @MainActor (Double) -> String,
+                         _ changed: @escaping @MainActor (Double) -> Void) -> UIStepper {
         let s = UIStepper()
         s.minimumValue = AppSettings.radiusRange.lowerBound
         s.maximumValue = AppSettings.radiusRange.upperBound
         s.stepValue = 25
         s.value = value
         s.accessibilityLabel = label
-        s.addAction(UIAction { [weak self, weak s] _ in
+        s.addAction(UIAction { [weak s, weak cell] _ in
             guard let s else { return }
             changed(s.value)
-            self?.tableView.reloadSections(IndexSet(integer: Section.driving.rawValue), with: .none)
+            if let cell, var content = cell.contentConfiguration as? UIListContentConfiguration {
+                content.secondaryText = subtitle(s.value)
+                cell.contentConfiguration = content
+            }
         }, for: .valueChanged)
         return s
     }

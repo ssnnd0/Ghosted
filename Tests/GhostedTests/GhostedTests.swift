@@ -381,6 +381,18 @@ struct CameraLoaderTests {
         #expect(results[0].direction == 45.5)
     }
 
+    @Test func geoJSONSkipsOutOfRangeCoordinates() throws {
+        let json = """
+        {"type": "FeatureCollection", "features": [
+            {"type": "Feature", "geometry": {"type": "Point", "coordinates": [10, 95]}},
+            {"type": "Feature", "geometry": {"type": "Point", "coordinates": [200, 10]}},
+            {"type": "Feature", "geometry": {"type": "Point", "coordinates": [10, 45]}}
+        ]}
+        """
+        let tree = try CameraLoader.loadGeoJSON(data: Data(json.utf8))
+        #expect(tree.count == 1)
+    }
+
     @Test("Load GeoJSON skips non-Point geometry")
     func skipNonPointGeometry() throws {
         let json = """

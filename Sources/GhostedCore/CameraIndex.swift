@@ -182,7 +182,8 @@ public enum CameraLoader {
         let collection = try JSONDecoder().decode(FeatureCollection.self, from: data)
         let tree = CameraQuadtree()
         for (i, f) in collection.features.enumerated() {
-            guard f.geometry?.type == "Point", let c = f.geometry?.coordinates, c.count >= 2 else { continue }
+            guard f.geometry?.type == "Point", let c = f.geometry?.coordinates, c.count >= 2,
+                  (-90...90).contains(c[1]), (-180...180).contains(c[0]) else { continue }
             tree.insert(CameraNode(id: Int64(i), latitude: c[1], longitude: c[0], direction: f.properties?.direction?.value))
         }
         return tree

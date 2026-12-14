@@ -83,9 +83,14 @@ final class RouteStreamer {
                 if update.finished {
                     // Push the final position before tearing down, otherwise the device is
                     // left reporting wherever the penultimate tick put it.
-                    try? await sink(update)
-                    if run == self.generation { self.onUpdate?(update) }
-                    ending = .finished
+                    // Arrival is reported only once the device accepted the final position.
+                    do {
+                        try await sink(update)
+                        if run == self.generation { self.onUpdate?(update) }
+                        ending = .finished
+                    } catch {
+                        ending = .failed((error as? LocalizedError)?.errorDescription ?? "\(error)")
+                    }
                     break
                 }
                 do {
