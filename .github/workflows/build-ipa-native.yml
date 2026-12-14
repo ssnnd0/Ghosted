@@ -116,7 +116,8 @@ jobs:
           # silently keep the backend that refuses to start. Fail loudly instead.
           # Release binaries are stripped, so `nm` finds nothing. String literals survive:
           # the queue label below exists only in IdeviceNativeBackend.swift.
-          if strings -a "$BIN" | grep -q 'ghosted.idevice.control'; then
+          strings -a "$BIN" > binary-strings.txt
+          if grep -q 'ghosted.idevice.control' binary-strings.txt; then
             echo "IdeviceNativeBackend is in the binary."
           else
             echo "::error::Native backend or libidevice_ffi is missing from the binary"
