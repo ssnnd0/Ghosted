@@ -1,0 +1,64 @@
+name: Build Windows setup app
+
+# Builds Windows/ghosted-setup into ghosted-setup.exe. On master it also publishes the exe to
+# the rolling `windows-setup-latest` pre-release so there is one stable download link.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["Windows/**", ".github/workflows/windows-setup.yml"]
+  push:
+    branches: [master, main]
+    paths: ["Windows/**", ".github/workflows/windows-setup.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: Windows/ghosted-setup
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Windows/ghosted-setup
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Unit tests
+        run: cargo test --release --locked
+
+      - name: Upload exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: ghosted-setup-windows
+          path: Windows/ghosted-setup/target/release/ghosted-setup.exe
+          retention-days: 30
+
+  release:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ghosted-setup-windows
+          path: .
+      - name: Publish to windows-setup-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          gh release delete windows-setup-latest --cleanup-tag --yes || true
+          gh release create windows-setup-latest ghosted-setup.exe \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Ghosted Setup for Windows (latest)" \
+            --notes "Windows wizard: downloads the latest Ghosted, signs and installs it over USB, and copies in the pairing file. Needs iTunes or Apple Devices installed. Built from $GITHUB_SHA."
