@@ -88,6 +88,21 @@ public enum StraightLine {
 }
 
 extension RouteCandidate {
+    /// This route with live traffic applied: the duration stretches by the factor.
+    public func applying(traffic: TrafficCondition) -> RouteCandidate {
+        guard traffic.isKnown else { return self }
+        var copy = self
+        copy.traffic = traffic
+        copy.durationSeconds = durationSeconds * traffic.factor
+        return copy
+    }
+
+    /// A driving profile that follows this route's road speeds and traffic.
+    public func drivingProfile(multiplier: Double = 1) -> MovementProfile {
+        .driving(distance: distanceMeters, duration: durationSeconds, samples: speedSamples,
+                 traffic: traffic, multiplier: multiplier)
+    }
+
     /// The same road geometry paced for `travel`. A provider's duration assumes driving, which
     /// would make a walk look absurdly short.
     public func paced(for travel: TravelMode) -> RouteCandidate {

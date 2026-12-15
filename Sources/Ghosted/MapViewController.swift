@@ -397,7 +397,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     }
 
     private func applyMapStyle() {
-        MapStyle.configure(map, look: model.mapLook, places: model.placeFilter)
+        MapStyle.configure(map, look: model.mapLook, places: model.placeFilter, traffic: model.showsTraffic)
     }
 
     /// Map look and which places to pin, in one menu on the rail.
@@ -714,6 +714,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         var line = [Format.distance(option.distanceMeters),
                     "arrive \(arrival.formatted(date: .omitted, time: .shortened))"]
         if delta >= 60 { line.insert("+\(Format.duration(delta))", at: 0) }
+        if option.candidate.traffic.isKnown { line.append(option.candidate.traffic.title.lowercased()) }
         let meta = Theme.label(line.joined(separator: " · "), .footnote, color: .secondaryLabel)
         meta.font = Theme.digits(.footnote)
         let timeBlock = UIStackView(arrangedSubviews: [time, meta])
