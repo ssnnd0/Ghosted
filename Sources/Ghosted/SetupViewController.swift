@@ -362,10 +362,13 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
 /// Step-by-step help for getting this iPhone ready, with a live Check connection button.
 /// Built from the requirements list so the guide and the checklist cannot disagree.
 @MainActor
-final class ConnectGuideViewController: UIViewController, UIDocumentPickerDelegate {
+final class ConnectGuideViewController: UIViewController {
     private let model: AppModel
-    private enum ImportKind { case pairing, diskImage }
-    private var importKind: ImportKind?
+    private lazy var actions: SetupFlowActions = {
+        let a = SetupFlowActions(presenter: self, model: model)
+        a.onChange = { [weak self] in self?.render() }
+        return a
+    }()
     private let stack = UIStackView()
     private var tunnelStatusLabel: UILabel?
     private var tunnelPoll: Task<Void, Never>?
@@ -437,6 +440,11 @@ final class ConnectGuideViewController: UIViewController, UIDocumentPickerDelega
         body.textAlignment = .center
         stack.addArrangedSubview(body)
 
+        stack.addArrangedSubview(Theme.button("Open the setup walkthrough", symbol: "list.number", kind: .tinted) { [weak self] in
+            guard let self else { return }
+            self.present(OnboardingViewController(model: self.model), animated: true)
+        })
+
         let checks = RuntimeContractAudit.checklist(overrides: model.contractOverrides)
         for (i, check) in checks.enumerated() {
             let done = check.status == .ready
@@ -447,22 +455,21 @@ final class ConnectGuideViewController: UIViewController, UIDocumentPickerDelega
         }
 
         stack.addArrangedSubview(Theme.label("Files from your computer", .headline, .semibold))
-        let pairingSaved = (try? PairingStore.load()) != nil
+        let pairingSaved = actions.pairingSaved
         stack.addArrangedSubview(Theme.label(pairingSaved ? "Pairing file: saved on this iPhone."
                                                           : "Pairing file: not imported yet.",
                                              .caption1, color: .secondaryLabel))
         stack.addArrangedSubview(Theme.button("Import pairing file…", symbol: "key.fill",
                                               kind: pairingSaved ? .tinted : .primary) { [weak self] in
-            self?.pickFile(.pairing)
+            self?.actions.pickPairingFile()
         })
-        let ddiNames = (try? FileManager.default.contentsOfDirectory(atPath: SpoofingSession.ddiDirectory.path)) ?? []
-        let ddiMissing = DiskImageFolderCheck.missing(from: ddiNames)
+        let ddiMissing = actions.diskImageMissing
         stack.addArrangedSubview(Theme.label(ddiMissing.isEmpty ? "Disk image: all 3 files are on this iPhone."
                                                                 : "Disk image: \(3 - ddiMissing.count) of 3 files imported.",
                                              .caption1, color: .secondaryLabel))
         stack.addArrangedSubview(Theme.button("Choose disk image folder…", symbol: "externaldrive.fill",
                                               kind: ddiMissing.isEmpty ? .tinted : .primary) { [weak self] in
-            self?.pickFile(.diskImage)
+            self?.actions.pickDiskImage()
         })
 
         stack.addArrangedSubview(Theme.label("Loopback VPN app", .headline, .semibold))
@@ -477,7 +484,8 @@ final class ConnectGuideViewController: UIViewController, UIDocumentPickerDelega
         stack.addArrangedSubview(tunnelLabel)
         stack.addArrangedSubview(Theme.button("Share WireGuard config", symbol: "square.and.arrow.up",
                                               kind: .tinted) { [weak self] in
-            self?.shareWireGuardConfig()
+            try? self?.model.session.holdForTunnelSetup()
+            self?.actions.shareWireGuardConfig()
         })
 
         let phase = model.session.phase
@@ -504,126 +512,6 @@ final class ConnectGuideViewController: UIViewController, UIDocumentPickerDelega
                 Task { await self.model.session.start() }
             })
         }
-    }
-}
-
-extension ConnectGuideViewController {
-    private func pickFile(_ kind: ImportKind) {
-        importKind = kind
-        let types: [UTType] = kind == .pairing ? [.data] : [.folder]
-        // A copy for the pairing file (one small file); in place for the folder, so its files can be copied.
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: kind == .pairing)
-        picker.delegate = self
-        present(picker, animated: true)
-    }
-
-    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        guard let url = urls.first, let kind = importKind else { return }
-        importKind = nil
-        switch kind {
-        case .pairing: importPairingFile(from: url)
-        case .diskImage: importDiskImage(from: url)
-        }
-    }
-
-    private func importPairingFile(from url: URL) {
-        do {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let data = try Data(contentsOf: url)
-            try PairingFileCheck.validate(data)
-            try PairingStore.save(data)
-            Toast.show("Pairing file saved", in: view)
-        } catch {
-            showImportError("Couldn't import the pairing file", error)
-        }
-        render()
-    }
-
-    private struct ImportFailure: LocalizedError {
-        let errorDescription: String?
-    }
-
-    private func importDiskImage(from folder: URL) {
-        let destination = SpoofingSession.ddiDirectory
-        let spinner = UIActivityIndicatorView(style: .medium)
-        spinner.startAnimating()
-        stack.addArrangedSubview(spinner)
-        // Image.dmg is large, so copy off the main thread.
-        Task { [weak self] in
-            let outcome: Result<Void, Error> = await Task.detached {
-                Result {
-                    let scoped = folder.startAccessingSecurityScopedResource()
-                    defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
-                    let fm = FileManager.default
-                    let names = try fm.contentsOfDirectory(atPath: folder.path)
-                    if let message = DiskImageFolderCheck.message(forMissing: DiskImageFolderCheck.missing(from: names)) {
-                        throw ImportFailure(errorDescription: message)
-                    }
-                    try fm.createDirectory(at: destination, withIntermediateDirectories: true)
-                    for name in DiskImageFolderCheck.requiredFiles {
-                        let target = destination.appendingPathComponent(name)
-                        if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
-                        try fm.copyItem(at: folder.appendingPathComponent(name), to: target)
-                    }
-                }
-            }.value
-            guard let self else { return }
-            switch outcome {
-            case .success: Toast.show("Disk image files imported", in: self.view)
-            case .failure(let error): self.showImportError("Couldn't import the disk image folder", error)
-            }
-            self.render()
-        }
-    }
-
-    private func showImportError(_ title: String, _ error: Error) {
-        let alert = UIAlertController(title: title,
-                                      message: (error as? LocalizedError)?.errorDescription ?? "\(error)",
-                                      preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        present(alert, animated: true)
-    }
-
-    /// Writes a loopback WireGuard config to a temp file and opens the share sheet so it can be
-    /// imported into the WireGuard app. The keys are generated once and kept, so re-sharing gives the
-    /// same tunnel.
-    func shareWireGuardConfig() {
-        // The peer key in this config is the one Ghosted's own responder answers with, so the
-        // tunnel can only complete its handshake while Ghosted is open.
-        let config: String
-        #if canImport(CryptoKit)
-        do {
-            config = try WireGuardIdentity.loopbackConfig()
-        } catch {
-            showConfigError(error)
-            return
-        }
-        #else
-        // Only the type-check harness lacks CryptoKit; every iOS SDK has it.
-        showConfigError(CocoaError(.featureUnsupported))
-        return
-        #endif
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Ghosted-loopback.conf")
-        do {
-            try config.write(to: url, atomically: true, encoding: .utf8)
-        } catch {
-            showConfigError(error)
-            return
-        }
-        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        // iPad presents share sheets as popovers and crashes without an anchor.
-        sheet.popoverPresentationController?.sourceView = view
-        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY,
-                                                                 width: 0, height: 0)
-        present(sheet, animated: true)
-    }
-
-    private func showConfigError(_ error: Error) {
-        let alert = UIAlertController(title: "Couldn't prepare the config",
-                                      message: error.localizedDescription, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        present(alert, animated: true)
     }
 }
 

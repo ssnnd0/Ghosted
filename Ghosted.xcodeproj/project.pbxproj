@@ -33,6 +33,9 @@
         3C00000000000004 /* Joystick.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000004 /* Joystick.swift */; };
         3C00000000000005 /* LocationBook.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000005 /* LocationBook.swift */; };
         3C00000000000009 /* LocationModes.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000009 /* LocationModes.swift */; };
+        3C00000000000025 /* SetupFlowActions.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000025 /* SetupFlowActions.swift */; };
+        3C00000000000026 /* OnboardingViewController.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000026 /* OnboardingViewController.swift */; };
+        3C00000000000024 /* Onboarding.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000024 /* Onboarding.swift */; };
         3C00000000000023 /* SetupImports.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000023 /* SetupImports.swift */; };
         3C00000000000022 /* LoopbackTunnelEndpoint.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000022 /* LoopbackTunnelEndpoint.swift */; };
         3C00000000000021 /* WireGuardResponder.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000021 /* WireGuardResponder.swift */; };
@@ -66,6 +69,14 @@
         9E00000000000008 /* GridIcon@3x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000008 /* GridIcon@3x.png */; };
         9E00000000000009 /* RouteIcon@2x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000009 /* RouteIcon@2x.png */; };
         9E0000000000000A /* RouteIcon@3x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F0000000000000A /* RouteIcon@3x.png */; };
+        9E00000000000040 /* PrismIcon@2x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000040 /* PrismIcon@2x.png */; };
+        9E00000000000041 /* PrismIcon@3x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000041 /* PrismIcon@3x.png */; };
+        9E00000000000042 /* RoadsIcon@2x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000042 /* RoadsIcon@2x.png */; };
+        9E00000000000043 /* RoadsIcon@3x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000043 /* RoadsIcon@3x.png */; };
+        9E00000000000044 /* FoldedIcon@2x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000044 /* FoldedIcon@2x.png */; };
+        9E00000000000045 /* FoldedIcon@3x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000045 /* FoldedIcon@3x.png */; };
+        9E00000000000046 /* SkyIcon@2x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000046 /* SkyIcon@2x.png */; };
+        9E00000000000047 /* SkyIcon@3x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000047 /* SkyIcon@3x.png */; };
         /* End PBXBuildFile section */
 
         /* Begin PBXFileReference section */
@@ -97,6 +108,9 @@
         3D00000000000004 /* Joystick.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Joystick.swift; sourceTree = "<group>"; };
         3D00000000000005 /* LocationBook.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationBook.swift; sourceTree = "<group>"; };
         3D00000000000009 /* LocationModes.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationModes.swift; sourceTree = "<group>"; };
+        3D00000000000025 /* SetupFlowActions.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupFlowActions.swift; sourceTree = "<group>"; };
+        3D00000000000026 /* OnboardingViewController.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingViewController.swift; sourceTree = "<group>"; };
+        3D00000000000024 /* Onboarding.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Onboarding.swift; sourceTree = "<group>"; };
         3D00000000000023 /* SetupImports.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupImports.swift; sourceTree = "<group>"; };
         3D00000000000022 /* LoopbackTunnelEndpoint.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoopbackTunnelEndpoint.swift; sourceTree = "<group>"; };
         3D00000000000021 /* WireGuardResponder.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WireGuardResponder.swift; sourceTree = "<group>"; };
@@ -131,6 +145,14 @@
         9F00000000000008 /* GridIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/GridIcon@3x.png"; sourceTree = "<group>"; };
         9F00000000000009 /* RouteIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/RouteIcon@2x.png"; sourceTree = "<group>"; };
         9F0000000000000A /* RouteIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/RouteIcon@3x.png"; sourceTree = "<group>"; };
+        9F00000000000040 /* PrismIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/PrismIcon@2x.png"; sourceTree = "<group>"; };
+        9F00000000000041 /* PrismIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/PrismIcon@3x.png"; sourceTree = "<group>"; };
+        9F00000000000042 /* RoadsIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/RoadsIcon@2x.png"; sourceTree = "<group>"; };
+        9F00000000000043 /* RoadsIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/RoadsIcon@3x.png"; sourceTree = "<group>"; };
+        9F00000000000044 /* FoldedIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/FoldedIcon@2x.png"; sourceTree = "<group>"; };
+        9F00000000000045 /* FoldedIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/FoldedIcon@3x.png"; sourceTree = "<group>"; };
+        9F00000000000046 /* SkyIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/SkyIcon@2x.png"; sourceTree = "<group>"; };
+        9F00000000000047 /* SkyIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/SkyIcon@3x.png"; sourceTree = "<group>"; };
         /* End PBXFileReference section */
 
         /* Begin PBXCopyFilesBuildPhase section */
@@ -210,7 +232,7 @@
         /* End PBXProject section */
 
         /* Begin PBXResourcesBuildPhase section */
-        6200000000000000 /* Resources */ = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (0300000000000000, 0500000000000000, 9E00000000000005, 9E00000000000006, 9E00000000000007, 9E00000000000008, 9E00000000000009, 9E0000000000000A); runOnlyForDeploymentPostprocessing = 0; };
+        6200000000000000 /* Resources */ = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (0300000000000000, 0500000000000000, 9E00000000000005, 9E00000000000006, 9E00000000000007, 9E00000000000008, 9E00000000000009, 9E0000000000000A, 9E00000000000040, 9E00000000000041, 9E00000000000042, 9E00000000000043, 9E00000000000044, 9E00000000000045, 9E00000000000046, 9E00000000000047); runOnlyForDeploymentPostprocessing = 0; };
         /* End PBXResourcesBuildPhase section */
 
         /* Begin PBXSourcesBuildPhase section */
