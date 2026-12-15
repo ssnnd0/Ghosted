@@ -4,7 +4,7 @@ name: Build iOS App with native backend (experimental)
 # SpoofingSession uses IdeviceNativeBackend instead of the backend that refuses to start.
 #
 # Run it by hand (Actions -> this workflow -> Run workflow), or it runs on pushes to master that
-# touch the app. On master it also publishes the IPA to the rolling `native-latest` pre-release;
+# touch the app. On master it also publishes the IPA to the rolling `native-latest` pre-release and a versioned v0.1.N release marked Latest;
 # the Windows "Ghosted Setup" app downloads that asset, so nobody has to fetch artifacts by hand.
 #
 # STATUS: never run. The Swift was type-checked against the real idevice.h on Linux
@@ -175,8 +175,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Publishes the native IPA where Ghosted Setup (Windows) looks for it. The rolling tag is
-  # replaced on every run; `releases/latest` ignores pre-releases, so the normal release stream
-  # from build-ipa.yml is unaffected.
+  # replaced on every run. Each run also creates a versioned release (v0.1.N) marked Latest;
+  # build-ipa.yml no longer publishes, so this is the only installable IPA.
   release:
     needs: build
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch)
@@ -203,9 +203,19 @@ jobs:
             echo "A newer commit ($head) exists; not publishing $GITHUB_SHA."
             exit 0
           fi
+          # Versioned release (v0.1.1, v0.1.2, ...): next patch after the highest existing v0.1.* tag.
+          # This one carries the Latest marker.
+          last=$(gh release list --limit 200 --json tagName --jq '.[].tagName' | sed -n 's/^v0\.1\.\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)
+          version="v0.1.$(( ${last:-0} + 1 ))"
+          gh release create "$version" Ghosted-native-unsigned.ipa \
+            --latest \
+            --target "$GITHUB_SHA" \
+            --title "Ghosted $version" \
+            --notes "Unsigned IPA with the on-device backend linked in, from commit $GITHUB_SHA. Install it with Ghosted Setup (Windows) or sign it yourself."
+          # Rolling pre-release that Ghosted Setup looks up by tag; same IPA, never marked Latest.
           gh release delete native-latest --cleanup-tag --yes || true
           gh release create native-latest Ghosted-native-unsigned.ipa \
             --prerelease \
             --target "$GITHUB_SHA" \
-            --title "Ghosted native build (latest)" \
-            --notes "Unsigned IPA with the on-device backend linked in, from commit $GITHUB_SHA. Install it with Ghosted Setup (Windows) or sign it yourself."
+            --title "Ghosted native build (rolling, $version)" \
+            --notes "Same IPA as $version, kept at a fixed tag for Ghosted Setup."
