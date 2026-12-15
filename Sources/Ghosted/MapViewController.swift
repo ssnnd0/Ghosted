@@ -550,6 +550,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 case .fly: return ("Preview flight", "airplane")
                 case .walk: return ("Find walking route", "figure.walk")
                 case .drive: return ("Find routes", "arrow.triangle.turn.up.right.diamond")
+                @unknown default: return ("Go", "location.fill")
                 }
             }()
             stack.addArrangedSubview(Theme.button(title, symbol: symbol, kind: .primary) { [weak self] in
@@ -564,6 +565,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 hint = model.hasCameras
                     ? "Compares the fastest route with ones that pass fewer cameras."
                     : "Camera avoidance is off until camera data is imported in Settings."
+            @unknown default: hint = ""
             }
             stack.addArrangedSubview(Theme.label(hint, .caption1, color: .secondaryLabel))
         }
