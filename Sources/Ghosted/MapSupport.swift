@@ -94,6 +94,20 @@ enum MapStyle {
     /// Every reuse identifier `view(for:on:selectedKind:)` dequeues. MapKit raises an exception
     /// (and the app aborts) when `dequeueReusableAnnotationView(withIdentifier:for:)` is asked
     /// for one that was never registered, so each configure path must call this.
+    /// A reused or new annotation view. Uses the dequeue that returns nil rather than the
+    /// `for:` variant, which raises an Objective-C exception (and aborts the app) whenever an
+    /// identifier was not registered on this map.
+    @MainActor
+    static func reuse<V: MKAnnotationView>(_ identifier: String, for annotation: any MKAnnotation,
+                                           on map: MKMapView,
+                                           make: (any MKAnnotation, String) -> V) -> V {
+        if let view = map.dequeueReusableAnnotationView(withIdentifier: identifier) as? V {
+            view.annotation = annotation
+            return view
+        }
+        return make(annotation, identifier)
+    }
+
     @MainActor
     static func registerViews(on map: MKMapView) {
         map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: cameraReuse)
@@ -177,7 +191,7 @@ enum MapStyle {
     static func view(for annotation: any MKAnnotation, on map: MKMapView,
                      selectedKind: RouteOptionKind?) -> MKAnnotationView? {
         if let camera = annotation as? CameraAnnotation {
-            let v = map.dequeueReusableAnnotationView(withIdentifier: cameraReuse, for: camera)
+            let v = reuse(cameraReuse, for: camera, on: map) { MKMarkerAnnotationView(annotation: $0, reuseIdentifier: $1) }
             if let marker = v as? MKMarkerAnnotationView {
                 marker.markerTintColor = Theme.camera
                 marker.glyphImage = UIImage(systemName: "video.fill")
@@ -197,12 +211,12 @@ enum MapStyle {
             return v
         }
         if let bubble = annotation as? RouteBubbleAnnotation {
-            let v = map.dequeueReusableAnnotationView(withIdentifier: bubbleReuse, for: bubble)
+            let v = reuse(bubbleReuse, for: bubble, on: map) { RouteBubbleView(annotation: $0, reuseIdentifier: $1) }
             (v as? RouteBubbleView)?.configure(bubble, selected: bubble.kind == selectedKind)
             return v
         }
         if let point = annotation as? MKPointAnnotation, point.title == positionTitle {
-            let v = map.dequeueReusableAnnotationView(withIdentifier: positionReuse, for: annotation)
+            let v = reuse(positionReuse, for: annotation, on: map) { MKMarkerAnnotationView(annotation: $0, reuseIdentifier: $1) }
             if let marker = v as? MKMarkerAnnotationView {
                 marker.markerTintColor = Theme.simulated
                 marker.glyphImage = UIImage(systemName: "location.north.fill")
@@ -213,7 +227,7 @@ enum MapStyle {
             return v
         }
         if let pin = annotation as? PinAnnotation {
-            let v = map.dequeueReusableAnnotationView(withIdentifier: pinReuse, for: pin)
+            let v = reuse(pinReuse, for: pin, on: map) { MKMarkerAnnotationView(annotation: $0, reuseIdentifier: $1) }
             if let marker = v as? MKMarkerAnnotationView {
                 marker.markerTintColor = pinColor(pin.place.resolvedKind)
                 marker.glyphImage = UIImage(systemName: pin.place.resolvedKind.symbol)
@@ -225,7 +239,7 @@ enum MapStyle {
             return v
         }
         if let real = annotation as? RealLocationAnnotation {
-            let v = map.dequeueReusableAnnotationView(withIdentifier: realReuse, for: real)
+            let v = reuse(realReuse, for: real, on: map) { RealLocationView(annotation: $0, reuseIdentifier: $1) }
             (v as? RealLocationView)?.configure(live: real.isLive)
             return v
         }
