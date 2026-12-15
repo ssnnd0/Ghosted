@@ -98,11 +98,9 @@ final class PlaceSuggester: NSObject, MKLocalSearchCompleterDelegate {
     // MARK: MKLocalSearchCompleterDelegate
 
     nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
-        // Read the results here, then hand only them to the main actor; the completer itself must not
-        // cross the isolation boundary.
-        nonisolated(unsafe) let results = completer.results
+        // Use our own completer property (same object) so the delegate's parameter is not captured.
         MainActor.assumeIsolated {
-            self.apple = results
+            self.apple = self.completer.results
             self.publish()
         }
     }
