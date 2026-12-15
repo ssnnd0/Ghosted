@@ -156,6 +156,8 @@ final class LoopbackTunnelEndpoint: @unchecked Sendable {
             break
         case .dropped(let why):
             setStatus("WireGuard tunnel: ignored a packet (\(why))")
+        @unknown default:
+            break   // GhostedCore is built for distribution, so the compiler requires this.
         }
     }
 }
