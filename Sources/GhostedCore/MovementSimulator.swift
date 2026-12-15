@@ -12,6 +12,8 @@ public struct MovementProfile: Sendable {
     public var speedNoiseSD: Double              // m/s, stationary std-dev of the speed wobble
     public var lateralNoiseSD: Double            // m, stationary std-dev of GPS-like lane wander
     public var multiplier: Double                // simulation speed-up: 2.0 = the drive takes half as long
+    /// Per-stretch cruise speeds along the route. Empty means `cruiseSpeed` everywhere.
+    public var speedZones: [SpeedZone] = []
 
     public init(cruiseSpeed: Double = 13.4, maxAccel: Double = 2.0, comfortableDecel: Double = 2.5,
                 stopsPerKm: Double = 0.5, stopDwellMin: Double = 8, stopDwellMax: Double = 40,
@@ -100,7 +102,8 @@ public struct MovementSimulator: Sendable {
 
             // A floor keeps the simulator moving, but never above a slow profile's own pace
             // (walking cruises at 1.4 m/s).
-            var target = max(min(2, profile.cruiseSpeed * 0.5), profile.cruiseSpeed + speedNoise)
+            let cruise = profile.cruise(at: s)
+            var target = max(min(2, cruise * 0.5), cruise + speedNoise)
             if let e = events.first {
                 let room = max(0, e.s - s - 2)
                 target = min(target, (e.targetSpeed * e.targetSpeed + 2 * profile.comfortableDecel * room).squareRoot())

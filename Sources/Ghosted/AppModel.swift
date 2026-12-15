@@ -32,6 +32,7 @@ final class AppModel {
     private static let placesKey = "GhostedPlaces"
     private static let lastOriginKey = "GhostedLastOrigin"
     private static let satelliteKey = "GhostedSatelliteMap"
+    private static let trafficKey = "GhostedShowsTraffic"
     private static let lookKey = "GhostedMapLook"
     private static let placesFilterKey = "GhostedPlaceFilter"
     private static let modeKey = "GhostedLocationMode"
@@ -155,6 +156,20 @@ final class AppModel {
     var satelliteMap: Bool {
         get { mapLook == .satellite || mapLook == .hybrid }
         set { mapLook = newValue ? .hybrid : .muted }
+    }
+    /// Live traffic colours on the maps (MapKit's own overlay). Off until switched on.
+    var showsTraffic: Bool {
+        get { UserDefaults.standard.bool(forKey: Self.trafficKey) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: Self.trafficKey)
+            mapStyleObservers.values.forEach { $0() }
+        }
+    }
+
+    /// Ask Apple for the current trip time so ETAs and simulated drives reflect traffic. On by default.
+    var liveTrafficETA: Bool {
+        get { TrafficEstimator.isEnabled }
+        set { UserDefaults.standard.set(newValue, forKey: TrafficEstimator.enabledKey) }
     }
     private var mapStyleObservers: [ObjectIdentifier: @MainActor () -> Void] = [:]
 

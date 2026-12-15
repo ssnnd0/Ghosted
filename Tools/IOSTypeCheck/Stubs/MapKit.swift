@@ -171,6 +171,7 @@ open class MKStandardMapConfiguration: MKMapConfiguration {
 open class MKHybridMapConfiguration: MKMapConfiguration {
     public init(elevationStyle: ElevationStyle) { super.init() }
     open var pointOfInterestFilter: MKPointOfInterestFilter?
+    open var showsTraffic: Bool = false
 }
 open class MKImageryMapConfiguration: MKMapConfiguration {
     public init(elevationStyle: ElevationStyle) { super.init() }
@@ -240,6 +241,23 @@ open class MKMapItem: NSObject {
     open var placemark: MKPlacemark { MKPlacemark() }
     open var name: String?
     public static func forCurrentLocation() -> MKMapItem { MKMapItem(placemark: MKPlacemark()) }
+}
+
+public enum MKDirectionsTransportType: UInt, Sendable { case automobile = 1, walking = 2 }
+open class MKDirections: NSObject {
+    open class Request: NSObject {
+        open var source: MKMapItem?
+        open var destination: MKMapItem?
+        open var transportType: MKDirectionsTransportType = .automobile
+        open var departureDate: Date?
+    }
+    public struct ETAResponse: Sendable {
+        public var expectedTravelTime: TimeInterval { 0 }
+        public var distance: CLLocationDistance { 0 }
+    }
+    public init(request: Request) { super.init() }
+    open func calculateETA() async throws -> ETAResponse { ETAResponse() }
+    open func cancel() {}
 }
 
 open class MKLocalSearchCompletion: NSObject {

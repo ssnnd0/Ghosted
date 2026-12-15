@@ -26,7 +26,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         }
     }
 
-    private enum DrivingRow: Int, CaseIterable { case buffer, alertDistance, voice, satellite }
+    private enum DrivingRow: Int, CaseIterable { case buffer, alertDistance, voice, satellite, traffic, liveETA }
     private enum AboutRow: Int, CaseIterable { case version, ios, routing }
 
     private let model: AppModel
@@ -267,6 +267,20 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
             content.image = Tile.image("globe.americas.fill", .systemTeal)
             cell.accessoryView = toggle(model.satelliteMap, label: "Satellite map") { [weak self] on in
                 self?.model.satelliteMap = on
+            }
+        case .traffic:
+            content.text = "Show traffic"
+            content.secondaryText = "Colours busy roads on the map."
+            content.image = Tile.image("car.fill", .systemOrange)
+            cell.accessoryView = toggle(model.showsTraffic, label: "Show traffic") { [weak self] on in
+                self?.model.showsTraffic = on
+            }
+        case .liveETA:
+            content.text = "Live traffic times"
+            content.secondaryText = "Asks Apple Maps for today's trip time so arrival times and simulated drives slow down in traffic."
+            content.image = Tile.image("clock.badge.exclamationmark.fill", .systemRed)
+            cell.accessoryView = toggle(model.liveTrafficETA, label: "Live traffic times") { [weak self] on in
+                self?.model.liveTrafficETA = on
             }
         case .none:
             break
