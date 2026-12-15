@@ -140,12 +140,9 @@ final class OnboardingViewController: UIViewController {
         do {
             try model.session.holdForTunnelSetup()
         } catch {
-            let alert = UIAlertController(title: "Couldn't keep Ghosted running",
-                                          message: "iOS refused background audio: \(error.localizedDescription). " +
-                                                   "Keep Ghosted on screen while you set up WireGuard.",
-                                          preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "OK", style: .default))
-            present(alert, animated: true)
+            Modal.error(from: self, title: "Couldn't keep \(AppName.current) running",
+                        message: "iOS refused background audio: \(error.localizedDescription). " +
+                                 "Keep \(AppName.current) on screen while you set up WireGuard.")
         }
     }
 
@@ -238,8 +235,8 @@ final class OnboardingViewController: UIViewController {
             tunnelStatusLabel = tunnel
             content.addArrangedSubview(tunnel)
             content.addArrangedSubview(status(model.session.isKeepAliveArmed
-                                              ? "Ghosted will keep running while you switch apps"
-                                              : "Ghosted is not holding background running yet",
+                                              ? "\(AppName.current) will keep running while you switch apps"
+                                              : "\(AppName.current) is not holding background running yet",
                                               good: model.session.isKeepAliveArmed))
 
         case .background:
@@ -251,14 +248,11 @@ final class OnboardingViewController: UIViewController {
                 do {
                     try self.model.session.holdForTunnelSetup()
                 } catch {
-                    let alert = UIAlertController(title: "Couldn't turn on background running",
-                                                  message: error.localizedDescription, preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: "OK", style: .default))
-                    self.present(alert, animated: true)
+                    Modal.error(from: self, title: "Couldn't turn on background running", message: error.localizedDescription)
                 }
                 self.render()
             })
-            content.addArrangedSubview(Theme.label("iOS will ask for location access. Choose Always so Ghosted can keep " +
+            content.addArrangedSubview(Theme.label("iOS will ask for location access. Choose Always so \(AppName.current) can keep " +
                                                    "running. The background keep-alive ignores the location updates it receives.",
                                                    .caption1, color: .secondaryLabel))
 
@@ -276,7 +270,7 @@ final class OnboardingViewController: UIViewController {
             case .failed(let why):
                 content.addArrangedSubview(Theme.label("Last try failed: \(why)", .footnote, color: Theme.danger))
             case .ready:
-                content.addArrangedSubview(Theme.label("Connected. Ghosted is ready; you can leave the app and it keeps running.",
+                content.addArrangedSubview(Theme.label("Connected. \(AppName.current) is ready; you can leave the app and it keeps running.",
                                                        .footnote, .semibold, color: .systemGreen))
             case .idle:
                 break

@@ -153,26 +153,19 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
     // MARK: Menus
 
     private func presentPinMenu(_ pin: SavedLocation) {
-        let sheet = UIAlertController(title: pin.name, message: Format.coordinate(pin.coordinate),
-                                      preferredStyle: .actionSheet)
-        for mode in LocationMode.allCases {
-            sheet.addAction(UIAlertAction(title: "\(mode.title) here", style: .default) { [weak self] _ in
+        var rows: [Modal.Row] = LocationMode.allCases.map { mode in
+            Modal.Row(title: "\(mode.title) here", symbol: mode.symbol) { [weak self] in
                 self?.dismiss(animated: true) { self?.onAction(.go(mode, pin.coordinate, label: pin.name)) }
-            })
+            }
         }
-        sheet.addAction(UIAlertAction(title: "Schedule a trip…", style: .default) { [weak self] _ in
-            guard let self else { return }
-            let schedule = ScheduleViewController(model: self.model, name: pin.name, destination: pin.coordinate) {}
-            self.present(UINavigationController(rootViewController: schedule), animated: true)
-        })
-        sheet.addAction(UIAlertAction(title: "Change icon…", style: .default) { [weak self] _ in
+        rows.append(Modal.Row(title: "Change icon…", symbol: "paintpalette.fill", tint: .systemIndigo) { [weak self] in
             self?.presentKindMenu(pin)
         })
-        sheet.addAction(UIAlertAction(title: "Delete pin", style: .destructive) { [weak self] _ in
+        rows.append(Modal.Row(title: "Delete pin", symbol: "trash.fill", destructive: true) { [weak self] in
             self?.model.deletePlace(id: pin.id)
         })
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        present(sheet, animated: true)
+        Modal.menu(from: self, symbol: pin.resolvedKind.symbol, tint: MapStyle.pinColor(pin.resolvedKind),
+                   title: pin.name, message: Format.coordinate(pin.coordinate), rows: rows)
     }
 
     private func presentTripMenu(_ trip: ScheduledTrip) {
@@ -187,53 +180,46 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
     }
 
     private func presentKindMenu(_ pin: SavedLocation) {
-        let sheet = UIAlertController(title: "Icon for \(pin.name)", message: nil, preferredStyle: .actionSheet)
-        for kind in PinKind.allCases {
-            sheet.addAction(UIAlertAction(title: kind.title, style: .default) { [weak self] _ in
+        let rows = PinKind.allCases.map { kind in
+            Modal.Row(title: kind.title, symbol: kind.symbol, tint: MapStyle.pinColor(kind)) { [weak self] in
                 self?.model.setKind(kind, forPlace: pin.id)
-            })
+            }
         }
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        present(sheet, animated: true)
+        Modal.menu(from: self, symbol: "paintpalette.fill", tint: .systemIndigo, title: "Icon for \(pin.name)",
+                   message: nil, rows: rows)
     }
 
     private func presentPathMenu(_ path: SavedRoute) {
         let saved = path.mode.flatMap(LocationMode.init(rawValue:))
-        let sheet = UIAlertController(title: path.name, message: path.summary, preferredStyle: .actionSheet)
         // The mode it was saved with comes first; any path can be replayed at any pace.
         let all: [LocationMode] = [.walk, .drive, .fly]
         let modes = saved.map { first in [first] + all.filter { $0 != first } } ?? all
-        for mode in modes {
+        var rows: [Modal.Row] = modes.map { mode in
             let suffix = mode == saved ? " (saved)" : ""
-            sheet.addAction(UIAlertAction(title: "Replay: \(mode.title)\(suffix)", style: .default) { [weak self] _ in
+            return Modal.Row(title: "Replay: \(mode.title)\(suffix)", symbol: mode.symbol) { [weak self] in
                 self?.dismiss(animated: true) { self?.onAction(.replay(path, mode)) }
-            })
+            }
         }
-        sheet.addAction(UIAlertAction(title: "Delete path", style: .destructive) { [weak self] _ in
+        rows.append(Modal.Row(title: "Delete path", symbol: "trash.fill", destructive: true) { [weak self] in
             do {
                 try self?.model.deletePath(named: path.name)
             } catch {
                 self?.showError("Couldn't delete the path", error)
             }
         })
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        present(sheet, animated: true)
+        Modal.menu(from: self, symbol: "point.topleft.down.to.point.bottomright.curvepath.fill", tint: Theme.route,
+                   title: path.name, message: path.summary, rows: rows)
     }
 
     // MARK: GPX import
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let url = urls.first else { return }
-        let sheet = UIAlertController(title: "Replay this track as…",
-                                      message: "A GPX file doesn't say how it was travelled.",
-                                      preferredStyle: .actionSheet)
-        for mode in [LocationMode.walk, .drive, .fly] {
-            sheet.addAction(UIAlertAction(title: mode.title, style: .default) { [weak self] _ in
-                self?.importGPX(url, as: mode)
-            })
+        let rows = [LocationMode.walk, .drive, .fly].map { mode in
+            Modal.Row(title: mode.title, symbol: mode.symbol) { [weak self] in self?.importGPX(url, as: mode) }
         }
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        present(sheet, animated: true)
+        Modal.menu(from: self, symbol: "doc.badge.gearshape.fill", tint: Theme.route, title: "Replay this track as…",
+                   message: "A GPX file doesn't say how it was travelled.", rows: rows)
     }
 
     private func importGPX(_ url: URL, as mode: LocationMode) {
@@ -250,9 +236,7 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
 
     private func showError(_ title: String, _ error: Error) {
         let message = (error as? LocalizedError)?.errorDescription ?? "\(error)"
-        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        present(alert, animated: true)
+        Modal.error(from: self, title: title, message: message)
     }
 }
 #endif

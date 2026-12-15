@@ -92,6 +92,7 @@ public struct UIColor: Sendable {
     public static let systemOrange = UIColor()
     public static let systemRed = UIColor()
     public static let systemBlue = UIColor()
+    public static let systemIndigo = UIColor()
     public static let systemGreen = UIColor()
     public static let systemGray = UIColor()
     public static let white = UIColor()
@@ -175,6 +176,7 @@ public struct UIAccessibilityTraits: OptionSet, Sendable {
 
 open class UIResponder: NSObject {
     @discardableResult open func becomeFirstResponder() -> Bool { true }
+    open func selectAll(_ sender: Any?) {}
 }
 
 @MainActor open class UIGestureRecognizer: NSObject {
@@ -235,6 +237,15 @@ open class UIView: UIResponder {
     open var heightAnchor: NSLayoutDimension { NSLayoutDimension() }
 
     open var isAccessibilityElement: Bool = false
+    open var accessibilityViewIsModal: Bool = false
+    public struct LayoutPriority: RawRepresentable, Sendable {
+        public let rawValue: Float
+        public init(rawValue: Float) { self.rawValue = rawValue }
+        public static let required = LayoutPriority(rawValue: 1000)
+        public static let fittingSizeLevel = LayoutPriority(rawValue: 50)
+    }
+    open func systemLayoutSizeFitting(_ target: CGSize, withHorizontalFittingPriority h: LayoutPriority,
+                                      verticalFittingPriority v: LayoutPriority) -> CGSize { .zero }
     open var accessibilityLabel: String?
     open var accessibilityHint: String?
     open var accessibilityValue: String?
@@ -418,6 +429,7 @@ open class UIButton: UIControl {
         public var title: String?
         public var image: UIImage?
         public var imagePadding: CGFloat = 0
+        public var titleTextAttributesTransformer: UIConfigurationTextAttributesTransformer?
         public var preferredSymbolConfigurationForImage: UIImage.SymbolConfiguration?
         public var baseForegroundColor: UIColor?
         public var baseBackgroundColor: UIColor?
@@ -660,9 +672,38 @@ public enum UIModalTransitionStyle: Int, Sendable { case coverVertical, flipHori
     @MainActor public final class Detent: NSObject {
         public static func medium() -> Detent { Detent() }
         public static func large() -> Detent { Detent() }
+        public static func custom(identifier: Identifier? = nil,
+                                  resolver: @escaping @MainActor (UISheetPresentationControllerDetentResolutionContext) -> CGFloat?) -> Detent { Detent() }
+        public struct Identifier: RawRepresentable, Sendable {
+            public let rawValue: String
+            public init(rawValue: String) { self.rawValue = rawValue }
+        }
     }
     open var detents: [Detent] = []
     open var prefersGrabberVisible: Bool = false
+    open var preferredCornerRadius: CGFloat?
+}
+
+@MainActor public protocol UIViewControllerTransitionCoordinatorContext {}
+@MainActor public protocol UISheetPresentationControllerDetentResolutionContext {
+    var maximumDetentValue: CGFloat { get }
+}
+
+@MainActor open class UIPresentationController: NSObject {
+    open weak var delegate: UIAdaptivePresentationControllerDelegate?
+}
+@MainActor public protocol UIAdaptivePresentationControllerDelegate: NSObjectProtocol {
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController)
+}
+public extension UIAdaptivePresentationControllerDelegate {
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {}
+}
+
+public struct UIConfigurationTextAttributesTransformer {
+    public init(_ transform: @escaping (AttributeContainer) -> AttributeContainer) {}
+}
+public struct AttributeContainer {
+    public var font: UIFont?
 }
 
 @MainActor open class UIBarButtonItem: NSObject {
@@ -700,6 +741,7 @@ open class UIViewController: UIResponder {
     open var overrideUserInterfaceStyle: UIUserInterfaceStyle = .unspecified
     open var preferredStatusBarStyle: UIStatusBarStyle { .default }
     open var sheetPresentationController: UISheetPresentationController? { nil }
+    open var presentationController: UIPresentationController? { nil }
     open var popoverPresentationController: UIPopoverPresentationController? { nil }
     public init(nibName: String?, bundle: Bundle?) { super.init() }
     public required init?(coder: NSCoder) { fatalError() }

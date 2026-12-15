@@ -158,11 +158,9 @@ final class SetupFlowActions: NSObject, UIDocumentPickerDelegate {
     // MARK: Errors
 
     private func showError(_ title: String, _ error: Error) {
-        let alert = UIAlertController(title: title,
-                                      message: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription,
-                                      preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        presenter?.present(alert, animated: true)
+        guard let presenter else { return }
+        Modal.error(from: presenter, title: title,
+                    message: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
     }
 }
 #endif

@@ -1,8 +1,7 @@
 // Alternate home-screen icons and the picker for them. iOS-only.
 //
-// The alternate icons are original artwork in a generic "maps app" style. They are not the
-// Google Maps or Apple Maps logos, which are those companies' trademarks, and they are not
-// copied from them (see Tools/make-alternate-icons.py).
+// The icons are the artwork the app's owner chose (Ghosted/AlternateIcons). None of them is a
+// Google Maps, Apple Maps or Waze logo; those are their owners' trademarks and are not bundled.
 //
 // Alternates are declared in Info.plist (CFBundleAlternateIcons) as loose PNG files in the app
 // bundle. iOS shows its own confirmation when the icon changes, and the label under the icon
@@ -83,8 +82,7 @@ final class AppIconViewController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         UIApplication.shared.supportsAlternateIcons
-            ? "These look like ordinary map apps but are Ghosted's own artwork, not the Google Maps or Apple Maps logos. " +
-              "iOS keeps the name \"Ghosted\" under the icon and shows a notice when the icon changes."
+            ? "iOS shows a notice when the icon changes, and keeps the name under the icon as installed."
             : "This build can't change its icon."
     }
 
@@ -114,11 +112,10 @@ final class AppIconViewController: UITableViewController {
             do {
                 try await UIApplication.shared.setAlternateIconName(choice.name)
             } catch {
-                let alert = UIAlertController(title: "Couldn't change the icon",
-                                              message: "\(error.localizedDescription)\n\nIcons added by a build other than the Xcode project aren't included.",
-                                              preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "OK", style: .cancel))
-                self?.present(alert, animated: true)
+                if let self {
+                    Modal.error(from: self, title: "Couldn't change the icon",
+                                message: "\(error.localizedDescription)\n\nIcons added by a build other than the Xcode project aren't included.")
+                }
             }
             self?.tableView.reloadData()
         }

@@ -908,21 +908,19 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     /// What to do with a spot on the map: a dropped pin or a tapped place.
     private func presentPlaceMenu(at coordinate: Coordinate, title: String, label: String, point: CGPoint,
                                   onCancel: @escaping @MainActor () -> Void = {}) {
-        let sheetController = UIAlertController(title: title, message: Format.coordinate(coordinate),
-                                                preferredStyle: .actionSheet)
-        for how in LocationMode.allCases {
-            sheetController.addAction(UIAlertAction(title: "\(how.title) here", style: .default) { [weak self] _ in
+        var rows: [Modal.Row] = LocationMode.allCases.map { how in
+            Modal.Row(title: "\(how.title) here", symbol: how.symbol, tint: how == .teleport ? Theme.simulated : Theme.route) { [weak self] in
                 self?.go(how, to: coordinate, label: label)
-            })
+            }
         }
-        sheetController.addAction(UIAlertAction(title: "Start a route from here", style: .default) { [weak self] _ in
+        rows.append(Modal.Row(title: "Start a route from here", symbol: "arrow.triangle.turn.up.right.diamond.fill") { [weak self] in
             guard let self else { return }
             self.endpointsChanged()
             self.origin = coordinate
             self.fromField.text = label
             self.show(.plan)
         })
-        sheetController.addAction(UIAlertAction(title: "Save pin…", style: .default) { [weak self] _ in
+        rows.append(Modal.Row(title: "Save pin…", symbol: "mappin.and.ellipse", tint: .systemIndigo) { [weak self] in
             self?.promptSavePin(at: coordinate)
         })
         sheetController.addAction(UIAlertAction(title: "Schedule a trip here…", style: .default) { [weak self] _ in
@@ -932,14 +930,12 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             self?.promptReportCamera(at: coordinate)
         })
         for kind in [PinKind.home, .work] {
-            sheetController.addAction(UIAlertAction(title: "Save as \(kind.title)", style: .default) { [weak self] _ in
+            rows.append(Modal.Row(title: "Save as \(kind.title)", symbol: kind.symbol, tint: .systemGreen) { [weak self] in
                 self?.model.savePlace(named: kind.title, at: coordinate, kind: kind)
             })
         }
-        sheetController.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in onCancel() })
-        sheetController.popoverPresentationController?.sourceView = map
-        sheetController.popoverPresentationController?.sourceRect = CGRect(origin: point, size: .zero)
-        present(sheetController, animated: true)
+        Modal.menu(from: self, symbol: "mappin.circle.fill", tint: Theme.simulated, title: title,
+                   message: Format.coordinate(coordinate), rows: rows, onCancel: onCancel)
     }
 
     @objc private func privacyTapped() { presentSettings(privacy: true) }
@@ -1343,21 +1339,16 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
 
     /// The same actions as the Saved list, for a pin tapped on the map or in the sheet.
     private func presentPinMenu(_ place: SavedLocation) {
-        let sheetController = UIAlertController(title: place.name, message: Format.coordinate(place.coordinate),
-                                                preferredStyle: .actionSheet)
-        for how in LocationMode.allCases {
-            sheetController.addAction(UIAlertAction(title: "\(how.title) here", style: .default) { [weak self] _ in
+        var rows: [Modal.Row] = LocationMode.allCases.map { how in
+            Modal.Row(title: "\(how.title) here", symbol: how.symbol) { [weak self] in
                 self?.go(how, to: place.coordinate, label: place.name)
-            })
+            }
         }
-        sheetController.addAction(UIAlertAction(title: "Schedule a trip here…", style: .default) { [weak self] _ in
-            self?.presentSchedule(name: place.name, destination: place.coordinate)
-        })
-        sheetController.addAction(UIAlertAction(title: "Delete pin", style: .destructive) { [weak self] _ in
+        rows.append(Modal.Row(title: "Delete pin", symbol: "trash.fill", destructive: true) { [weak self] in
             self?.model.deletePlace(id: place.id)
         })
-        sheetController.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        present(sheetController, animated: true)
+        Modal.menu(from: self, symbol: place.resolvedKind.symbol, tint: MapStyle.pinColor(place.resolvedKind),
+                   title: place.name, message: Format.coordinate(place.coordinate), rows: rows)
     }
 
     /// Marks a camera the map is missing. It stays on this iPhone: nothing is uploaded.
@@ -1388,35 +1379,19 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     }
 
     private func promptSavePin(at coordinate: Coordinate) {
-        let alert = UIAlertController(title: "Save pin", message: Format.coordinate(coordinate),
-                                      preferredStyle: .alert)
-        alert.addTextField { field in
-            field.placeholder = "Name"
-            field.autocapitalizationType = .words
-        }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Save", style: .default) { [weak self, weak alert] _ in
-            let name = (alert?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        Modal.prompt(from: self, symbol: "mappin.and.ellipse", tint: .systemIndigo, title: "Save pin",
+                     message: Format.coordinate(coordinate), placeholder: "Name") { [weak self] name in
             self?.model.savePlace(named: name.isEmpty ? Format.coordinate(coordinate) : name, at: coordinate)
-        })
-        present(alert, animated: true)
+        }
     }
 
     private func promptSavePath() {
         guard let option = selectedOption, let from = origin, let to = destination else { return }
-        let alert = UIAlertController(title: "Save as favourite path",
-                                      message: "\(mode.title) · \(Format.distance(option.distanceMeters))",
-                                      preferredStyle: .alert)
         let suggestion = [fromField.text, toField.text].compactMap { $0 }.joined(separator: " → ")
-        alert.addTextField { field in
-            field.placeholder = "Name"
-            field.text = suggestion
-            field.autocapitalizationType = .sentences
-        }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Save", style: .default) { [weak self, weak alert] _ in
+        Modal.prompt(from: self, symbol: "bookmark.fill", tint: .systemIndigo, title: "Save as favourite path",
+                     message: "\(mode.title) · \(Format.distance(option.distanceMeters))", placeholder: "Name",
+                     text: suggestion, sentences: true) { [weak self] typed in
             guard let self else { return }
-            let typed = (alert?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             do {
                 let saved = try self.model.savePath(named: typed.isEmpty ? "Path \(Date().formatted(date: .abbreviated, time: .shortened))" : typed,
                                                     mode: self.mode, option: option, origin: from, destination: to)
@@ -1424,8 +1399,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             } catch {
                 Toast.show("Couldn't save: \(Self.describe(error))", symbol: "exclamationmark.triangle.fill", in: self.view)
             }
-        })
-        present(alert, animated: true)
+        }
     }
 
     // MARK: - Position markers and pins

@@ -134,3 +134,18 @@ Still open:
 ## Not verified
 Nothing has been run on a simulator or device: layout at 375/440 pt, light/dark, the largest text
 size, VoiceOver and the device-session flow all still need a check.
+
+## Modals (Modal.swift)
+Every alert, action sheet and prompt is one card, not a system `UIAlertController`: a page sheet
+only as tall as its content (custom detent), grabber, 24 pt corners, a 44 pt icon tile, a 13 pt
+semibold title and a footnote of context. Three shapes share it.
+- **Confirm:** stacked capsule buttons (primary blue, destructive red, plain Cancel). End Drive
+  uses a red tile.
+- **Prompt:** one rounded field, keyboard up on appear, Return saves. Save pin, Save path,
+  App name.
+- **Menu:** a grouped list of rows with 28 pt icon tiles (mode symbols, red Delete), scrolling past
+  85% of the screen. Pin, place, path and GPX menus.
+- Actions run after the card has dismissed. Swiping it down counts as Cancel. Errors are the same
+  card with an amber tile and one OK.
+
+App name and icon: see `docs/APP-NAME.md`.
