@@ -6,11 +6,16 @@ public struct RouteCandidate: Sendable {
     public var polyline: [Coordinate]
     public var distanceMeters: Double
     public var durationSeconds: Double
+    /// Turn-by-turn maneuvers, in order. Empty when the provider gave none (or was not asked);
+    /// `NavigationGuide` then has nothing to announce and callers must say so rather than invent turns.
+    public var steps: [RouteStep]
 
-    public init(polyline: [Coordinate], distanceMeters: Double, durationSeconds: Double) {
+    public init(polyline: [Coordinate], distanceMeters: Double, durationSeconds: Double,
+                steps: [RouteStep] = []) {
         self.polyline = polyline
         self.distanceMeters = distanceMeters
         self.durationSeconds = durationSeconds
+        self.steps = steps
     }
 }
 

@@ -14,22 +14,28 @@ import GhostedCore
 /// therefore not accessible from app code.
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
-    var window: UIWindow?
-    /// Shared by the map, Drive mode and Settings.
-    private var model: AppModel?
-
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        // The map is the whole app, as in Vanish and Apple Maps: Settings opens as a sheet from
-        // the gear in the top bar, and Drive mode is a full-screen cover.
-        let model = AppModel()
-        self.model = model
-        let root = MapViewController(model: model)
-        let window = UIWindow(frame: UIScreen.main.bounds)
-        window.rootViewController = root
+        // Windows belong to the scenes declared in Info.plist (UIApplicationSceneManifest):
+        // `SceneDelegate` for the phone and `CarPlaySceneDelegate` for the car display.
+        _ = AppModel.shared
+        return true
+    }
+}
+
+/// The phone's window. The map is the whole app, as in Vanish and Apple Maps: Settings opens as a
+/// sheet from the gear in the top bar, and Drive mode is a full-screen cover.
+@objc(GhostedSceneDelegate)
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
+               options connectionOptions: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: windowScene)
+        window.rootViewController = MapViewController(model: AppModel.shared)
         window.makeKeyAndVisible()
         self.window = window
-        return true
     }
 }
 #else

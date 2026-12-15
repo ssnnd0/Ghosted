@@ -99,6 +99,7 @@ public struct UIColor: Sendable {
     public static let clear = UIColor()
     public static let systemPink = UIColor()
     public static let systemTeal = UIColor()
+    public static let systemPurple = UIColor()
     public static let systemGroupedBackground = UIColor()
     public func setFill() {}
     public var cgColor: CGColor { CGColor() }
@@ -254,6 +255,7 @@ open class UIView: UIResponder {
 @MainActor open class UIBezierPath: NSObject {
     public init(roundedRect rect: CGRect, cornerRadius: CGFloat) { super.init() }
     open func fill() {}
+    open func addClip() {}
 }
 
 open class UIGraphicsImageRendererContext: NSObject {}
@@ -323,6 +325,7 @@ open class UIFontMetrics: NSObject, @unchecked Sendable {
 
 open class UIImage: NSObject, @unchecked Sendable {
     public init?(systemName: String) { super.init() }
+    public init?(named name: String) { super.init() }
     public init?(systemName: String, withConfiguration configuration: SymbolConfiguration?) { super.init() }
     public enum RenderingMode: Int, Sendable { case automatic, alwaysOriginal, alwaysTemplate }
     open var size: CGSize { .zero }
@@ -652,6 +655,7 @@ open class UINavigationBar: UIView {
 
 @MainActor
 open class UIViewController: UIResponder {
+    open var isBeingDismissed: Bool { false }
     open var presentedViewController: UIViewController? { nil }
     open var view: UIView = UIView()
     open var title: String?
@@ -668,6 +672,7 @@ open class UIViewController: UIResponder {
     public required init?(coder: NSCoder) { fatalError() }
     open func viewDidLoad() {}
     open func viewWillAppear(_ animated: Bool) {}
+    open func viewDidAppear(_ animated: Bool) {}
     open func viewWillDisappear(_ animated: Bool) {}
     open func viewDidLayoutSubviews() {}
     open func loadViewIfNeeded() {}
@@ -711,6 +716,8 @@ open class UIAlertController: UIViewController {
     public init(title: String?, message: String?, preferredStyle: Style) { super.init(nibName: nil, bundle: nil) }
     public required init?(coder: NSCoder) { fatalError() }
     open func addAction(_ action: UIAlertAction) {}
+    open var textFields: [UITextField]? { nil }
+    open func addTextField(configurationHandler: (@MainActor (UITextField) -> Void)? = nil) {}
 }
 
 open class UIActivityViewController: UIViewController {
@@ -733,6 +740,7 @@ open class UIDocumentPickerViewController: UIViewController {
 open class UIWindow: UIView {
     open var rootViewController: UIViewController!
     public override init(frame: CGRect) { super.init(frame: frame) }
+    public init(windowScene: UIWindowScene) { super.init(frame: .zero) }
     open func makeKeyAndVisible() {}
 }
 
@@ -765,6 +773,27 @@ open class UIApplication: UIResponder {
     }
     public static let shared = UIApplication()
     @MainActor open var isIdleTimerDisabled: Bool = false
+    @MainActor open var supportsAlternateIcons: Bool { false }
+    @MainActor open var alternateIconName: String? { nil }
+    @MainActor open func setAlternateIconName(_ alternateIconName: String?) async throws {}
+}
+
+open class UISceneSession: NSObject {}
+
+open class UIScene: UIResponder {
+    open class ConnectionOptions: NSObject {}
+}
+
+open class UIWindowScene: UIScene {}
+
+@MainActor public protocol UISceneDelegate: NSObjectProtocol {}
+
+@MainActor public protocol UIWindowSceneDelegate: UISceneDelegate {
+    var window: UIWindow? { get set }
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions)
+}
+extension UIWindowSceneDelegate {
+    public func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {}
 }
 
 @MainActor public protocol UIApplicationDelegate: AnyObject {
