@@ -351,8 +351,10 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
 /// Step-by-step help for getting this iPhone ready, with a live Check connection button.
 /// Built from the requirements list so the guide and the checklist cannot disagree.
 @MainActor
-final class ConnectGuideViewController: UIViewController {
+final class ConnectGuideViewController: UIViewController, UIDocumentPickerDelegate {
     private let model: AppModel
+    private enum ImportKind { case pairing, diskImage }
+    private var importKind: ImportKind?
     private let stack = UIStackView()
     private var tunnelStatusLabel: UILabel?
     private var tunnelTimer: Timer?
@@ -418,8 +420,8 @@ final class ConnectGuideViewController: UIViewController {
         heading.textAlignment = .center
         heading.accessibilityTraits = .header
         stack.addArrangedSubview(heading)
-        let body = Theme.label("Ghosted needs these on this iPhone. Turn on the loopback VPN app, then come back " +
-                               "and check the connection.", .footnote, color: .secondaryLabel)
+        let body = Theme.label("Ghosted needs these on this iPhone. Import the two files below, set up the " +
+                               "WireGuard tunnel, then check the connection.", .footnote, color: .secondaryLabel)
         body.textAlignment = .center
         stack.addArrangedSubview(body)
 
@@ -431,6 +433,25 @@ final class ConnectGuideViewController: UIViewController {
                                              title: check.title + (done ? " · Ready" : ""),
                                              detail: check.requirement))
         }
+
+        stack.addArrangedSubview(Theme.label("Files from your computer", .headline, .semibold))
+        let pairingSaved = (try? PairingStore.load()) != nil
+        stack.addArrangedSubview(Theme.label(pairingSaved ? "Pairing file: saved on this iPhone."
+                                                          : "Pairing file: not imported yet.",
+                                             .caption1, color: .secondaryLabel))
+        stack.addArrangedSubview(Theme.button("Import pairing file…", symbol: "key.fill",
+                                              kind: pairingSaved ? .tinted : .primary) { [weak self] in
+            self?.pickFile(.pairing)
+        })
+        let ddiNames = (try? FileManager.default.contentsOfDirectory(atPath: SpoofingSession.ddiDirectory.path)) ?? []
+        let ddiMissing = DiskImageFolderCheck.missing(from: ddiNames)
+        stack.addArrangedSubview(Theme.label(ddiMissing.isEmpty ? "Disk image: all 3 files are on this iPhone."
+                                                                : "Disk image: \(3 - ddiMissing.count) of 3 files imported.",
+                                             .caption1, color: .secondaryLabel))
+        stack.addArrangedSubview(Theme.button("Choose disk image folder…", symbol: "externaldrive.fill",
+                                              kind: ddiMissing.isEmpty ? .tinted : .primary) { [weak self] in
+            self?.pickFile(.diskImage)
+        })
 
         stack.addArrangedSubview(Theme.label("Loopback VPN app", .headline, .semibold))
         for app in LoopbackVPNApp.allCases {
@@ -475,6 +496,83 @@ final class ConnectGuideViewController: UIViewController {
 }
 
 extension ConnectGuideViewController {
+    private func pickFile(_ kind: ImportKind) {
+        importKind = kind
+        let types: [UTType] = kind == .pairing ? [.data] : [.folder]
+        // A copy for the pairing file (one small file); in place for the folder, so its files can be copied.
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: kind == .pairing)
+        picker.delegate = self
+        present(picker, animated: true)
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first, let kind = importKind else { return }
+        importKind = nil
+        switch kind {
+        case .pairing: importPairingFile(from: url)
+        case .diskImage: importDiskImage(from: url)
+        }
+    }
+
+    private func importPairingFile(from url: URL) {
+        do {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let data = try Data(contentsOf: url)
+            try PairingFileCheck.validate(data)
+            try PairingStore.save(data)
+            Toast.show("Pairing file saved", in: view)
+        } catch {
+            showImportError("Couldn't import the pairing file", error)
+        }
+        render()
+    }
+
+    private struct ImportFailure: LocalizedError {
+        let errorDescription: String?
+    }
+
+    private func importDiskImage(from folder: URL) {
+        let destination = SpoofingSession.ddiDirectory
+        let spinner = UIActivityIndicatorView(style: .medium)
+        spinner.startAnimating()
+        stack.addArrangedSubview(spinner)
+        // Image.dmg is large, so copy off the main thread.
+        Task { [weak self] in
+            let outcome: Result<Void, Error> = await Task.detached {
+                Result {
+                    let scoped = folder.startAccessingSecurityScopedResource()
+                    defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+                    let fm = FileManager.default
+                    let names = try fm.contentsOfDirectory(atPath: folder.path)
+                    if let message = DiskImageFolderCheck.message(forMissing: DiskImageFolderCheck.missing(from: names)) {
+                        throw ImportFailure(errorDescription: message)
+                    }
+                    try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+                    for name in DiskImageFolderCheck.requiredFiles {
+                        let target = destination.appendingPathComponent(name)
+                        if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+                        try fm.copyItem(at: folder.appendingPathComponent(name), to: target)
+                    }
+                }
+            }.value
+            guard let self else { return }
+            switch outcome {
+            case .success: Toast.show("Disk image files imported", in: self.view)
+            case .failure(let error): self.showImportError("Couldn't import the disk image folder", error)
+            }
+            self.render()
+        }
+    }
+
+    private func showImportError(_ title: String, _ error: Error) {
+        let alert = UIAlertController(title: title,
+                                      message: (error as? LocalizedError)?.errorDescription ?? "\(error)",
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
+    }
+
     /// Writes a loopback WireGuard config to a temp file and opens the share sheet so it can be
     /// imported into the WireGuard app. The keys are generated once and kept, so re-sharing gives the
     /// same tunnel.
