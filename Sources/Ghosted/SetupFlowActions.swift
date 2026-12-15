@@ -4,6 +4,9 @@
 
 #if os(iOS)
 import UIKit
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import UniformTypeIdentifiers
 import GhostedCore
 
