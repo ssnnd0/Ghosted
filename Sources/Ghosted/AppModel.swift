@@ -12,7 +12,15 @@ final class AppModel {
     /// share it, and either may be created first (CarPlay can launch the app with no phone UI).
     static let shared = AppModel()
 
+    /// Everything known: ALPR, speed and red-light cameras and toll points. Drawn on the map
+    /// and used for timing. Routes avoid only `avoidIndex`, and alerts cover only cameras.
     private(set) var cameras: CameraQuadtree
+    /// The subset of `cameras` whose kinds the user chose to avoid.
+    private(set) var avoidIndex: CameraQuadtree
+    /// All camera kinds (no toll points): what route exposure and the "N cam" counts read, so a
+    /// camera you chose not to avoid is still reported when a route passes it.
+    private(set) var exposureIndex: CameraQuadtree
+    let hazardStore = HazardStore.makeDefault()
     let session: SpoofingSession
     private(set) var settings: AppSettings
     private(set) var places: LocationBook
@@ -69,16 +77,21 @@ final class AppModel {
         schedule = defaults.data(forKey: Self.scheduleKey).map(TripSchedule.decodeOrEmpty) ?? TripSchedule()
 
         // A missing cameras.geojson must not stop the app; avoidance and alerts go inert.
-        let index = (try? CameraLoader.loadGeoJSON(Self.camerasURL)) ?? CameraQuadtree()
         let reports = (try? Data(contentsOf: Self.reportsURL)).map(CameraReports.decode) ?? CameraReports()
-        reports.merge(into: index)
+        let index = Self.makeIndex(base: (try? CameraLoader.loadGeoJSON(Self.camerasURL)) ?? CameraQuadtree(),
+                                   reports: reports, store: hazardStore)
         cameraReports = reports
         cameras = index
-        var planner = RoutePlanner.makeDefault(cameras: index)
-        planner.config.radius = loaded.avoidanceRadiusMeters
-        session = SpoofingSession(cameras: index, planner: planner, alertRadius: loaded.alertRadiusMeters)
+        let built = Self.makePlanner(all: index, settings: loaded)
+        avoidIndex = built.avoid
+        exposureIndex = built.alerts
+        session = SpoofingSession(cameras: built.alerts, planner: built.planner, alertRadius: loaded.alertRadiusMeters)
+        session.beforePlan = { [weak self] origin, destination in
+            await self?.ensureHazards(from: origin, to: destination)
+        }
         session.speaksAlerts = loaded.speakAlerts
         session.onPhaseChange = { [weak self] phase in
+            self?.applyPending()
             self?.phaseObservers.values.forEach { $0(phase) }
         }
         session.onSimulatedChange = { [weak self] position in
@@ -98,7 +111,16 @@ final class AppModel {
         locationObservers[ObjectIdentifier(owner)] = handler
     }
 
-    private func notifyLocation() { locationObservers.values.forEach { $0() } }
+    private var didRefreshNearby = false
+
+    private func notifyLocation() {
+        // First time we know where the phone really is: pull in the cameras around it.
+        if !didRefreshNearby, LocationPresentation.freshCoordinate(real.fix) != nil {
+            didRefreshNearby = true
+            refreshHazardsNearby()
+        }
+        locationObservers.values.forEach { $0() }
+    }
 
     /// Real and simulated positions together, for the markers and the status card.
     var presentation: LocationPresentation {
@@ -234,8 +256,7 @@ final class AppModel {
         guard index.count > 0 else { throw ImportError.empty }
         try data.write(to: Self.camerasURL, options: .atomic)
         let imported = index.count
-        cameraReports.merge(into: index)
-        cameras = index
+        cameras = Self.makeIndex(base: index, reports: cameraReports, store: hazardStore)
         rebuild()
         cameraObservers.values.forEach { $0() }
         planningChangedNow()
@@ -267,9 +288,8 @@ final class AppModel {
         try next.encoded().write(to: Self.reportsURL, options: .atomic)
         cameraReports = next
         // The index has no delete, so rebuild it from the import plus the remaining reports.
-        let index = (try? CameraLoader.loadGeoJSON(Self.camerasURL)) ?? CameraQuadtree()
-        next.merge(into: index)
-        cameras = index
+        cameras = Self.makeIndex(base: (try? CameraLoader.loadGeoJSON(Self.camerasURL)) ?? CameraQuadtree(),
+                                 reports: next, store: hazardStore)
         rebuild()
         cameraObservers.values.forEach { $0() }
         planningChangedNow()
@@ -281,6 +301,9 @@ final class AppModel {
         next.normalize()
         guard next != settings else { return }
         let planningChanged = next.avoidanceRadiusMeters != settings.avoidanceRadiusMeters
+            || next.avoidedKinds != settings.avoidedKinds
+            || next.roadAvoidance != settings.roadAvoidance
+        let importTurnedOn = next.autoImportHazards && !settings.autoImportHazards
         let alertsChanged = next.alertRadiusMeters != settings.alertRadiusMeters
         settings = next
         if let data = try? JSONEncoder().encode(next) {
@@ -290,6 +313,7 @@ final class AppModel {
         // Voice or speed changes must not throw away route options; only planning inputs do.
         if planningChanged || alertsChanged { rebuild() }
         if planningChanged { planningChangedNow() }
+        if importTurnedOn { refreshHazardsNearby() }
     }
 
     func savePlace(named name: String, at coordinate: Coordinate, kind: PinKind = .pin) {
@@ -479,10 +503,125 @@ final class AppModel {
             : nil
     }
 
+    /// Work refused while a drive was streaming, applied as soon as it is safe: a new planner
+    /// from changed settings, and a cache reload after a download that finished mid-drive.
+    private var pendingRebuild = false
+    private var pendingReload = false
+
     private func rebuild() {
-        var planner = RoutePlanner.makeDefault(cameras: cameras)
+        let built = Self.makePlanner(all: cameras, settings: settings)
+        if session.replaceCameras(built.alerts, planner: built.planner, alertRadius: settings.alertRadiusMeters) {
+            avoidIndex = built.avoid
+            exposureIndex = built.alerts
+            pendingRebuild = false
+        } else {
+            pendingRebuild = true
+        }
+    }
+
+    private func reloadIndex() {
+        cameras = Self.makeIndex(base: (try? CameraLoader.loadGeoJSON(Self.camerasURL)) ?? CameraQuadtree(),
+                                 reports: cameraReports, store: hazardStore)
+        pendingReload = false
+        rebuild()
+        cameraObservers.values.forEach { $0() }
+    }
+
+    /// Applies anything deferred by a drive. Called when the session changes phase and before
+    /// every plan, so the next route always uses the settings and cameras on screen.
+    private func applyPending() {
+        guard !session.isStreaming else { return }
+        if pendingReload { reloadIndex() }
+        else if pendingRebuild { rebuild() }
+    }
+
+    /// The planner, the avoidance index and the alert index for one set of settings.
+    private static func makePlanner(all: CameraQuadtree, settings: AppSettings)
+        -> (planner: RoutePlanner, avoid: CameraQuadtree, alerts: CameraQuadtree) {
+        let avoid = all.filtered(kinds: settings.avoidedKinds)
+        let cameraKinds = all.filtered(kinds: Set(HazardKind.allCases.filter(\.isCamera)))
+        var planner = RoutePlanner.makeDefault(cameras: avoid, hazards: all, exposure: cameraKinds,
+                                               avoiding: settings.roadAvoidance)
         planner.config.radius = settings.avoidanceRadiusMeters
-        session.replaceCameras(cameras, planner: planner, alertRadius: settings.alertRadiusMeters)
+        return (planner, avoid, cameraKinds)
+    }
+
+    /// The user's own import and reports, plus everything downloaded from OpenStreetMap.
+    /// Downloaded points within 8 m of a same-kind point already there are dropped.
+    private static func makeIndex(base: CameraQuadtree, reports: CameraReports,
+                                  store: HazardStore) -> CameraQuadtree {
+        // Reports go in first, so a downloaded copy of a camera you reported is the one dropped.
+        reports.merge(into: base)
+        for record in store.allRecords() { base.insertUnlessDuplicate(record.node) }
+        return base
+    }
+
+    // MARK: Cameras and tolls from OpenStreetMap
+
+    /// What the last download did, for Settings.
+    private(set) var hazardStatus = "Not downloaded yet."
+    private var failedTiles: [HazardTile: Date] = [:]
+    private var hazardRefresh: Task<Void, Never>?
+
+    /// Fetches what a trip will pass, waiting only briefly. Called just before planning, so the
+    /// route can avoid cameras in a place the app has never seen.
+    func ensureHazards(from origin: Coordinate, to destination: Coordinate) async {
+        applyPending()
+        guard settings.autoImportHazards else { return }
+        await refreshHazards(HazardTile.corridor(from: origin, to: destination), within: 12)
+    }
+
+    /// Fetches the tiles around where the phone is (or last was), in the background.
+    func refreshHazardsNearby(force: Bool = false) {
+        guard force || settings.autoImportHazards, hazardRefresh == nil else { return }
+        let centre = HazardTile(containing: currentOrigin)
+        let tiles = (-1...1).flatMap { dr in (-1...1).map { HazardTile(row: centre.row + dr, col: centre.col + $0) } }
+        hazardRefresh = Task { [weak self] in
+            await self?.refreshHazards(tiles, within: 90, force: force)
+            self?.hazardRefresh = nil
+            self?.planningChangedNow()
+        }
+    }
+
+    /// `force` fetches even fresh tiles (the Download again button); the old files stay until a
+    /// replacement arrives, because a tile is only overwritten on success.
+    private func refreshHazards(_ tiles: [HazardTile], within seconds: TimeInterval, force: Bool = false) async {
+        let now = Date()
+        let wanted = tiles.filter { tile in
+            (force || hazardStore.needsFetch(tile)) && (failedTiles[tile].map { now.timeIntervalSince($0) > 300 } ?? true)
+        }
+        guard !wanted.isEmpty else { return }
+        let outcome = await hazardStore.fetch(wanted, within: seconds)
+        for tile in outcome.failed { failedTiles[tile] = now }
+        // Tiles cut off by the timeout are neither fetched nor failed; they are tried again next time.
+        if outcome.fetched.isEmpty {
+            if let error = outcome.firstError { hazardStatus = "Download failed: \(error)" }
+            return
+        }
+        for tile in outcome.fetched { failedTiles[tile] = nil }
+        if session.isStreaming {
+            pendingReload = true
+            hazardStatus = "Downloaded; applies after this drive."
+            return
+        }
+        reloadIndex()
+        let total = cameras.count
+        hazardStatus = "\(total) cameras and toll points loaded, updated \(Date().formatted(date: .omitted, time: .shortened))."
+    }
+
+    /// Counts for Settings.
+    var hazardCounts: [(kind: HazardKind, count: Int)] {
+        HazardKind.allCases.map { ($0, cameras.count(of: $0)) }
+    }
+
+    /// Forces a fresh download of the tiles around the current position.
+    func redownloadHazardsNearby() {
+        let centre = HazardTile(containing: currentOrigin)
+        for dr in -1...1 { for dc in -1...1 {
+            failedTiles[HazardTile(row: centre.row + dr, col: centre.col + dc)] = nil
+        } }
+        hazardStatus = "Downloading…"
+        refreshHazardsNearby(force: true)
     }
 
     // MARK: Runtime contract

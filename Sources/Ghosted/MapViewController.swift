@@ -422,10 +422,24 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 self?.refreshRail()
             }
         }
+        let globe = UIAction(title: "Show the globe", image: UIImage(systemName: "globe.americas.fill")) { [weak self] _ in
+            self?.showGlobe()
+        }
         return UIMenu(title: "", children: [
+            UIMenu(title: "", options: .displayInline, children: [globe]),
             UIMenu(title: "Map style", options: .displayInline, children: looks),
             UIMenu(title: "Places on the map", options: .displayInline, children: places),
         ])
+    }
+
+    /// Pulls the camera back until MapKit draws the 3D globe. Every look uses realistic elevation
+    /// (see `MapStyle.configure`), which is what lets the map turn into a globe when zoomed out;
+    /// pinching all the way out gets there too, this is the one-tap way.
+    private func showGlobe() {
+        let centre = map.region.center
+        let from = CLLocationCoordinate2D(latitude: min(60, max(-60, centre.latitude)), longitude: centre.longitude)
+        map.setCamera(MKMapCamera(lookingAtCenter: from, fromDistance: 4.0e7, pitch: 0, heading: 0),
+                      animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
     // MARK: - Stages
@@ -1165,7 +1179,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     /// a planned one.
     private func flightLikeOption(_ candidate: RouteCandidate, anchors: [Coordinate]) -> ScoredRoute? {
         let analyzer = model.hasCameras
-            ? ExposureAnalyzer(index: model.cameras, radius: model.settings.avoidanceRadiusMeters)
+            ? ExposureAnalyzer(index: model.exposureIndex, radius: model.settings.avoidanceRadiusMeters)
             : nil
         return RouteComparison.options(alternatives: [candidate], avoided: nil,
                                        analyzer: analyzer, anchors: anchors).first

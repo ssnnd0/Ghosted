@@ -160,6 +160,9 @@ final class SpoofingSession {
         return built
     }
 
+    /// Runs before every plan; the app uses it to download cameras along the trip first.
+    var beforePlan: (@MainActor (Coordinate, Coordinate) async -> Void)?
+
     /// Whether proximity alerts are spoken as well as shown. Haptics fire either way.
     var speaksAlerts = true {
         didSet { alerts?.speaks = speaksAlerts }
@@ -182,7 +185,8 @@ final class SpoofingSession {
 
     /// Route options for the comparison sheet. Plans only; streams nothing.
     func compare(from origin: Coordinate, to destination: Coordinate) async throws -> [ScoredRoute] {
-        try await planner.compare(from: origin, to: destination)
+        await beforePlan?(origin, destination)
+        return try await planner.compare(from: origin, to: destination)
     }
 
     /// Stream a route the user picked from the comparison, at the pace of `travel`.
@@ -366,6 +370,7 @@ final class SpoofingSession {
     /// stale path.
     func planAndDrive(from origin: Coordinate, to destination: Coordinate) async {
         do {
+            await beforePlan?(origin, destination)
             let planned = try await planner.plan(from: origin, to: destination)
             guard planned.polyline.count > 1 else { throw RouterError.noRoute }
             onRoutePlanned?(.success(planned))

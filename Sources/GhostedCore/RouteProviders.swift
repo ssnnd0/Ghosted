@@ -125,13 +125,24 @@ public struct OSRMRouteProvider: RouteProvider {
     /// Must exist on the server: `"car"`, `"bike"`, `"foot"`.
     public var profile: String
     public var transport: HTTPTransport
+    /// Road classes to keep off. Sent as OSRM's `exclude`, which only works when the server's
+    /// profile defines those classes; a server that refuses it is retried without it.
+    public var avoiding: RoadAvoidance
 
     public init(baseURL: String = "https://router.project-osrm.org",
                 profile: String = "car",
+                avoiding: RoadAvoidance = .none,
                 transport: HTTPTransport) {
         self.baseURL = baseURL
         self.profile = profile
+        self.avoiding = avoiding
         self.transport = transport
+    }
+
+    /// `exclude=toll,motorway` for the classes being avoided; nil when none.
+    var excludeClasses: String? {
+        let classes = (avoiding.tolls ? ["toll"] : []) + (avoiding.highways ? ["motorway"] : [])
+        return classes.isEmpty ? nil : classes.joined(separator: ",")
     }
 
     public func routes(from origin: Coordinate,
@@ -150,15 +161,24 @@ public struct OSRMRouteProvider: RouteProvider {
         // documented fallback, not an oversight: `AvoidanceRouter` still detours via waypoints.
         let stops = [origin] + via + [destination]
         let path = stops.map(ProviderSupport.lonLat).joined(separator: ";")
-        let url = ProviderSupport.addingQuery(
-            [("overview", "full"), ("geometries", "polyline6"),
-             ("alternatives", alternatives ? "true" : nil), ("steps", "true"),
-             ("annotations", "distance,speed")],
-            to: "\(baseURL)/route/v1/\(profile)/\(path)"
-        )
+        func url(excluding classes: String?) -> String {
+            ProviderSupport.addingQuery(
+                [("overview", "full"), ("geometries", "polyline6"),
+                 ("alternatives", alternatives ? "true" : nil), ("steps", "true"),
+                 ("annotations", "distance,speed"), ("exclude", classes)],
+                to: "\(baseURL)/route/v1/\(profile)/\(path)")
+        }
 
-        let data = try await ProviderSupport.perform(
-            HTTPRequest(method: .get, url: url), via: transport, named: "OSRM")
+        let data: Data
+        do {
+            data = try await ProviderSupport.perform(
+                HTTPRequest(method: .get, url: url(excluding: excludeClasses)), via: transport, named: "OSRM")
+        } catch RouterError.http(let status, _) where excludeClasses != nil && status == 400 {
+            // The server has no such road class (the public demo's profile may not). A route
+            // that ignores the preference beats no route.
+            data = try await ProviderSupport.perform(
+                HTTPRequest(method: .get, url: url(excluding: nil)), via: transport, named: "OSRM")
+        }
 
         struct Route: Decodable {
             struct Step: Decodable {
@@ -245,14 +265,18 @@ public struct ValhallaRouteProvider: RouteProvider {
     /// Only for a hosted Valhalla (e.g. Mapbox). Self-hosted Valhalla needs none.
     public var apiKey: String?
     public var transport: HTTPTransport
+    /// Tolls and highways are discouraged through `costing_options` (`use_tolls`/`use_highways`).
+    public var avoiding: RoadAvoidance
 
     public init(baseURL: String,
                 costing: String = "auto",
                 apiKey: String? = nil,
+                avoiding: RoadAvoidance = .none,
                 transport: HTTPTransport) {
         self.baseURL = baseURL
         self.costing = costing
         self.apiKey = apiKey
+        self.avoiding = avoiding
         self.transport = transport
     }
 
@@ -290,9 +314,14 @@ public struct ValhallaRouteProvider: RouteProvider {
             let units: String
             let language: String
         }
+        struct CostingOptions: Encodable {
+            let use_tolls: Double?
+            let use_highways: Double?
+        }
         struct Body: Encodable {
             let locations: [Location]
             let costing: String
+            let costing_options: [String: CostingOptions]?
             let directions_options: DirectionsOptions
             let alternates: Int?
         }
@@ -304,8 +333,12 @@ public struct ValhallaRouteProvider: RouteProvider {
         locations.append(Location(destination))
         locations += excluding.map(Location.init(exclude:))
 
+        // 0 = avoid as far as possible; leaving a field out keeps Valhalla's default.
+        let options = avoiding.isNone ? nil : [costing: CostingOptions(
+            use_tolls: avoiding.tolls ? 0 : nil, use_highways: avoiding.highways ? 0 : nil)]
         let body = Body(locations: locations,
                         costing: costing,
+                        costing_options: options,
                         directions_options: DirectionsOptions(units: "kilometers", language: "en-GB"),
                         alternates: alternatives ? 2 : nil)
 
@@ -407,14 +440,19 @@ public struct GraphHopperRouteProvider: RouteProvider {
     /// `"car"`, `"bike"`, `"foot"`, …
     public var vehicle: String
     public var transport: HTTPTransport
+    /// Sent as a `custom_model` that makes those roads 10× less attractive rather than banning
+    /// them, so a trip with no other way still gets a route.
+    public var avoiding: RoadAvoidance
 
     public init(baseURL: String = "https://api.graphhopper.com",
                 apiKey: String? = nil,
                 vehicle: String = "car",
+                avoiding: RoadAvoidance = .none,
                 transport: HTTPTransport) {
         self.baseURL = baseURL
         self.apiKey = apiKey
         self.vehicle = vehicle
+        self.avoiding = avoiding
         self.transport = transport
     }
 
@@ -435,17 +473,24 @@ public struct GraphHopperRouteProvider: RouteProvider {
         struct Body: Encodable {
             // GraphHopper's `points` order is [lat, lon] — the opposite of its own GeoJSON output.
             let points: [[Double]]
+            struct Rule: Encodable { let `if`: String; let multiply_by: String }
+            struct Model: Encodable { let priority: [Rule] }
+            let custom_model: Model?
         }
 
         let stops = [origin] + via + [destination]
-        let body = Body(points: stops.map { [ProviderSupport.rounded($0.latitude), ProviderSupport.rounded($0.longitude)] })
+        var rules: [Body.Rule] = []
+        if avoiding.tolls { rules.append(.init(if: "toll != NO", multiply_by: "0.1")) }
+        if avoiding.highways { rules.append(.init(if: "road_class == MOTORWAY", multiply_by: "0.1")) }
+        let body = Body(points: stops.map { [ProviderSupport.rounded($0.latitude), ProviderSupport.rounded($0.longitude)] },
+                        custom_model: rules.isEmpty ? nil : .init(priority: rules))
 
         // `alternative_route` is only honoured with no intermediate waypoints; GraphHopper
         // rejects the combination, so asking when `via` is populated is worse than not asking.
         let url = ProviderSupport.addingQuery(
             [("points_encoded", "false"), ("ch.disable", "true"), ("instructions", "true"),
              ("vehicle", vehicle), ("key", apiKey),
-             ("algorithm", (alternatives && via.isEmpty) ? "alternative_route" : nil)],
+             ("algorithm", (alternatives && via.isEmpty && avoiding.isNone) ? "alternative_route" : nil)],
             to: "\(baseURL)/api/1/route")
 
         let data = try await ProviderSupport.perform(

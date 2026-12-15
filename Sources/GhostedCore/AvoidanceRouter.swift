@@ -13,6 +13,8 @@ public struct RouteCandidate: Sendable {
     public var speedSamples: [SpeedSample]
     /// Live congestion. `durationSeconds` already includes it when `traffic.isKnown`.
     public var traffic: TrafficCondition
+    /// Toll and camera delays already added to `durationSeconds`; `.none` until applied.
+    public var hazardTiming: HazardTiming = .none
 
     public init(polyline: [Coordinate], distanceMeters: Double, durationSeconds: Double,
                 steps: [RouteStep] = [], speedSamples: [SpeedSample] = [],
