@@ -1,6 +1,6 @@
 //! Finds and downloads the newest Ghosted IPA from GitHub Releases.
 //!
-//! The repository is public, so no token is needed. Only the `native-latest` (rolling release, marked Latest)
+//! The repository is public, so no token is needed. Only the `native-latest` (rolling pre-release)
 //! IPA is used: it has the on-device backend linked in, so it is the only one that can start a
 //! session. The plain IPA is never offered.
 
