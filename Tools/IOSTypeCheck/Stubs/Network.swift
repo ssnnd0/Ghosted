@@ -49,7 +49,7 @@ public final class NWConnection {
     public func start(queue: DispatchQueue) {}
     public func cancel() {}
 
-    public final class ContentContext: @unchecked Sendable {}
+    public final class ContentContext: @unchecked Sendable { public init() {} }
     public enum SendCompletion: Sendable {
         case contentProcessed(@Sendable (NWError?) -> Void)
         case idempotent
