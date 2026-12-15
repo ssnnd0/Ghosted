@@ -214,6 +214,7 @@ open class MKMapView: UIView {
     open func setRegion(_ region: MKCoordinateRegion, animated: Bool) {}
     open func register(_ viewClass: AnyClass?, forAnnotationViewWithReuseIdentifier identifier: String) {}
     open func view(for annotation: any MKAnnotation) -> MKAnnotationView? { nil }
+    open func dequeueReusableAnnotationView(withIdentifier identifier: String) -> MKAnnotationView? { nil }
     open func dequeueReusableAnnotationView(withIdentifier identifier: String, for annotation: any MKAnnotation) -> MKAnnotationView {
         MKAnnotationView(annotation: annotation, reuseIdentifier: identifier)
     }
