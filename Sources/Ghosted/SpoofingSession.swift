@@ -98,7 +98,7 @@ final class SpoofingSession {
     private let manager: LocalSpoofingManager
     /// Answers the WireGuard app's tunnel on 127.0.0.1:51820 so it loops back to this phone.
     #if canImport(CryptoKit)
-    private let tunnelEndpoint = LoopbackTunnelEndpoint()
+    private let tunnelEndpoint: LoopbackTunnelEndpoint
     #endif
     private(set) var planner: RoutePlanner
     private var alerts: ProximityAlertManager?
@@ -117,9 +117,15 @@ final class SpoofingSession {
     init(cameras: CameraQuadtree, planner: RoutePlanner? = nil,
          alertRadius: Double = AppSettings.defaultAlertRadius) {
         let ddiDirectory = Self.ddiDirectory
-        let config = LocalSpoofingManager.Config(ddiDirectory: ddiDirectory, prepareDiskImage: {
+        var config = LocalSpoofingManager.Config(ddiDirectory: ddiDirectory, prepareDiskImage: {
             try await DiskImageProvisioner.ensureInstalled(at: ddiDirectory)
         })
+
+        #if canImport(CryptoKit)
+        let endpoint = LoopbackTunnelEndpoint()
+        tunnelEndpoint = endpoint
+        config.tunnelDiagnostics = { endpoint.diagnostics }
+        #endif
 
         // The real backend exists only once the IDevice XCFramework is linked (see XCODE.md).
         // Without it the app keeps the backend that refuses to start rather than pretending.
