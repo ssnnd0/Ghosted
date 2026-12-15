@@ -11,13 +11,14 @@ import GhostedCore
 final class SetupViewController: UITableViewController, UIDocumentPickerDelegate {
 
     private enum Section: Int, CaseIterable {
-        case device, requirements, cameras, driving, appIcon, privacy, about
+        case device, requirements, cameras, avoidance, driving, appIcon, privacy, about
 
         var title: String? {
             switch self {
             case .device: return nil
             case .requirements: return "Requirements"
             case .cameras: return "Camera data"
+            case .avoidance: return "Avoid on routes"
             case .driving: return "Driving"
             case .appIcon: return "Appearance"
             case .privacy: return "Privacy & data"
@@ -26,7 +27,9 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         }
     }
 
-    private enum DrivingRow: Int, CaseIterable { case buffer, alertDistance, voice, satellite, traffic, liveETA }
+    private enum AvoidRow: Int, CaseIterable { case alpr, speedCameras, redLightCameras, tolls, highways, buffer }
+    private enum CameraRow: Int, CaseIterable { case status, autoImport, redownload, importFile }
+    private enum DrivingRow: Int, CaseIterable { case alertDistance, voice, satellite, traffic, liveETA }
     private enum AboutRow: Int, CaseIterable { case version, ios, routing }
 
     private let model: AppModel
@@ -105,8 +108,13 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         case .requirements:
             return RuntimeContractAudit.summary(overrides: model.contractOverrides)
         case .cameras:
-            return "Export cameras from DeFlock as GeoJSON, then import the file here. " +
-                "Camera data is crowdsourced and incomplete."
+            return "Cameras and toll points are downloaded from OpenStreetMap for the places you travel in " +
+                "(this sends the map area, not your name, to overpass-api.de). " + model.hazardStatus + " " +
+                "The data is crowdsourced and incomplete. You can also import a DeFlock GeoJSON export."
+        case .avoidance:
+            return "Camera options keep the route out of a circle around each one. Toll and highway options ask the " +
+                "routing service to stay off those roads when it can. Tolls and cameras you can't avoid add their " +
+                "delay to the trip time."
         case .driving:
             return "A wider buffer avoids more cameras but can add detours. " + (model.routingWarning ?? "")
         case .appIcon:
@@ -121,7 +129,8 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         switch Section(rawValue: section) {
         case .device: return failureText == nil ? 1 : 2
         case .requirements: return 1 + (showRequirements ? checks.count : 0)
-        case .cameras: return 2
+        case .cameras: return CameraRow.allCases.count
+        case .avoidance: return AvoidRow.allCases.count
         case .driving: return DrivingRow.allCases.count
         case .appIcon: return 2
         case .privacy: return privacyLines.count
@@ -172,24 +181,9 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
                 cell.accessoryView = Badge.make(check.status.rawValue, color: style.color)
             }
         case .cameras:
-            if indexPath.row == 0 {
-                content.text = model.hasCameras
-                    ? Format.count(model.cameras.count, "camera") + " loaded"
-                    : "No camera data"
-                content.secondaryText = model.hasCameras
-                    ? "Avoidance and proximity alerts are on."
-                    : "Camera avoidance and alerts are off."
-                content.image = Tile.image(model.hasCameras ? "video.fill" : "video.slash.fill",
-                                           model.hasCameras ? Theme.camera : .systemGray)
-                cell.accessoryView = Badge.make(model.hasCameras ? "On" : "Off",
-                                                color: model.hasCameras ? .systemGreen : .systemGray)
-            } else {
-                content.text = "Import GeoJSON…"
-                content.textProperties.color = Theme.route
-                content.image = Tile.image("square.and.arrow.down.fill", Theme.route)
-                cell.selectionStyle = .default
-                cell.accessibilityTraits = .button
-            }
+            configureCameras(cell, &content, row: CameraRow(rawValue: indexPath.row))
+        case .avoidance:
+            configureAvoidance(cell, &content, row: AvoidRow(rawValue: indexPath.row))
         case .driving:
             configureDriving(cell, &content, row: DrivingRow(rawValue: indexPath.row))
         case .appIcon:
@@ -256,10 +250,83 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         cell.accessibilityTraits = .button
     }
 
-    private func configureDriving(_ cell: UITableViewCell, _ content: inout UIListContentConfiguration,
-                                  row: DrivingRow?) {
+    private func configureCameras(_ cell: UITableViewCell, _ content: inout UIListContentConfiguration,
+                                  row: CameraRow?) {
+        let counts = model.hazardCounts
+        switch row {
+        case .status:
+            content.text = model.hasCameras
+                ? Format.count(model.cameras.count, "camera or toll point", "cameras and toll points") + " loaded"
+                : "No camera data"
+            let parts = counts.filter { $0.count > 0 }.map { "\($0.count) \($0.kind.plural)" }
+            content.secondaryText = parts.isEmpty ? "Nothing downloaded yet." : parts.joined(separator: ", ")
+            content.image = Tile.image(model.hasCameras ? "video.fill" : "video.slash.fill",
+                                       model.hasCameras ? Theme.camera : .systemGray)
+            cell.accessoryView = Badge.make(model.hasCameras ? "On" : "Off",
+                                            color: model.hasCameras ? .systemGreen : .systemGray)
+        case .autoImport:
+            content.text = "Download automatically"
+            content.secondaryText = "Cameras and tolls near you and along each trip, from OpenStreetMap."
+            content.image = Tile.image("icloud.and.arrow.down.fill", .systemBlue)
+            cell.accessoryView = toggle(model.settings.autoImportHazards, label: "Download automatically") { [weak self] on in
+                self?.model.update { $0.autoImportHazards = on }
+            }
+        case .redownload:
+            content.text = "Download this area again"
+            content.textProperties.color = Theme.route
+            content.image = Tile.image("arrow.clockwise", Theme.route)
+            cell.selectionStyle = .default
+            cell.accessibilityTraits = .button
+        case .importFile:
+            content.text = "Import GeoJSON…"
+            content.textProperties.color = Theme.route
+            content.image = Tile.image("square.and.arrow.down.fill", Theme.route)
+            cell.selectionStyle = .default
+            cell.accessibilityTraits = .button
+        case .none:
+            break
+        }
+    }
+
+    private func configureAvoidance(_ cell: UITableViewCell, _ content: inout UIListContentConfiguration,
+                                    row: AvoidRow?) {
         let settings = model.settings
         switch row {
+        case .alpr:
+            content.text = "ALPR cameras"
+            content.secondaryText = "License-plate readers."
+            content.image = Tile.image("video.fill", Theme.camera)
+            cell.accessoryView = toggle(settings.avoidCameras, label: "Avoid ALPR cameras") { [weak self] on in
+                self?.model.update { $0.avoidCameras = on }
+            }
+        case .speedCameras:
+            content.text = "Speed cameras"
+            content.secondaryText = "Fixed speed enforcement."
+            content.image = Tile.image("speedometer", .systemOrange)
+            cell.accessoryView = toggle(settings.avoidSpeedCameras, label: "Avoid speed cameras") { [weak self] on in
+                self?.model.update { $0.avoidSpeedCameras = on }
+            }
+        case .redLightCameras:
+            content.text = "Red-light cameras"
+            content.secondaryText = "Cameras at signalled junctions."
+            content.image = Tile.image("light.beacon.max.fill", .systemRed)
+            cell.accessoryView = toggle(settings.avoidRedLightCameras, label: "Avoid red-light cameras") { [weak self] on in
+                self?.model.update { $0.avoidRedLightCameras = on }
+            }
+        case .tolls:
+            content.text = "Toll roads"
+            content.secondaryText = "Stay off roads that charge."
+            content.image = Tile.image("dollarsign.circle.fill", .systemGreen)
+            cell.accessoryView = toggle(settings.avoidTolls, label: "Avoid toll roads") { [weak self] on in
+                self?.model.update { $0.avoidTolls = on }
+            }
+        case .highways:
+            content.text = "Highways"
+            content.secondaryText = "Use ordinary roads where possible."
+            content.image = Tile.image("road.lanes", .systemIndigo)
+            cell.accessoryView = toggle(settings.avoidHighways, label: "Avoid highways") { [weak self] on in
+                self?.model.update { $0.avoidHighways = on }
+            }
         case .buffer:
             content.text = "Camera buffer"
             content.secondaryText = "\(Int(settings.avoidanceRadiusMeters)) m around each camera"
@@ -268,6 +335,15 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
                                          subtitle: { "\(Int($0)) m around each camera" }) { [weak self] v in
                 self?.model.update { $0.avoidanceRadiusMeters = v }
             }
+        case .none:
+            break
+        }
+    }
+
+    private func configureDriving(_ cell: UITableViewCell, _ content: inout UIListContentConfiguration,
+                                  row: DrivingRow?) {
+        let settings = model.settings
+        switch row {
         case .alertDistance:
             content.text = "Alert distance"
             content.secondaryText = "Warn \(Int(settings.alertRadiusMeters)) m before a camera"
@@ -376,7 +452,11 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
             promptAppName()
         case .appIcon:
             navigationController?.pushViewController(AppIconViewController(), animated: true)
-        case .cameras where indexPath.row == 1:
+        case .cameras where indexPath.row == CameraRow.redownload.rawValue:
+            model.redownloadHazardsNearby()
+            Toast.show("Downloading this area…", symbol: "arrow.clockwise", in: view)
+            reload()
+        case .cameras where indexPath.row == CameraRow.importFile.rawValue:
             let types: [UTType] = [UTType(filenameExtension: "geojson") ?? .json, .json]
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
             picker.delegate = self

@@ -459,7 +459,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         let candidate = RouteCandidate(polyline: planned.polyline, distanceMeters: planned.distanceMeters,
                                        durationSeconds: planned.durationSeconds, steps: planned.steps)
         let path = RoutePath(planned.polyline)
-        let analyzer = ExposureAnalyzer(index: model.cameras, radius: model.settings.avoidanceRadiusMeters)
+        let analyzer = ExposureAnalyzer(index: model.exposureIndex, radius: model.settings.avoidanceRadiusMeters)
         let hits = model.hasCameras ? analyzer.hits(along: path, ignoringNear: []) : []
         option = ScoredRoute(kind: option.kind, candidate: candidate, hits: hits, vias: planned.viaWaypoints)
         guide = NavigationGuide(route: candidate)
