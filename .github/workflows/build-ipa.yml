@@ -1,5 +1,9 @@
 name: Build iOS App (IPA)
 
+# This workflow only checks that the app compiles. It does NOT publish anything: its IPA has no
+# device backend and can never connect, so it must not be installable by mistake. The IPA to
+# install comes from "Build iOS App with native backend" (the `native-latest` release).
+
 permissions:
   contents: write
 
@@ -74,76 +78,3 @@ jobs:
           echo "- **Signing**: disabled in CI (no Apple Developer account)" >> $GITHUB_STEP_SUMMARY
           echo "- **Artifact**: Ghosted-unsigned.ipa (must be re-signed to install)" >> $GITHUB_STEP_SUMMARY
           echo "- **Build Date**: $(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> $GITHUB_STEP_SUMMARY
-
-  release:
-    needs: build
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Download IPA artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: Ghosted-IPA
-          path: .
-
-      - name: Get version from tag or commit
-        id: version
-        run: |
-          if [[ $GITHUB_REF == refs/tags/* ]]; then
-            VERSION=${GITHUB_REF#refs/tags/}
-          else
-            VERSION="v$(date +%Y.%m.%d)-${GITHUB_SHA::7}"
-          fi
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "VERSION=$VERSION"
-
-      - name: Create Release
-        uses: softprops/action-gh-release@v1
-        with:
-          files: ./Ghosted-unsigned.ipa
-          tag_name: ${{ steps.version.outputs.version }}
-          name: Ghosted ${{ steps.version.outputs.version }}
-          body: |
-            ## Ghosted iOS Build
-
-            **Version**: ${{ steps.version.outputs.version }}
-            **Build Date**: ${{ github.event.head_commit.timestamp || 'N/A' }}
-            **Commit**: ${{ github.sha }}
-
-            ### Contents
-            - `Ghosted-unsigned.ipa` — compiled arm64 app bundle, **unsigned**
-
-            ### Important: this IPA is not installable as-is
-            CI has no Apple Developer account, so the binary is not signed and there
-            is no provisioning profile. To install it you must sign it with your
-            own team.
-
-            **Option A — build locally (recommended)**
-            1. Open `Ghosted.xcodeproj` in Xcode.
-            2. Xcode → Settings → Accounts → `+` → sign in with your Apple ID.
-            3. Select the `Ghosted` target → Signing & Capabilities →
-               tick **Automatically manage signing** → choose your **Personal Team**.
-            4. Change the bundle identifier to something unique, e.g. `com.yourname.ghosted`.
-            5. Enable Developer Mode on the iPhone:
-               Settings → Privacy & Security → Developer Mode → On (reboot when prompted).
-            6. Connect and trust the iPhone, pick it in the deployment menu, press Run.
-            7. If the app will not open ("Untrusted Developer"):
-               Settings → General → VPN & Device Management → your Apple ID → Trust.
-
-            Free Personal Team provisioning expires after 7 days and is limited to
-            3 devices / 10 app IDs. Re-run steps 3-6 after expiry.
-
-            **Option B — re-sign the downloaded IPA**
-            Use a tool such as `ios-app-installer`, or run Xcode's
-            `Product → Archive` flow locally against this source.
-
-            ### Legal Notice
-            Please review the LICENSE and README for important disclaimers and usage restrictions.
-          draft: false
-          prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
