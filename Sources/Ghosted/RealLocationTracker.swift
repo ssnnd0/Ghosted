@@ -116,7 +116,8 @@ final class RealLocationTracker: NSObject, CLLocationManagerDelegate {
         guard let last = locations.last else { return }
         let fix = RealFix(coordinate: Coordinate(latitude: last.coordinate.latitude,
                                                  longitude: last.coordinate.longitude),
-                          horizontalAccuracy: last.horizontalAccuracy, timestamp: last.timestamp)
+                          horizontalAccuracy: last.horizontalAccuracy, timestamp: last.timestamp,
+                          course: last.course >= 0 ? last.course : nil)
         Task { @MainActor [weak self] in
             self?.ingest(fix)
         }

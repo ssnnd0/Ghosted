@@ -15,8 +15,10 @@ enum Theme {
 
     /// Selected route and primary actions.
     static let route = UIColor.systemBlue
-    /// The simulated position, wherever it appears. Real position stays system blue.
-    static let simulated = UIColor.systemPurple
+    /// The simulated position, wherever it appears: red, so it never reads as the real you.
+    static let simulated = UIColor.systemRed
+    /// The phone's real position.
+    static let realPosition = UIColor.systemBlue
     /// Alternative routes on the map.
     static let routeAlternative = UIColor.systemGray
     /// Cameras and proximity alerts, and nothing else.
