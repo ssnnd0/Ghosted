@@ -25,6 +25,10 @@ Touch and hold the map and choose **Save pin…**, **Save as Home** or **Save as
 
 Plan any route (walk, fly or drive), tap the bookmark in the sheet header and name it. Saved paths live in Documents, one JSON file each, with the mode they were saved in. Replay one at any pace from the Saved list; it starts at the path's first point. A GPX track, route or waypoint file can be imported from the same list.
 
+## Joystick
+
+The game-controller button on the tool rail opens a thumb pad at the bottom of the map. Drag to steer: direction sets the heading, distance from the centre sets the speed, up to the mode's top speed (Walk 1.4, Run 3, Cycle 5.5, Drive 13.4 m/s). The stick sends one position a second, the map follows it, and lifting your thumb stops without clearing the position. **Done** parks the phone where it stopped. Starting a drive, teleport or restore while the joystick is open takes over from it.
+
 ## Not built yet
 
-Joystick control (the `Joystick` type in GhostedCore is tested but has no UI), scheduling, and walking routes that use footpaths (needs a foot-profile routing server in Settings).
+Scheduling, and walking routes that use footpaths (needs a foot-profile routing server in Settings).

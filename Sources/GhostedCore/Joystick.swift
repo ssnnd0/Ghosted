@@ -91,6 +91,22 @@ public struct Joystick: Sendable {
         return position
     }
 
+    /// Turns a touch offset from the pad centre into a stick reading. `dx` is to the right and
+    /// `dy` is down, as on screen. Returns nil for a non-finite offset or a zero-size pad.
+    /// Deflection reaches 1 at `radius` and stays there beyond it; a small dead zone in the
+    /// middle reads as centred so a resting thumb does not creep.
+    public static func reading(dx: Double, dy: Double, radius: Double,
+                               deadZone: Double = 0.12) -> (bearing: Double, deflection: Double)? {
+        guard dx.isFinite, dy.isFinite, radius.isFinite, radius > 0 else { return nil }
+        let distance = (dx * dx + dy * dy).squareRoot()
+        let fraction = min(1, distance / radius)
+        guard fraction > deadZone else { return (0, 0) }
+        // Screen up is north, right is east.
+        let bearing = normalise(atan2(dx, -dy) * 180 / .pi)
+        let eased = (fraction - deadZone) / (1 - deadZone)
+        return (bearing, eased)
+    }
+
     private static func normalise(_ degrees: Double) -> Double {
         guard degrees.isFinite else { return 0 }
         let r = degrees.truncatingRemainder(dividingBy: 360)

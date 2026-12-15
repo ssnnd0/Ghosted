@@ -147,3 +147,37 @@ struct LocationBookTests {
         #expect(LocationBook.decodeOrEmpty(Data("not json".utf8)).items.isEmpty)
     }
 }
+
+@Suite("Joystick pad reading")
+struct JoystickReadingTests {
+    @Test("Up is north, right is east, down is south, left is west")
+    func compass() throws {
+        let up = try #require(Joystick.reading(dx: 0, dy: -50, radius: 50))
+        let right = try #require(Joystick.reading(dx: 50, dy: 0, radius: 50))
+        let down = try #require(Joystick.reading(dx: 0, dy: 50, radius: 50))
+        let left = try #require(Joystick.reading(dx: -50, dy: 0, radius: 50))
+        #expect(abs(up.bearing - 0) < 0.001)
+        #expect(abs(right.bearing - 90) < 0.001)
+        #expect(abs(down.bearing - 180) < 0.001)
+        #expect(abs(left.bearing - 270) < 0.001)
+        #expect(up.deflection == 1)
+    }
+
+    @Test("Inside the dead zone reads as centred")
+    func deadZone() throws {
+        let r = try #require(Joystick.reading(dx: 2, dy: 2, radius: 50))
+        #expect(r.deflection == 0)
+    }
+
+    @Test("Past the rim stays at full deflection")
+    func clamped() throws {
+        let r = try #require(Joystick.reading(dx: 500, dy: 0, radius: 50))
+        #expect(r.deflection == 1)
+    }
+
+    @Test("Bad input is rejected")
+    func invalid() {
+        #expect(Joystick.reading(dx: .nan, dy: 0, radius: 50) == nil)
+        #expect(Joystick.reading(dx: 1, dy: 1, radius: 0) == nil)
+    }
+}

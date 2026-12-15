@@ -22,6 +22,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     private let map = MKMapView()
     private let sheet = BottomSheetView(frame: .zero)
     private let topBar = Theme.panel(cornerRadius: 24)
+    private var joystick: JoystickOverlay?
     private let rail = Theme.panel(cornerRadius: 22)
     private let railStack = UIStackView()
     private let privacyPill = Theme.panel(cornerRadius: 15)
@@ -254,6 +255,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         }
         let tools: [UIButton] = [
             tool("location.fill", "Recenter") { [weak self] in self?.recenter() },
+            tool("gamecontroller.fill", "Joystick", on: joystick != nil) { [weak self] in
+                self?.toggleJoystick()
+            },
             tool("bookmark.fill", "Saved pins and paths") { [weak self] in self?.presentSaved() },
             tool("arrow.triangle.turn.up.right.diamond.fill", "Directions") { [weak self] in
                 guard let self else { return }
@@ -1232,6 +1236,45 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 Toast.show("Couldn't confirm the phone cleared it. Reconnect or restart if the location looks wrong.",
                            symbol: "exclamationmark.triangle.fill", in: self.view)
             }
+        }
+    }
+
+    // MARK: Joystick
+
+    private func toggleJoystick() {
+        if let joystick {
+            joystick.finish(message: nil)
+            return
+        }
+        driveTask?.cancel()
+        driveTask = Task { [weak self] in
+            guard let self else { return }
+            guard await self.connectIfNeeded() else { return }
+            let overlay = JoystickOverlay(session: self.model.session, start: self.model.currentOrigin)
+            guard overlay.start() else {
+                Toast.show("The location service isn't connected yet.",
+                           symbol: "exclamationmark.triangle.fill", in: self.view)
+                return
+            }
+            overlay.onMoved = { [weak self] position in
+                self?.map.setCenter(position.cl, animated: false)
+            }
+            overlay.onFinished = { [weak self, weak overlay] message in
+                overlay?.removeFromSuperview()
+                self?.joystick = nil
+                self?.refreshRail()
+                if let message {
+                    Toast.show(message, symbol: "exclamationmark.triangle.fill", in: self?.view ?? UIView())
+                }
+            }
+            self.view.addSubview(overlay)
+            NSLayoutConstraint.activate([
+                overlay.leadingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+                overlay.trailingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+                overlay.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
+            ])
+            self.joystick = overlay
+            self.refreshRail()
         }
     }
 
