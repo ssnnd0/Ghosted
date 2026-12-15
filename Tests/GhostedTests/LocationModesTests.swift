@@ -65,6 +65,18 @@ struct LocationModesTests {
         #expect(seconds > 150 && seconds < 260)   // 20 km at 100 m/s is 200 s
     }
 
+    @Test("A flight across the antimeridian never sweeps through longitude 0")
+    func antimeridian() {
+        let a = Coordinate(latitude: 0, longitude: 179.9)
+        let b = Coordinate(latitude: 0, longitude: -179.9)
+        let path = RoutePath(StraightLine.polyline(from: a, to: b))
+        var hint = 0
+        for i in 0...20 {
+            let p = path.sample(at: path.length * Double(i) / 20, hint: &hint).coordinate
+            #expect(abs(p.longitude) > 179)
+        }
+    }
+
     @Test("Walking pace is far slower than flying over the same ground")
     func paceOrder() {
         #expect(TravelMode.walking.speed < TravelMode.driving.speed)

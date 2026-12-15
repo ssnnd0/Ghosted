@@ -190,8 +190,12 @@ public struct RoutePath: Sendable {
         let a = points[hint], b = points[hint + 1]
         let seg = cumulative[hint + 1] - cumulative[hint]
         let t = seg > 0 ? (s - cumulative[hint]) / seg : 0
-        let c = Coordinate(latitude: a.latitude + (b.latitude - a.latitude) * t,
-                           longitude: a.longitude + (b.longitude - a.longitude) * t)
+        // Take the shorter arc, so a segment crossing the antimeridian doesn't sweep through 0°.
+        var dlon = b.longitude - a.longitude
+        if dlon > 180 { dlon -= 360 } else if dlon < -180 { dlon += 360 }
+        var lon = a.longitude + dlon * t
+        if lon > 180 { lon -= 360 } else if lon < -180 { lon += 360 }
+        let c = Coordinate(latitude: a.latitude + (b.latitude - a.latitude) * t, longitude: lon)
         return (c, Geo.bearing(a, b))
     }
 }

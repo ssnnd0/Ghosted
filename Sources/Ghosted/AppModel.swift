@@ -280,7 +280,8 @@ final class AppModel {
         }.value
         guard let first = points.first, let last = points.last else { throw GPXError.noPoints }
         let base = url.deletingPathExtension().lastPathComponent
-        let title = base.isEmpty ? "Imported" : base
+        let trimmed = base.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = trimmed.isEmpty ? "Imported" : trimmed
 
         if points.count == 1 {
             // One waypoint is a place, not a path.

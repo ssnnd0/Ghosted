@@ -236,6 +236,8 @@ final class SpoofingSession {
             keepAlive = keep
 
             phase = .ready
+            // A position retained from before a reconnect is held again.
+            if let held = simulatedPosition, streamer == nil { startHold(at: held) }
         } catch {
             // Don't leave a heartbeat running behind a failed start.
             await manager.stop()
