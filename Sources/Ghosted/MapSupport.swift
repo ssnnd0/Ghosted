@@ -89,6 +89,31 @@ enum MapStyle {
     /// Title of the simulated-position annotation in Drive mode.
     static let positionTitle = "Simulated position"
 
+    /// The planning map in the chosen look, with the chosen kinds of places pinned. Places can
+    /// be tapped for directions.
+    @MainActor
+    static func configure(_ map: MKMapView, look: MapLook, places: PlaceFilter) {
+        switch look {
+        case .standard, .muted, .dark:
+            let config = MKStandardMapConfiguration(elevationStyle: .realistic,
+                                                    emphasisStyle: look == .muted ? .muted : .default)
+            config.pointOfInterestFilter = places.filter
+            config.showsTraffic = false
+            map.preferredConfiguration = config
+        case .satellite:
+            map.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .realistic)
+        case .hybrid:
+            let config = MKHybridMapConfiguration(elevationStyle: .realistic)
+            config.pointOfInterestFilter = places.filter
+            map.preferredConfiguration = config
+        }
+        map.overrideUserInterfaceStyle = look == .dark ? .dark : .unspecified
+        map.selectableMapFeatures = places == .none || look == .satellite ? [] : [.pointsOfInterest]
+        map.showsBuildings = true
+        map.showsCompass = true
+        map.showsScale = false
+    }
+
     /// Desaturated base so routes and pins stand out (docs/UI-DESIGN.md, "Visual system").
     @MainActor
     static func configure(_ map: MKMapView, driving: Bool) {
@@ -304,6 +329,76 @@ final class RealLocationView: MKAnnotationView {
         dot.backgroundColor = live ? .systemBlue : UIColor.systemBlue.withAlphaComponent(0.25)
         dot.layer.borderColor = (live ? UIColor.white : UIColor.systemBlue).cgColor
         accessibilityLabel = live ? "Your real location" : "Your real location, last known"
+    }
+}
+
+
+/// How the planning map looks.
+enum MapLook: String, CaseIterable {
+    case muted, standard, dark, satellite, hybrid
+
+    var title: String {
+        switch self {
+        case .muted: return "Muted"
+        case .standard: return "Standard"
+        case .dark: return "Dark"
+        case .satellite: return "Satellite"
+        case .hybrid: return "Hybrid"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .muted: return "map"
+        case .standard: return "map.fill"
+        case .dark: return "moon.fill"
+        case .satellite: return "globe.americas.fill"
+        case .hybrid: return "square.2.layers.3d"
+        }
+    }
+}
+
+/// Which kinds of places get pins on the planning map.
+enum PlaceFilter: String, CaseIterable {
+    case all, food, fuel, parking, shopping, outdoors, transit, none
+
+    var title: String {
+        switch self {
+        case .all: return "All places"
+        case .food: return "Food & drink"
+        case .fuel: return "Fuel & charging"
+        case .parking: return "Parking"
+        case .shopping: return "Shopping"
+        case .outdoors: return "Parks & outdoors"
+        case .transit: return "Transit"
+        case .none: return "No places"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .all: return "mappin.and.ellipse"
+        case .food: return "fork.knife"
+        case .fuel: return "fuelpump.fill"
+        case .parking: return "parkingsign"
+        case .shopping: return "bag.fill"
+        case .outdoors: return "tree.fill"
+        case .transit: return "tram.fill"
+        case .none: return "mappin.slash"
+        }
+    }
+
+    var filter: MKPointOfInterestFilter {
+        switch self {
+        case .all: return .includingAll
+        case .none: return .excludingAll
+        case .food: return MKPointOfInterestFilter(including: [.restaurant, .cafe, .bakery, .brewery, .winery, .foodMarket])
+        case .fuel: return MKPointOfInterestFilter(including: [.gasStation, .evCharger])
+        case .parking: return MKPointOfInterestFilter(including: [.parking])
+        case .shopping: return MKPointOfInterestFilter(including: [.store, .foodMarket, .pharmacy])
+        case .outdoors: return MKPointOfInterestFilter(including: [.park, .nationalPark, .beach, .campground, .marina])
+        case .transit: return MKPointOfInterestFilter(including: [.publicTransport, .airport])
+        }
     }
 }
 

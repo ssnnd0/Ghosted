@@ -129,9 +129,34 @@ open class MKMarkerAnnotationView: MKAnnotationView {
     open var subtitleVisibility: MKFeatureVisibility = .adaptive
 }
 
+public struct MKPointOfInterestCategory: Hashable, Sendable {
+    public let rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public static let restaurant = Self(rawValue: "restaurant"), cafe = Self(rawValue: "cafe"),
+        bakery = Self(rawValue: "bakery"), brewery = Self(rawValue: "brewery"), winery = Self(rawValue: "winery"),
+        foodMarket = Self(rawValue: "foodMarket"), gasStation = Self(rawValue: "gasStation"),
+        evCharger = Self(rawValue: "evCharger"), parking = Self(rawValue: "parking"), store = Self(rawValue: "store"),
+        pharmacy = Self(rawValue: "pharmacy"), park = Self(rawValue: "park"), nationalPark = Self(rawValue: "nationalPark"),
+        beach = Self(rawValue: "beach"), campground = Self(rawValue: "campground"), marina = Self(rawValue: "marina"),
+        publicTransport = Self(rawValue: "publicTransport"), airport = Self(rawValue: "airport")
+}
+
 public final class MKPointOfInterestFilter: NSObject, Sendable {
+    public override init() {}
+    public init(including categories: [MKPointOfInterestCategory]) {}
     public static let includingAll = MKPointOfInterestFilter()
     public static let excludingAll = MKPointOfInterestFilter()
+}
+
+public struct MKMapFeatureOptions: OptionSet, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let pointsOfInterest = MKMapFeatureOptions(rawValue: 1)
+}
+
+open class MKMapFeatureAnnotation: NSObject, MKAnnotation {
+    open var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D() }
+    open var title: String? { nil }
 }
 
 @MainActor open class MKMapConfiguration: NSObject {
@@ -145,11 +170,17 @@ open class MKStandardMapConfiguration: MKMapConfiguration {
 }
 open class MKHybridMapConfiguration: MKMapConfiguration {
     public init(elevationStyle: ElevationStyle) { super.init() }
+    open var pointOfInterestFilter: MKPointOfInterestFilter?
+}
+open class MKImageryMapConfiguration: MKMapConfiguration {
+    public init(elevationStyle: ElevationStyle) { super.init() }
 }
 
 @MainActor open class MKMapCamera: NSObject {
     public init(lookingAtCenter centerCoordinate: CLLocationCoordinate2D, fromDistance distance: CLLocationDistance,
                 pitch: CGFloat, heading: CLLocationDirection) { super.init() }
+    open var heading: CLLocationDirection = 0
+    open var pitch: CGFloat = 0
 }
 
 @MainActor public protocol MKMapViewDelegate: NSObjectProtocol {
@@ -157,12 +188,14 @@ open class MKHybridMapConfiguration: MKMapConfiguration {
     func mapView(_ mapView: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView?
     func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool)
     func mapView(_ mapView: MKMapView, didSelect annotation: any MKAnnotation)
+    func mapViewDidChangeVisibleRegion(_ mapView: MKMapView)
 }
 extension MKMapViewDelegate {
     public func mapView(_ mapView: MKMapView, rendererFor overlay: any MKOverlay) -> MKOverlayRenderer { MKOverlayRenderer(overlay: overlay) }
     public func mapView(_ mapView: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView? { nil }
     public func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {}
     public func mapView(_ mapView: MKMapView, didSelect annotation: any MKAnnotation) {}
+    public func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) {}
 }
 
 open class MKMapView: UIView {
@@ -171,6 +204,7 @@ open class MKMapView: UIView {
     open var region = MKCoordinateRegion(center: CLLocationCoordinate2D(), span: MKCoordinateSpan(latitudeDelta: 0, longitudeDelta: 0))
     open var camera: MKMapCamera = MKMapCamera(lookingAtCenter: CLLocationCoordinate2D(), fromDistance: 0, pitch: 0, heading: 0)
     open var showsBuildings: Bool = true
+    open var selectableMapFeatures: MKMapFeatureOptions = []
     open var showsCompass: Bool = true
     open var showsScale: Bool = false
     open var isPitchEnabled: Bool = true
@@ -178,6 +212,7 @@ open class MKMapView: UIView {
     open var overlays: [any MKOverlay] { [] }
     open func setRegion(_ region: MKCoordinateRegion, animated: Bool) {}
     open func register(_ viewClass: AnyClass?, forAnnotationViewWithReuseIdentifier identifier: String) {}
+    open func view(for annotation: any MKAnnotation) -> MKAnnotationView? { nil }
     open func dequeueReusableAnnotationView(withIdentifier identifier: String, for annotation: any MKAnnotation) -> MKAnnotationView {
         MKAnnotationView(annotation: annotation, reuseIdentifier: identifier)
     }
@@ -191,6 +226,7 @@ open class MKMapView: UIView {
     open func deselectAnnotation(_ annotation: (any MKAnnotation)?, animated: Bool) {}
     open func showAnnotations(_ annotations: [any MKAnnotation], animated: Bool) {}
     open func convert(_ point: CGPoint, toCoordinateFrom view: UIView?) -> CLLocationCoordinate2D { CLLocationCoordinate2D() }
+    open func convert(_ coordinate: CLLocationCoordinate2D, toPointTo view: UIView?) -> CGPoint { .zero }
 }
 
 open class MKPlacemark: NSObject {
@@ -206,9 +242,37 @@ open class MKMapItem: NSObject {
     public static func forCurrentLocation() -> MKMapItem { MKMapItem(placemark: MKPlacemark()) }
 }
 
+open class MKLocalSearchCompletion: NSObject {
+    open var title: String { "" }
+    open var subtitle: String { "" }
+}
+
+public protocol MKLocalSearchCompleterDelegate: NSObjectProtocol {
+    func completerDidUpdateResults(_ completer: MKLocalSearchCompleter)
+    func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: any Error)
+}
+
+@MainActor open class MKLocalSearchCompleter: NSObject {
+    public struct ResultType: OptionSet, Sendable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static let address = ResultType(rawValue: 1)
+        public static let pointOfInterest = ResultType(rawValue: 2)
+        public static let query = ResultType(rawValue: 4)
+    }
+    public override init() {}
+    weak open var delegate: (any MKLocalSearchCompleterDelegate)?
+    open var queryFragment: String = ""
+    open var region = MKCoordinateRegion(center: CLLocationCoordinate2D(), span: MKCoordinateSpan(latitudeDelta: 0, longitudeDelta: 0))
+    open var resultTypes: ResultType = [.address, .pointOfInterest, .query]
+    open var results: [MKLocalSearchCompletion] { [] }
+    open func cancel() {}
+}
+
 open class MKLocalSearch: NSObject {
     open class Request: NSObject {
         public override init() {}
+        public init(completion: MKLocalSearchCompletion) {}
         open var naturalLanguageQuery: String?
         open var region = MKCoordinateRegion(center: CLLocationCoordinate2D(), span: MKCoordinateSpan(latitudeDelta: 0, longitudeDelta: 0))
     }

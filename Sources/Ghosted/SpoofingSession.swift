@@ -58,10 +58,16 @@ final class SpoofingSession {
     }
 
     /// True once the WireGuard app has completed a handshake with the responder.
+    // The responder needs CryptoKit, which every iPhone has; the Linux type-check host does not.
+    #if canImport(CryptoKit)
     var tunnelIsUp: Bool { tunnelEndpoint.isUp }
 
     /// What the loopback tunnel responder is doing, for the Connect screen.
     var tunnelStatus: String { tunnelEndpoint.statusText }
+    #else
+    var tunnelIsUp: Bool { false }
+    var tunnelStatus: String { "Unavailable on this platform" }
+    #endif
 
     var onPhaseChange: (@MainActor (Phase) -> Void)?
     var onAlert: (@MainActor (ProximityAlertManager.Alert) -> Void)?
@@ -91,7 +97,9 @@ final class SpoofingSession {
 
     private let manager: LocalSpoofingManager
     /// Answers the WireGuard app's tunnel on 127.0.0.1:51820 so it loops back to this phone.
+    #if canImport(CryptoKit)
     private let tunnelEndpoint = LoopbackTunnelEndpoint()
+    #endif
     private(set) var planner: RoutePlanner
     private var alerts: ProximityAlertManager?
     private var streamer: RouteStreamer?
@@ -128,7 +136,9 @@ final class SpoofingSession {
         alerts = makeAlerts(cameras, radius: alertRadius)
 
         // Listen from launch: the WireGuard app retries its handshake, and the tunnel must find us.
+        #if canImport(CryptoKit)
         tunnelEndpoint.start()
+        #endif
     }
 
     private func makeAlerts(_ cameras: CameraQuadtree, radius: Double) -> ProximityAlertManager? {

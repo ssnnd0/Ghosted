@@ -45,9 +45,12 @@
         3C00000000000007 /* NativeFailure.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000007 /* NativeFailure.swift */; };
         3C00000000000001 /* AppSettings.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000001 /* AppSettings.swift */; };
         3C00000000000002 /* RouteLibrary.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000002 /* RouteLibrary.swift */; };
+        9C00000000000002 /* PlaceMatcher.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D00000000000002 /* PlaceMatcher.swift */; };
         9C00000000000001 /* RouteComparison.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D00000000000001 /* RouteComparison.swift */; };
         9C00000000000010 /* AppModel.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D00000000000010 /* AppModel.swift */; };
         9C00000000000011 /* Theme.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D00000000000011 /* Theme.swift */; };
+        9C0000000000001A /* CarMarker.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D0000000000001A /* CarMarker.swift */; };
+        9C0000000000001B /* PlaceSuggestions.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D0000000000001B /* PlaceSuggestions.swift */; };
         9C00000000000012 /* MapSupport.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D00000000000012 /* MapSupport.swift */; };
         9C00000000000013 /* SheetViews.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D00000000000013 /* SheetViews.swift */; };
         9C00000000000014 /* MapViewController.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D00000000000014 /* MapViewController.swift */; };
@@ -118,9 +121,12 @@
         3D00000000000001 /* AppSettings.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
         3D00000000000002 /* RouteLibrary.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteLibrary.swift; sourceTree = "<group>"; };
         3A00000000000000 /* RouteStreamer.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteStreamer.swift; sourceTree = "<group>"; };
+        9D00000000000002 /* PlaceMatcher.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceMatcher.swift; sourceTree = "<group>"; };
         9D00000000000001 /* RouteComparison.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteComparison.swift; sourceTree = "<group>"; };
         9D00000000000010 /* AppModel.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
         9D00000000000011 /* Theme.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+        9D0000000000001A /* CarMarker.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarMarker.swift; sourceTree = "<group>"; };
+        9D0000000000001B /* PlaceSuggestions.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceSuggestions.swift; sourceTree = "<group>"; };
         9D00000000000012 /* MapSupport.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapSupport.swift; sourceTree = "<group>"; };
         9D00000000000013 /* SheetViews.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetViews.swift; sourceTree = "<group>"; };
         9D00000000000014 /* MapViewController.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapViewController.swift; sourceTree = "<group>"; };
@@ -167,10 +173,10 @@
         /* End PBXFrameworksBuildPhase section */
 
         /* Begin PBXGroup section */
-        3000000000000000 /* GhostedCoreGroup */ = { isa = PBXGroup; children = (1700000000000000, 1800000000000000, 1900000000000000, 1A00000000000000, 1B00000000000000, 1C00000000000000, 3B00000000000001, 3D00000000000001, 3D00000000000002, 3D00000000000003, 3D00000000000004, 3D00000000000005, 3D00000000000006, 3D00000000000007, 3D00000000000008, 3D00000000000009, 3D00000000000020, 3D00000000000021, 3D00000000000023, 3D00000000000024, 9D00000000000001, 9F00000000000001); name = GhostedCore; path = Sources/GhostedCore; sourceTree = "<group>"; };
+        3000000000000000 /* GhostedCoreGroup */ = { isa = PBXGroup; children = (1700000000000000, 1800000000000000, 1900000000000000, 1A00000000000000, 1B00000000000000, 1C00000000000000, 3B00000000000001, 3D00000000000001, 3D00000000000002, 3D00000000000003, 3D00000000000004, 3D00000000000005, 3D00000000000006, 3D00000000000007, 3D00000000000008, 3D00000000000009, 3D00000000000020, 3D00000000000021, 3D00000000000023, 9D00000000000001, 9D00000000000002, 9F00000000000001); name = GhostedCore; path = Sources/GhostedCore; sourceTree = "<group>"; };
         3200000000000000 /* GhostedResources */ = { isa = PBXGroup; children = (1300000000000000, 1400000000000000, 1500000000000000, 9F00000000000005, 9F00000000000006, 9F00000000000007, 9F00000000000008, 9F00000000000009, 9F0000000000000A); name = Ghosted; path = Ghosted; sourceTree = "<group>"; };
         3300000000000000 /* Root */ = { isa = PBXGroup; children = (3000000000000000, 3400000000000000, 3900000000000000, 3B00000000000000, 4A00000000000000, 3200000000000000); sourceTree = "<group>"; };
-        3400000000000000 /* AppSharedGroup */ = { isa = PBXGroup; children = (1F00000000000000, 1200000000000000, 3800000000000000, 3A00000000000000, 3B00000000000002, 9D00000000000010, 9D00000000000011, 9D00000000000012, 9D00000000000013, 9D00000000000014, 9D00000000000015, 9D00000000000016, 9D00000000000017, 9D00000000000018, 9D00000000000019, 9F00000000000002, 9F00000000000003, 9F00000000000004, 3D00000000000025, 3D00000000000026); name = Ghosted; path = Sources/Ghosted; sourceTree = "<group>"; };
+        3400000000000000 /* AppSharedGroup */ = { isa = PBXGroup; children = (1F00000000000000, 1200000000000000, 3800000000000000, 3A00000000000000, 3B00000000000002, 9D00000000000010, 9D00000000000011, 9D00000000000012, 9D00000000000013, 9D00000000000014, 9D00000000000015, 9D00000000000016, 9D00000000000017, 9D00000000000018, 9D00000000000019, 9D0000000000001A, 9D0000000000001B, 9F00000000000002, 9F00000000000003, 9F00000000000004); name = Ghosted; path = Sources/Ghosted; sourceTree = "<group>"; };
         3900000000000000 /* SpoofingGroup */ = { isa = PBXGroup; children = (2E00000000000000, 2F00000000000000, 3600000000000000, 3B00000000000003, 3B00000000000004, 3D00000000000022); name = Spoofing; path = Sources/Spoofing; sourceTree = "<group>"; };
         3B00000000000000 /* AlertsGroup */ = { isa = PBXGroup; children = (3700000000000000); name = Alerts; path = Sources/Alerts; sourceTree = "<group>"; };
         4A00000000000000 /* ConfigGroup */ = { isa = PBXGroup; children = (4B00000000000000); name = Config; path = Config; sourceTree = "<group>"; };
@@ -230,8 +236,8 @@
         /* End PBXResourcesBuildPhase section */
 
         /* Begin PBXSourcesBuildPhase section */
-        6000000000000000 /* Sources */ = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (0700000000000000, 0800000000000000, 0900000000000000, 0A00000000000000, 0B00000000000000, 0C00000000000000, 2F00000000000003, 3C00000000000001, 3C00000000000002, 3C00000000000003, 3C00000000000004, 3C00000000000005, 3C00000000000006, 3C00000000000007, 3C00000000000008, 3C00000000000009, 3C00000000000020, 3C00000000000021, 3C00000000000023, 3C00000000000024, 9C00000000000001, 9E00000000000001); runOnlyForDeploymentPostprocessing = 0; };
-        6100000000000000 /* Sources */ = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (0200000000000000, 0D00000000000000, 0F00000000000000, 1E00000000000000, 2A00000000000000, 2B00000000000000, 2C00000000000000, 2D00000000000000, 2F00000000000001, 2F00000000000002, 2F00000000000004, 9C00000000000010, 9C00000000000011, 9C00000000000012, 9C00000000000013, 9C00000000000014, 9C00000000000015, 9C00000000000016, 9C00000000000017, 9C00000000000018, 9C00000000000019, 9E00000000000002, 9E00000000000003, 9E00000000000004, 3C00000000000022, 3C00000000000025, 3C00000000000026); runOnlyForDeploymentPostprocessing = 0; };
+        6000000000000000 /* Sources */ = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (0700000000000000, 0800000000000000, 0900000000000000, 0A00000000000000, 0B00000000000000, 0C00000000000000, 2F00000000000003, 3C00000000000001, 3C00000000000002, 3C00000000000003, 3C00000000000004, 3C00000000000005, 3C00000000000006, 3C00000000000007, 3C00000000000008, 3C00000000000009, 3C00000000000020, 3C00000000000021, 3C00000000000023, 9C00000000000001, 9C00000000000002, 9E00000000000001); runOnlyForDeploymentPostprocessing = 0; };
+        6100000000000000 /* Sources */ = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (0200000000000000, 0D00000000000000, 0F00000000000000, 1E00000000000000, 2A00000000000000, 2B00000000000000, 2C00000000000000, 2D00000000000000, 2F00000000000001, 2F00000000000002, 2F00000000000004, 9C00000000000010, 9C00000000000011, 9C00000000000012, 9C00000000000013, 9C00000000000014, 9C00000000000015, 9C00000000000016, 9C00000000000017, 9C00000000000018, 9C00000000000019, 9C0000000000001A, 9C0000000000001B, 9E00000000000002, 9E00000000000003, 9E00000000000004, 3C00000000000022); runOnlyForDeploymentPostprocessing = 0; };
         /* End PBXSourcesBuildPhase section */
 
         /* Begin PBXTargetDependency section */

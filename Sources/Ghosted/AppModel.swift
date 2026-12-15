@@ -32,6 +32,8 @@ final class AppModel {
     private static let placesKey = "GhostedPlaces"
     private static let lastOriginKey = "GhostedLastOrigin"
     private static let satelliteKey = "GhostedSatelliteMap"
+    private static let lookKey = "GhostedMapLook"
+    private static let placesFilterKey = "GhostedPlaceFilter"
     private static let modeKey = "GhostedLocationMode"
 
     /// Default start point while nothing better is known: the demo route's origin (Lower
@@ -125,13 +127,34 @@ final class AppModel {
         set { UserDefaults.standard.set(CoordinateInput.format(newValue), forKey: Self.lastOriginKey) }
     }
 
-    /// Satellite imagery with road names instead of the muted standard map.
-    var satelliteMap: Bool {
-        get { UserDefaults.standard.bool(forKey: Self.satelliteKey) }
+    /// How the planning map looks. Before looks existed there was only a satellite switch, so
+    /// an old "on" opens as Hybrid.
+    var mapLook: MapLook {
+        get {
+            if let raw = UserDefaults.standard.string(forKey: Self.lookKey), let look = MapLook(rawValue: raw) {
+                return look
+            }
+            return UserDefaults.standard.bool(forKey: Self.satelliteKey) ? .hybrid : .muted
+        }
         set {
-            UserDefaults.standard.set(newValue, forKey: Self.satelliteKey)
+            UserDefaults.standard.set(newValue.rawValue, forKey: Self.lookKey)
             mapStyleObservers.values.forEach { $0() }
         }
+    }
+
+    /// Which kinds of places are pinned on the planning map.
+    var placeFilter: PlaceFilter {
+        get { UserDefaults.standard.string(forKey: Self.placesFilterKey).flatMap(PlaceFilter.init(rawValue:)) ?? .all }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: Self.placesFilterKey)
+            mapStyleObservers.values.forEach { $0() }
+        }
+    }
+
+    /// Satellite imagery (with or without labels), for Drive mode and the Settings switch.
+    var satelliteMap: Bool {
+        get { mapLook == .satellite || mapLook == .hybrid }
+        set { mapLook = newValue ? .hybrid : .muted }
     }
     private var mapStyleObservers: [ObjectIdentifier: @MainActor () -> Void] = [:]
 
