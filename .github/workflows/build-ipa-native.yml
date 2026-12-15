@@ -3,8 +3,9 @@ name: Build iOS App with native backend (experimental)
 # Builds jkcoxson/idevice for iOS, links it into Ghosted, and packages an unsigned IPA whose
 # SpoofingSession uses IdeviceNativeBackend instead of the backend that refuses to start.
 #
-# Run it by hand: Actions -> this workflow -> Run workflow. It is not triggered by pushes, so
-# the normal "Build iOS App (IPA)" workflow stays independent of it.
+# Run it by hand (Actions -> this workflow -> Run workflow), or it runs on pushes to master that
+# touch the app. On master it also publishes the IPA to the rolling `native-latest` pre-release;
+# the Windows "Ghosted Setup" app downloads that asset, so nobody has to fetch artifacts by hand.
 #
 # STATUS: never run. The Swift was type-checked against the real idevice.h on Linux
 # (Tools/idevice-abi/typecheck-backend.sh); the iOS cross-build and the link step below were
@@ -13,6 +14,14 @@ name: Build iOS App with native backend (experimental)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [master, main]
+    paths:
+      - "Sources/**"
+      - "Ghosted/**"
+      - "Ghosted.xcodeproj/**"
+      - "Config/**"
+      - ".github/workflows/build-ipa-native.yml"
 
 permissions:
   contents: read
@@ -164,3 +173,32 @@ jobs:
             echo "spoofing works: that needs a signed install on a real iPhone with Developer Mode,"
             echo "a mounted developer disk image and a running loopback VPN."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Publishes the native IPA where Ghosted Setup (Windows) looks for it. The rolling tag is
+  # replaced on every run; `releases/latest` ignores pre-releases, so the normal release stream
+  # from build-ipa.yml is unaffected.
+  release:
+    needs: build
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: Ghosted-native-IPA
+          path: .
+
+      - name: Publish to native-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          gh release delete native-latest --cleanup-tag --yes || true
+          gh release create native-latest Ghosted-native-unsigned.ipa \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Ghosted native build (latest)" \
+            --notes "Unsigned IPA with the on-device backend linked in, from commit $GITHUB_SHA. Install it with Ghosted Setup (Windows) or sign it yourself."
