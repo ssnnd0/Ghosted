@@ -37,6 +37,7 @@
         3C00000000000026 /* OnboardingViewController.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000026 /* OnboardingViewController.swift */; };
         3C00000000000024 /* Onboarding.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000024 /* Onboarding.swift */; };
         3C00000000000023 /* SetupImports.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000023 /* SetupImports.swift */; };
+        3C00000000000028 /* PacketSummary.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000028 /* PacketSummary.swift */; };
         3C00000000000027 /* DiskImageProvisioner.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000027 /* DiskImageProvisioner.swift */; };
         3C00000000000022 /* LoopbackTunnelEndpoint.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000022 /* LoopbackTunnelEndpoint.swift */; };
         3C00000000000021 /* WireGuardResponder.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000021 /* WireGuardResponder.swift */; };
@@ -115,6 +116,7 @@
         3D00000000000026 /* OnboardingViewController.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingViewController.swift; sourceTree = "<group>"; };
         3D00000000000024 /* Onboarding.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Onboarding.swift; sourceTree = "<group>"; };
         3D00000000000023 /* SetupImports.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupImports.swift; sourceTree = "<group>"; };
+        3D00000000000028 /* PacketSummary.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PacketSummary.swift; sourceTree = "<group>"; };
         3D00000000000027 /* DiskImageProvisioner.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskImageProvisioner.swift; sourceTree = "<group>"; };
         3D00000000000022 /* LoopbackTunnelEndpoint.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoopbackTunnelEndpoint.swift; sourceTree = "<group>"; };
         3D00000000000021 /* WireGuardResponder.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WireGuardResponder.swift; sourceTree = "<group>"; };

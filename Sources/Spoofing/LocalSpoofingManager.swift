@@ -14,7 +14,7 @@ enum SpoofError: Error, LocalizedError, Equatable {
     case unsupportedOS(String)
     case pairingFileMissing
     case pairingRejected            // device was reset / re-trusted; the pairing file is stale
-    case loopbackVPNDown
+    case loopbackVPNDown(String)    // the String says which step failed and what the tunnel carried
     case developerModeOff
     case ddiMountFailed(String)     // includes "BadBuildManifest"-style mismatches
     case tunnelDropped(String)
@@ -33,7 +33,8 @@ enum SpoofError: Error, LocalizedError, Equatable {
         case .unsupportedOS(let v): return v
         case .pairingFileMissing: return "No pairing file. Import one generated on a trusted computer."
         case .pairingRejected: return "The device rejected the pairing file (reset or re-trusted?). Generate a fresh one."
-        case .loopbackVPNDown: return "Can't reach the device's own services. Turn the loopback VPN on and stay on Wi-Fi."
+        case .loopbackVPNDown(let detail):
+            return "Can't reach the device's own services. Turn the loopback VPN on and stay on Wi-Fi. [\(detail)]"
         case .developerModeOff: return "Developer Mode is off (Settings → Privacy & Security → Developer Mode)."
         case .ddiMountFailed(let why):
             return "Couldn't set up the developer disk image: \(why) Ghosted downloads it by itself, so make sure " +
@@ -128,6 +129,8 @@ actor LocalSpoofingManager {
         var ddiDirectory: URL
         /// Runs just before the disk image is mounted; the app uses it to download the image's files.
         var prepareDiskImage: (@Sendable () async throws -> Void)?
+        /// What the loopback tunnel has carried so far; added to the "can't reach" error.
+        var tunnelDiagnostics: (@Sendable () -> String)?
         var maxRecoveryAttempts = 6
     }
 
@@ -282,7 +285,7 @@ actor LocalSpoofingManager {
 
     private func networkChanged() async {
         guard state == .ready else { return }
-        let reachable = await probeLoopback(timeout: 2)
+        let reachable = await probeLoopback(timeout: 2).reached
         if !reachable { try? await recover() }
     }
 
@@ -299,17 +302,22 @@ actor LocalSpoofingManager {
 
     private func waitForLoopback(timeout: TimeInterval) async throws {
         let deadline = Date().addingTimeInterval(timeout)
+        var lastProbe = "no probe ran"
         while Date() < deadline {
-            let ok = await probeLoopback(timeout: 2)
-            if ok { return }
+            let result = await probeLoopback(timeout: 2)
+            if result.reached { return }
+            lastProbe = result.detail
             try await Task.sleep(for: .milliseconds(500))
         }
-        throw SpoofError.loopbackVPNDown
+        let tunnel = config.tunnelDiagnostics?() ?? "no tunnel info"
+        throw SpoofError.loopbackVPNDown(
+            "TCP to \(config.loopbackHost):\(config.loopbackProbePort) — \(lastProbe); \(tunnel)")
     }
 
     /// TCP connect to the loopback address. With the VPN off this just times out.
-    private nonisolated func probeLoopback(timeout: TimeInterval) async -> Bool {
-        await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+    private nonisolated func probeLoopback(timeout: TimeInterval) async -> (reached: Bool, detail: String) {
+        await withCheckedContinuation { (cont: CheckedContinuation<(reached: Bool, detail: String), Never>) in
+            let lastState = StateNote()
             let once = Once()
             let conn = NWConnection(host: NWEndpoint.Host(config.loopbackHost),
                                     port: NWEndpoint.Port(rawValue: config.loopbackProbePort)!,
@@ -317,20 +325,36 @@ actor LocalSpoofingManager {
             conn.stateUpdateHandler = { s in
                 switch s {
                 case .ready:
-                    once.run { cont.resume(returning: true) }
+                    once.run { cont.resume(returning: (true, "connected")) }
                     conn.cancel()
-                case .failed, .cancelled:
-                    once.run { cont.resume(returning: false) }
+                case .failed(let error):
+                    once.run { cont.resume(returning: (false, "connection failed: \(error)")) }
+                case .cancelled:
+                    once.run { cont.resume(returning: (false, lastState.text)) }
+                case .waiting:
+                    lastState.text = "waiting (no route yet)"      // the timeout decides
+                case .preparing:
+                    lastState.text = "preparing (SYN sent, no answer)"
                 default:
-                    break                                   // .waiting = no route yet; the timeout decides
+                    break
                 }
             }
             conn.start(queue: .global())
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-                once.run { cont.resume(returning: false) }
+                once.run { cont.resume(returning: (false, "timed out after \(Int(timeout))s, last state: \(lastState.text)")) }
                 conn.cancel()
             }
         }
+    }
+}
+
+/// The probe connection's latest state, for the failure message.
+private final class StateNote: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = "not started"
+    var text: String {
+        get { lock.lock(); defer { lock.unlock() }; return value }
+        set { lock.lock(); value = newValue; lock.unlock() }
     }
 }
 
