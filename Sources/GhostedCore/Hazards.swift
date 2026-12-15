@@ -168,19 +168,23 @@ public struct HazardTile: Hashable, Sendable {
         let km = Geo.haversine(a, b) / 1000
         let steps = max(1, Int(km / 12))
         var seen = Set<HazardTile>()
-        var ordered: [HazardTile] = []
+        var road: [HazardTile] = []
         for i in 0...steps {
             let t = Double(i) / Double(steps)
             let p = Coordinate(latitude: a.latitude + (b.latitude - a.latitude) * t,
                                longitude: a.longitude + (b.longitude - a.longitude) * t)
-            let base = HazardTile(containing: p)
-            // The tile itself first, then its neighbours, so a cap cuts margins and not the road.
-            for (dr, dc) in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let tile = HazardTile(containing: p)
+            if seen.insert(tile).inserted { road.append(tile) }
+        }
+        // Every tile on the line comes before any margin tile, so a cap cuts margins, not road.
+        var margins: [HazardTile] = []
+        for base in road {
+            for (dr, dc) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
                 let tile = HazardTile(row: base.row + dr, col: base.col + dc)
-                if seen.insert(tile).inserted { ordered.append(tile) }
+                if seen.insert(tile).inserted { margins.append(tile) }
             }
         }
-        return Array(ordered.prefix(limit))
+        return Array((road + margins).prefix(limit))
     }
 }
 
@@ -230,10 +234,16 @@ public enum HazardOverpass {
                 let tags: [String: String]?
             }
             let elements: [Element]
+            /// Overpass answers HTTP 200 with a `remark` when a query dies mid-run (timeout, out
+            /// of memory), sometimes with half the elements. That is a failure, not an empty tile.
+            let remark: String?
         }
         let reply: Reply
         do { reply = try JSONDecoder().decode(Reply.self, from: data) }
         catch { throw RouterError.providerFailure("Overpass returned something that is not map data: \(error)") }
+        if let remark = reply.remark {
+            throw RouterError.providerFailure("Overpass stopped the query: \(remark)")
+        }
         return reply.elements.compactMap { e in
             guard e.type == "node", let lat = e.lat, let lon = e.lon,
                   (-90...90).contains(lat), (-180...180).contains(lon),

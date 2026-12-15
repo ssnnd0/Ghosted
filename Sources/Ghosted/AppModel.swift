@@ -87,6 +87,7 @@ final class AppModel {
         }
         session.speaksAlerts = loaded.speakAlerts
         session.onPhaseChange = { [weak self] phase in
+            self?.applyPending()
             self?.phaseObservers.values.forEach { $0(phase) }
         }
         session.onSimulatedChange = { [weak self] position in
@@ -498,10 +499,35 @@ final class AppModel {
             : nil
     }
 
+    /// Work refused while a drive was streaming, applied as soon as it is safe: a new planner
+    /// from changed settings, and a cache reload after a download that finished mid-drive.
+    private var pendingRebuild = false
+    private var pendingReload = false
+
     private func rebuild() {
         let built = Self.makePlanner(all: cameras, settings: settings)
-        avoidIndex = built.avoid
-        session.replaceCameras(built.alerts, planner: built.planner, alertRadius: settings.alertRadiusMeters)
+        if session.replaceCameras(built.alerts, planner: built.planner, alertRadius: settings.alertRadiusMeters) {
+            avoidIndex = built.avoid
+            pendingRebuild = false
+        } else {
+            pendingRebuild = true
+        }
+    }
+
+    private func reloadIndex() {
+        cameras = Self.makeIndex(base: (try? CameraLoader.loadGeoJSON(Self.camerasURL)) ?? CameraQuadtree(),
+                                 reports: cameraReports, store: hazardStore)
+        pendingReload = false
+        rebuild()
+        cameraObservers.values.forEach { $0() }
+    }
+
+    /// Applies anything deferred by a drive. Called when the session changes phase and before
+    /// every plan, so the next route always uses the settings and cameras on screen.
+    private func applyPending() {
+        guard !session.isStreaming else { return }
+        if pendingReload { reloadIndex() }
+        else if pendingRebuild { rebuild() }
     }
 
     /// The planner, the avoidance index and the alert index for one set of settings.
@@ -517,8 +543,9 @@ final class AppModel {
     /// Downloaded points within 8 m of a same-kind point already there are dropped.
     private static func makeIndex(base: CameraQuadtree, reports: CameraReports,
                                   store: HazardStore) -> CameraQuadtree {
-        for record in store.allRecords() { base.insertUnlessDuplicate(record.node) }
+        // Reports go in first, so a downloaded copy of a camera you reported is the one dropped.
         reports.merge(into: base)
+        for record in store.allRecords() { base.insertUnlessDuplicate(record.node) }
         return base
     }
 
@@ -532,26 +559,29 @@ final class AppModel {
     /// Fetches what a trip will pass, waiting only briefly. Called just before planning, so the
     /// route can avoid cameras in a place the app has never seen.
     func ensureHazards(from origin: Coordinate, to destination: Coordinate) async {
+        applyPending()
         guard settings.autoImportHazards else { return }
         await refreshHazards(HazardTile.corridor(from: origin, to: destination), within: 12)
     }
 
     /// Fetches the tiles around where the phone is (or last was), in the background.
-    func refreshHazardsNearby() {
-        guard settings.autoImportHazards, hazardRefresh == nil else { return }
+    func refreshHazardsNearby(force: Bool = false) {
+        guard force || settings.autoImportHazards, hazardRefresh == nil else { return }
         let centre = HazardTile(containing: currentOrigin)
         let tiles = (-1...1).flatMap { dr in (-1...1).map { HazardTile(row: centre.row + dr, col: centre.col + $0) } }
         hazardRefresh = Task { [weak self] in
-            await self?.refreshHazards(tiles, within: 90)
+            await self?.refreshHazards(tiles, within: 90, force: force)
             self?.hazardRefresh = nil
             self?.planningChangedNow()
         }
     }
 
-    private func refreshHazards(_ tiles: [HazardTile], within seconds: TimeInterval) async {
+    /// `force` fetches even fresh tiles (the Download again button); the old files stay until a
+    /// replacement arrives, because a tile is only overwritten on success.
+    private func refreshHazards(_ tiles: [HazardTile], within seconds: TimeInterval, force: Bool = false) async {
         let now = Date()
         let wanted = tiles.filter { tile in
-            hazardStore.needsFetch(tile) && (failedTiles[tile].map { now.timeIntervalSince($0) > 300 } ?? true)
+            (force || hazardStore.needsFetch(tile)) && (failedTiles[tile].map { now.timeIntervalSince($0) > 300 } ?? true)
         }
         guard !wanted.isEmpty else { return }
         let outcome = await hazardStore.fetch(wanted, within: seconds)
@@ -563,15 +593,13 @@ final class AppModel {
         }
         for tile in outcome.fetched { failedTiles[tile] = nil }
         if session.isStreaming {
+            pendingReload = true
             hazardStatus = "Downloaded; applies after this drive."
             return
         }
-        cameras = Self.makeIndex(base: (try? CameraLoader.loadGeoJSON(Self.camerasURL)) ?? CameraQuadtree(),
-                                 reports: cameraReports, store: hazardStore)
-        rebuild()
+        reloadIndex()
         let total = cameras.count
         hazardStatus = "\(total) cameras and toll points loaded, updated \(Date().formatted(date: .omitted, time: .shortened))."
-        cameraObservers.values.forEach { $0() }
     }
 
     /// Counts for Settings.
@@ -583,12 +611,10 @@ final class AppModel {
     func redownloadHazardsNearby() {
         let centre = HazardTile(containing: currentOrigin)
         for dr in -1...1 { for dc in -1...1 {
-            let tile = HazardTile(row: centre.row + dr, col: centre.col + dc)
-            try? FileManager.default.removeItem(at: hazardStore.directory.appendingPathComponent("\(tile.id).json"))
-            failedTiles[tile] = nil
+            failedTiles[HazardTile(row: centre.row + dr, col: centre.col + dc)] = nil
         } }
         hazardStatus = "Downloading…"
-        refreshHazardsNearby()
+        refreshHazardsNearby(force: true)
     }
 
     // MARK: Runtime contract

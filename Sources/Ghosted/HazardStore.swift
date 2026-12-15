@@ -81,6 +81,8 @@ struct HazardStore: Sendable {
                             outcome.failed.append(tile)
                         }
                     case .failure(let error):
+                        // Cut off by the caller's deadline: not the tile's fault, so no back-off.
+                        if Task.isCancelled { continue }
                         outcome.failed.append(tile)
                         outcome.firstError = outcome.firstError ?? String(describing: error)
                     }

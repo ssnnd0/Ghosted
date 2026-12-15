@@ -30,6 +30,22 @@ struct HazardTests {
         #expect(throws: RouterError.self) { try HazardOverpass.parse(Data("<html>busy</html>".utf8)) }
     }
 
+    @Test("An Overpass runtime remark is a failure, even with partial elements")
+    func rejectsRemark() {
+        let partial = #"{"elements":[{"type":"node","id":1,"lat":1,"lon":1,"tags":{"barrier":"toll_booth"}}],"remark":"runtime error: Query timed out"}"#
+        #expect(throws: RouterError.self) { try HazardOverpass.parse(Data(partial.utf8)) }
+    }
+
+    @Test("A capped corridor keeps every road tile, destination included, before any margin")
+    func corridorKeepsRoad() {
+        let a = Coordinate(latitude: 40.7, longitude: -74)
+        let b = Coordinate(latitude: 41.794213, longitude: -77.280313)
+        let tiles = HazardTile.corridor(from: a, to: b)
+        #expect(tiles.count == 48)
+        #expect(tiles.contains(HazardTile(containing: b)))
+        #expect(tiles.prefix(19).contains(HazardTile(containing: b)))
+    }
+
     @Test("The query asks for every kind inside the tile")
     func queryCoversKinds() {
         let q = HazardOverpass.query(for: HazardTile(row: 155, col: -309).rect)
