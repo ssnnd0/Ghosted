@@ -187,16 +187,23 @@ open class MKMapView: UIView {
     open func removeAnnotations(_ annotations: [any MKAnnotation]) {}
     open func addOverlay(_ overlay: any MKOverlay, level: MKOverlayLevel) {}
     open func removeOverlays(_ overlays: [any MKOverlay]) {}
+    open func removeOverlay(_ overlay: any MKOverlay) {}
     open func deselectAnnotation(_ annotation: (any MKAnnotation)?, animated: Bool) {}
     open func showAnnotations(_ annotations: [any MKAnnotation], animated: Bool) {}
     open func convert(_ point: CGPoint, toCoordinateFrom view: UIView?) -> CLLocationCoordinate2D { CLLocationCoordinate2D() }
 }
 
 open class MKPlacemark: NSObject {
+    public init(coordinate: CLLocationCoordinate2D) {}
+    public override init() {}
     open var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D() }
+    open var title: String? { nil }
 }
 open class MKMapItem: NSObject {
+    public init(placemark: MKPlacemark) {}
     open var placemark: MKPlacemark { MKPlacemark() }
+    open var name: String?
+    public static func forCurrentLocation() -> MKMapItem { MKMapItem(placemark: MKPlacemark()) }
 }
 
 open class MKLocalSearch: NSObject {

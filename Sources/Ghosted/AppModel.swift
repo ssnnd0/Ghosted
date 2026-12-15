@@ -8,6 +8,10 @@ import GhostedCore
 /// and Setup tabs work on the same objects. Before this, the single shell screen built its own.
 @MainActor
 final class AppModel {
+    /// One model for everything that can be on screen: the phone's window and the CarPlay scene
+    /// share it, and either may be created first (CarPlay can launch the app with no phone UI).
+    static let shared = AppModel()
+
     private(set) var cameras: CameraQuadtree
     let session: SpoofingSession
     private(set) var settings: AppSettings
@@ -91,6 +95,19 @@ final class AppModel {
     var currentOrigin: Coordinate {
         session.simulatedPosition ?? LocationPresentation.freshCoordinate(real.fix) ?? lastOrigin
     }
+
+    /// A position good enough to steer by: the simulated one, or a real fix that is recent and
+    /// accurate. Unlike `currentOrigin` it never falls back to a stored or default coordinate.
+    var guidanceFix: Coordinate? {
+        if let simulated = session.simulatedPosition { return simulated }
+        guard let fix = real.fix, fix.horizontalAccuracy >= 0, fix.horizontalAccuracy <= 80,
+              abs(fix.timestamp.timeIntervalSinceNow) < 15 else { return nil }
+        return fix.coordinate
+    }
+
+    /// Whichever navigator (phone screen or CarPlay) is guiding now. Only one may speak and
+    /// follow the position, or the two would give conflicting turns.
+    weak var navigationOwner: AnyObject?
 
     /// The mode last used, so the app opens on it.
     var mode: LocationMode {

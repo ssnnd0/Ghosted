@@ -255,6 +255,7 @@ open class UIView: UIResponder {
 @MainActor open class UIBezierPath: NSObject {
     public init(roundedRect rect: CGRect, cornerRadius: CGFloat) { super.init() }
     open func fill() {}
+    open func addClip() {}
 }
 
 open class UIGraphicsImageRendererContext: NSObject {}
@@ -324,6 +325,7 @@ open class UIFontMetrics: NSObject, @unchecked Sendable {
 
 open class UIImage: NSObject, @unchecked Sendable {
     public init?(systemName: String) { super.init() }
+    public init?(named name: String) { super.init() }
     public init?(systemName: String, withConfiguration configuration: SymbolConfiguration?) { super.init() }
     public enum RenderingMode: Int, Sendable { case automatic, alwaysOriginal, alwaysTemplate }
     open var size: CGSize { .zero }
@@ -653,6 +655,7 @@ open class UINavigationBar: UIView {
 
 @MainActor
 open class UIViewController: UIResponder {
+    open var isBeingDismissed: Bool { false }
     open var presentedViewController: UIViewController? { nil }
     open var view: UIView = UIView()
     open var title: String?
@@ -737,6 +740,7 @@ open class UIDocumentPickerViewController: UIViewController {
 open class UIWindow: UIView {
     open var rootViewController: UIViewController!
     public override init(frame: CGRect) { super.init(frame: frame) }
+    public init(windowScene: UIWindowScene) { super.init(frame: .zero) }
     open func makeKeyAndVisible() {}
 }
 
@@ -769,6 +773,27 @@ open class UIApplication: UIResponder {
     }
     public static let shared = UIApplication()
     @MainActor open var isIdleTimerDisabled: Bool = false
+    @MainActor open var supportsAlternateIcons: Bool { false }
+    @MainActor open var alternateIconName: String? { nil }
+    @MainActor open func setAlternateIconName(_ alternateIconName: String?) async throws {}
+}
+
+open class UISceneSession: NSObject {}
+
+open class UIScene: UIResponder {
+    open class ConnectionOptions: NSObject {}
+}
+
+open class UIWindowScene: UIScene {}
+
+@MainActor public protocol UISceneDelegate: NSObjectProtocol {}
+
+@MainActor public protocol UIWindowSceneDelegate: UISceneDelegate {
+    var window: UIWindow? { get set }
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions)
+}
+extension UIWindowSceneDelegate {
+    public func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {}
 }
 
 @MainActor public protocol UIApplicationDelegate: AnyObject {
