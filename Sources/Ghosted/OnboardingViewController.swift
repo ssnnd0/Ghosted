@@ -277,6 +277,9 @@ final class OnboardingViewController: UIViewController {
                     Task { await self.model.session.start() }
                 })
             }
+
+        @unknown default:
+            break
         }
     }
 
@@ -294,6 +297,7 @@ final class OnboardingViewController: UIViewController {
         case .wireGuard: title = model.session.tunnelIsUp ? "Continue" : "Skip for now"
         case .background: title = "Continue"
         case .connect: title = model.session.phase == .ready ? "Finish" : "Finish later"
+        @unknown default: title = "Continue"
         }
         bottomBar.addArrangedSubview(Theme.button(title, kind: .primary) { [weak self] in self?.advance() })
     }
