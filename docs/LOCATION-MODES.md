@@ -9,7 +9,7 @@ Four ways to move, one map. Pick one in the planning sheet, or touch and hold th
 | Fly | A great-circle straight line at 100 m/s (360 km/h), ignoring roads. Speed picker offers 1×, 5×, 10×, 25×. | No |
 | Drive | The existing route comparison with camera avoidance. | Yes |
 
-After a drive arrives, or after a drive is ended early, the position keeps being held where it stopped until you tap **Restore real location**.
+After a drive arrives, the position keeps being held at the destination until you tap **Restore real location**. Tapping End on the drive screen restores the real location straight away.
 
 ## Real and simulated position together
 

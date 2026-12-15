@@ -1012,6 +1012,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     /// Shows `polyline` as the one option, ready to start (or started at once).
     private func loadPath(_ polyline: [Coordinate], as how: LocationMode, start: Bool) {
         guard let first = polyline.first, let last = polyline.last, polyline.count > 1 else { return }
+        // Pending lookups and connections belong to an earlier choice.
+        planTask?.cancel()
+        driveTask?.cancel()
         setMode(how)
         let path = RoutePath(polyline)
         let travel = how.travel ?? .driving
@@ -1085,6 +1088,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             guard await self.connectIfNeeded() else { return }
             do {
                 try await self.model.session.teleport(to: coordinate)
+                guard !Task.isCancelled else { return }
                 self.show(.explore)
                 self.map.setRegion(MKCoordinateRegion(center: coordinate.cl, latitudinalMeters: 1500,
                                                       longitudinalMeters: 1500), animated: true)

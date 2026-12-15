@@ -85,7 +85,8 @@ public struct MovementSimulator: Sendable {
     public mutating func step(dt totalDt: Double) -> MovementUpdate {
         guard path.length > 5 else {
             finished = true
-            return MovementUpdate(coordinate: path.points.first ?? Coordinate(latitude: 0, longitude: 0),
+            // A very short path is already at its end: report the destination.
+            return MovementUpdate(coordinate: path.points.last ?? Coordinate(latitude: 0, longitude: 0),
                                   speed: 0, bearing: 0, distanceRemaining: 0, finished: true)
         }
 
