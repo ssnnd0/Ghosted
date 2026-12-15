@@ -67,8 +67,24 @@ struct LocationModesTests {
 
     @Test("Walking pace is far slower than flying over the same ground")
     func paceOrder() {
+        #expect(TravelMode.walking.speed < TravelMode.driving.speed)
+        #expect(TravelMode.walking.speed < TravelMode.flying.speed)
         #expect(TravelMode.flying.speed > TravelMode.driving.speed)
         #expect(TravelMode.flying.profile.cruiseSpeed == TravelMode.flying.speed)
+    }
+}
+
+@Suite("Walking pace")
+struct WalkingPaceTests {
+    @Test("A walking simulation holds walking speed, not the driving floor")
+    func walkingSpeed() {
+        let a = Coordinate(latitude: 40.7128, longitude: -74.0060)
+        let b = Geo.destination(from: a, bearing: 0, meters: 600)
+        var sim = MovementSimulator(path: RoutePath([a, b]), profile: TravelMode.walking.profile, seed: 3)
+        var top = 0.0
+        for _ in 0..<120 { top = max(top, sim.step(dt: 1).speed) }
+        #expect(top < 2.0)
+        #expect(sim.s > 100)   // it is moving, just slowly
     }
 }
 
@@ -85,14 +101,14 @@ struct LocationPresentationTests {
     @Test("Before a fix there is nothing to draw")
     func none() {
         let p = LocationPresentation(real: nil, simulated: nil)
-        #expect(!p.showsRealMarker && !p.showsSimulatedMarker && !p.realIsLive)
+        #expect(!p.showsRealMarker && !p.showsSimulatedMarker && !p.realIsLive(now: now))
         #expect(p.title == "Locating you…")
     }
 
     @Test("Without a simulation the real dot is live and carries its accuracy")
     func realOnly() {
         let p = LocationPresentation(real: fix(8), simulated: nil)
-        #expect(p.realIsLive && p.showsRealMarker && !p.showsSimulatedMarker)
+        #expect(p.realIsLive(now: now) && p.showsRealMarker && !p.showsSimulatedMarker)
         #expect(p.accuracyText == "±8 m")
         #expect(!p.realIsCoarse && p.separation == nil)
     }
@@ -100,12 +116,21 @@ struct LocationPresentationTests {
     @Test("While simulating both markers show, and the real one is no longer live")
     func both() {
         let p = LocationPresentation(real: fix(5, age: 600), simulated: there)
-        #expect(p.showsRealMarker && p.showsSimulatedMarker && !p.realIsLive)
+        #expect(p.showsRealMarker && p.showsSimulatedMarker && !p.realIsLive(now: now))
         #expect(p.isSimulating)
         #expect((p.separation ?? 0) > 5_000_000)
         #expect(p.detail(now: now).contains("from your real position"))
         #expect(p.detail(now: now).contains("old"))
         #expect(p.title == "Simulating a location")
+    }
+
+    @Test("An old fix is history: not live, and not a trip origin")
+    func staleFix() {
+        let old = LocationPresentation(real: fix(5, age: 3600), simulated: nil)
+        #expect(!old.realIsLive(now: now))
+        #expect(LocationPresentation.freshCoordinate(fix(5, age: 3600), now: now) == nil)
+        #expect(LocationPresentation.freshCoordinate(fix(5, age: 10), now: now) == here)
+        #expect(LocationPresentation.freshCoordinate(nil, now: now) == nil)
     }
 
     @Test("Coarse and invalid accuracy are reported honestly")

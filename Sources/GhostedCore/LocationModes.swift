@@ -125,8 +125,21 @@ public struct LocationPresentation: Equatable, Sendable {
     }
 
     public var isSimulating: Bool { simulated != nil }
-    /// A real dot is live only when nothing is being simulated.
-    public var realIsLive: Bool { real != nil && simulated == nil }
+    /// A fix older than this is history, not where the phone is.
+    public static let freshness: TimeInterval = 120
+
+    /// A real dot is live only when nothing is being simulated and the fix is recent. A fix
+    /// restored from the last launch is never live until a new one arrives.
+    public func realIsLive(now: Date = Date()) -> Bool {
+        guard let real, simulated == nil else { return false }
+        return now.timeIntervalSince(real.timestamp) <= Self.freshness
+    }
+
+    /// The real position if it is recent enough to start a trip from.
+    public static func freshCoordinate(_ fix: RealFix?, now: Date = Date()) -> Coordinate? {
+        guard let fix, now.timeIntervalSince(fix.timestamp) <= freshness else { return nil }
+        return fix.coordinate
+    }
     public var showsRealMarker: Bool { real != nil }
     public var showsSimulatedMarker: Bool { simulated != nil }
 
