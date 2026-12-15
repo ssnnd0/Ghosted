@@ -36,8 +36,8 @@ enum SpoofError: Error, LocalizedError, Equatable {
         case .loopbackVPNDown: return "Can't reach the device's own services. Turn the loopback VPN on and stay on Wi-Fi."
         case .developerModeOff: return "Developer Mode is off (Settings → Privacy & Security → Developer Mode)."
         case .ddiMountFailed(let why):
-            return "Developer Disk Image failed to mount: \(why). Import a DDI folder matching this iOS version " +
-                   "(BuildManifest.plist + Image.dmg + Image.dmg.trustcache). If an image is already mounted, reboot first."
+            return "Couldn't set up the developer disk image: \(why) Ghosted downloads it by itself, so make sure " +
+                   "you're online and tap Try again. If it keeps failing, restart the iPhone and try once more."
         case .tunnelDropped(let why): return "Developer tunnel dropped: \(why)"
         case .backendNotLinked:
             return "No native device backend is linked into this build, so nothing has been pushed to the "
@@ -126,6 +126,8 @@ actor LocalSpoofingManager {
         /// lockdownd's port; used only as a reachability probe.
         var loopbackProbePort: UInt16 = 62078
         var ddiDirectory: URL
+        /// Runs just before the disk image is mounted; the app uses it to download the image's files.
+        var prepareDiskImage: (@Sendable () async throws -> Void)?
         var maxRecoveryAttempts = 6
     }
 
@@ -163,6 +165,11 @@ actor LocalSpoofingManager {
             let mounted = try await backend.isDDIMounted()
             if !mounted {
                 state = .mountingDDI
+                if let prepare = config.prepareDiskImage {
+                    do { try await prepare() } catch {
+                        throw SpoofError.ddiMountFailed((error as? LocalizedError)?.errorDescription ?? "\(error)")
+                    }
+                }
                 try await backend.mountDDI(from: config.ddiDirectory)
             }
 

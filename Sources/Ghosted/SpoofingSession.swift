@@ -116,7 +116,10 @@ final class SpoofingSession {
     ///   planning skips avoidance rather than failing.
     init(cameras: CameraQuadtree, planner: RoutePlanner? = nil,
          alertRadius: Double = AppSettings.defaultAlertRadius) {
-        let config = LocalSpoofingManager.Config(ddiDirectory: Self.ddiDirectory)
+        let ddiDirectory = Self.ddiDirectory
+        let config = LocalSpoofingManager.Config(ddiDirectory: ddiDirectory, prepareDiskImage: {
+            try await DiskImageProvisioner.ensureInstalled(at: ddiDirectory)
+        })
 
         // The real backend exists only once the IDevice XCFramework is linked (see XCODE.md).
         // Without it the app keeps the backend that refuses to start rather than pretending.

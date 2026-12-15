@@ -417,8 +417,7 @@ actor IdeviceNativeBackend: DeveloperServicesBackend {
         } catch let error as CocoaError {
             // A missing or unreadable file in the DDI folder. Name the folder, not Cocoa's code.
             throw SpoofError.ddiMountFailed(
-                "Could not read the DDI folder \(directory.lastPathComponent): \(error.localizedDescription). "
-                + "It needs BuildManifest.plist, Image.dmg and Image.dmg.trustcache.")
+                "Could not read the downloaded disk image (\(error.localizedDescription)).")
         }
     }
 
