@@ -32,6 +32,7 @@
         3C00000000000003 /* GPX.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000003 /* GPX.swift */; };
         3C00000000000004 /* Joystick.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000004 /* Joystick.swift */; };
         3C00000000000005 /* LocationBook.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000005 /* LocationBook.swift */; };
+        3C00000000000009 /* LocationModes.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000009 /* LocationModes.swift */; };
         3C00000000000006 /* ThreadExecutor.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000006 /* ThreadExecutor.swift */; };
         3C00000000000008 /* LoopbackVPN.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000008 /* LoopbackVPN.swift */; };
         3C00000000000009 /* BLAKE2s.swift in Sources */ = { isa = PBXBuildFile; fileRef = 3D00000000000009 /* BLAKE2s.swift */; };
@@ -49,7 +50,19 @@
         9C00000000000014 /* MapViewController.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D00000000000014 /* MapViewController.swift */; };
         9C00000000000015 /* DriveViewController.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D00000000000015 /* DriveViewController.swift */; };
         9C00000000000016 /* CameraInspectorViewController.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D00000000000016 /* CameraInspectorViewController.swift */; };
+        9C00000000000018 /* RealLocationTracker.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D00000000000018 /* RealLocationTracker.swift */; };
+        9C00000000000019 /* SavedViewController.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D00000000000019 /* SavedViewController.swift */; };
         9C00000000000017 /* SetupViewController.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D00000000000017 /* SetupViewController.swift */; };
+        9E00000000000001 /* Navigation.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9F00000000000001 /* Navigation.swift */; };
+        9E00000000000002 /* NavigationVoice.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9F00000000000002 /* NavigationVoice.swift */; };
+        9E00000000000003 /* CarPlay.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9F00000000000003 /* CarPlay.swift */; };
+        9E00000000000004 /* AppIcons.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9F00000000000004 /* AppIcons.swift */; };
+        9E00000000000005 /* AtlasIcon@2x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000005 /* AtlasIcon@2x.png */; };
+        9E00000000000006 /* AtlasIcon@3x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000006 /* AtlasIcon@3x.png */; };
+        9E00000000000007 /* GridIcon@2x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000007 /* GridIcon@2x.png */; };
+        9E00000000000008 /* GridIcon@3x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000008 /* GridIcon@3x.png */; };
+        9E00000000000009 /* RouteIcon@2x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000009 /* RouteIcon@2x.png */; };
+        9E0000000000000A /* RouteIcon@3x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F0000000000000A /* RouteIcon@3x.png */; };
         /* End PBXBuildFile section */
 
         /* Begin PBXFileReference section */
@@ -80,6 +93,7 @@
         3D00000000000003 /* GPX.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPX.swift; sourceTree = "<group>"; };
         3D00000000000004 /* Joystick.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Joystick.swift; sourceTree = "<group>"; };
         3D00000000000005 /* LocationBook.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationBook.swift; sourceTree = "<group>"; };
+        3D00000000000009 /* LocationModes.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationModes.swift; sourceTree = "<group>"; };
         3D00000000000006 /* ThreadExecutor.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThreadExecutor.swift; sourceTree = "<group>"; };
         3D00000000000008 /* LoopbackVPN.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoopbackVPN.swift; sourceTree = "<group>"; };
         3D00000000000009 /* BLAKE2s.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BLAKE2s.swift; sourceTree = "<group>"; };
@@ -98,7 +112,19 @@
         9D00000000000014 /* MapViewController.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapViewController.swift; sourceTree = "<group>"; };
         9D00000000000015 /* DriveViewController.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveViewController.swift; sourceTree = "<group>"; };
         9D00000000000016 /* CameraInspectorViewController.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraInspectorViewController.swift; sourceTree = "<group>"; };
+        9D00000000000018 /* RealLocationTracker.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealLocationTracker.swift; sourceTree = "<group>"; };
+        9D00000000000019 /* SavedViewController.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedViewController.swift; sourceTree = "<group>"; };
         9D00000000000017 /* SetupViewController.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupViewController.swift; sourceTree = "<group>"; };
+        9F00000000000001 /* Navigation.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Navigation.swift; sourceTree = "<group>"; };
+        9F00000000000002 /* NavigationVoice.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationVoice.swift; sourceTree = "<group>"; };
+        9F00000000000003 /* CarPlay.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlay.swift; sourceTree = "<group>"; };
+        9F00000000000004 /* AppIcons.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIcons.swift; sourceTree = "<group>"; };
+        9F00000000000005 /* AtlasIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/AtlasIcon@2x.png"; sourceTree = "<group>"; };
+        9F00000000000006 /* AtlasIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/AtlasIcon@3x.png"; sourceTree = "<group>"; };
+        9F00000000000007 /* GridIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/GridIcon@2x.png"; sourceTree = "<group>"; };
+        9F00000000000008 /* GridIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/GridIcon@3x.png"; sourceTree = "<group>"; };
+        9F00000000000009 /* RouteIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/RouteIcon@2x.png"; sourceTree = "<group>"; };
+        9F0000000000000A /* RouteIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/RouteIcon@3x.png"; sourceTree = "<group>"; };
         /* End PBXFileReference section */
 
         /* Begin PBXCopyFilesBuildPhase section */
@@ -178,7 +204,7 @@
         /* End PBXProject section */
 
         /* Begin PBXResourcesBuildPhase section */
-        6200000000000000 /* Resources */ = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (0300000000000000, 0500000000000000); runOnlyForDeploymentPostprocessing = 0; };
+        6200000000000000 /* Resources */ = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (0300000000000000, 0500000000000000, 9E00000000000005, 9E00000000000006, 9E00000000000007, 9E00000000000008, 9E00000000000009, 9E0000000000000A); runOnlyForDeploymentPostprocessing = 0; };
         /* End PBXResourcesBuildPhase section */
 
         /* Begin PBXSourcesBuildPhase section */

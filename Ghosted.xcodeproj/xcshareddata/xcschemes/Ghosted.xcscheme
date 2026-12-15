@@ -27,7 +27,7 @@
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
       shouldUseLaunchSchemeArgsEnv = "YES">
-      <!-- No test bundle target exists in this project. The 52 GhostedCore tests live in
+      <!-- No test bundle target exists in this project. The 157 GhostedCore tests live in
            Tests/GhostedTests and run via `swift test`, not `xcodebuild test`. -->
       <Testables>
       </Testables>

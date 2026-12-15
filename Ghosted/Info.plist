@@ -32,6 +32,11 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>PreciseLocation</key>
+		<string>Ghosted shows your exact position on the map next to the simulated one.</string>
+	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Ghosted needs access to your location for route simulation and camera awareness.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
@@ -62,6 +67,64 @@
 			<string>UIBarStyleDefault</string>
 			<key>Translucent</key>
 			<false/>
+		</dict>
+	</dict>
+	<!-- Scene lifecycle. The phone window and the CarPlay display are separate scenes that share
+	     AppModel.shared. CarPlay only ever connects when the build carries the
+	     com.apple.developer.carplay-maps entitlement (docs/CARPLAY.md); without it the CarPlay
+	     entry below is simply unused. -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<true/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default</string>
+					<key>UISceneDelegateClassName</key>
+					<string>GhostedSceneDelegate</string>
+				</dict>
+			</array>
+			<key>CPTemplateApplicationSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>CarPlay</string>
+					<key>UISceneDelegateClassName</key>
+					<string>GhostedCarPlaySceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<!-- Alternate home-screen icons: loose PNGs in Ghosted/AlternateIcons (Xcode project only). -->
+	<key>CFBundleIcons</key>
+	<dict>
+		<key>CFBundleAlternateIcons</key>
+		<dict>
+			<key>Atlas</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array><string>AtlasIcon</string></array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>Grid</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array><string>GridIcon</string></array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>Route</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array><string>RouteIcon</string></array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
 		</dict>
 	</dict>
 </dict>
