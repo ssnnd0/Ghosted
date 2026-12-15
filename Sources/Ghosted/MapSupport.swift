@@ -91,8 +91,21 @@ enum MapStyle {
 
     /// The planning map in the chosen look, with the chosen kinds of places pinned. Places can
     /// be tapped for directions.
+    /// Every reuse identifier `view(for:on:selectedKind:)` dequeues. MapKit raises an exception
+    /// (and the app aborts) when `dequeueReusableAnnotationView(withIdentifier:for:)` is asked
+    /// for one that was never registered, so each configure path must call this.
+    @MainActor
+    static func registerViews(on map: MKMapView) {
+        map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: cameraReuse)
+        map.register(RouteBubbleView.self, forAnnotationViewWithReuseIdentifier: bubbleReuse)
+        map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: positionReuse)
+        map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: pinReuse)
+        map.register(RealLocationView.self, forAnnotationViewWithReuseIdentifier: realReuse)
+    }
+
     @MainActor
     static func configure(_ map: MKMapView, look: MapLook, places: PlaceFilter) {
+        registerViews(on: map)
         switch look {
         case .standard, .muted, .dark:
             let config = MKStandardMapConfiguration(elevationStyle: .realistic,
@@ -125,11 +138,7 @@ enum MapStyle {
         map.showsBuildings = true
         map.showsCompass = !driving
         map.showsScale = false
-        map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: cameraReuse)
-        map.register(RouteBubbleView.self, forAnnotationViewWithReuseIdentifier: bubbleReuse)
-        map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: positionReuse)
-        map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: pinReuse)
-        map.register(RealLocationView.self, forAnnotationViewWithReuseIdentifier: realReuse)
+        registerViews(on: map)
     }
 
     /// Polylines are tagged through `title`: the option kind's raw value, or "drive".
