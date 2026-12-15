@@ -36,6 +36,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.rootViewController = MapViewController(model: AppModel.shared)
         window.makeKeyAndVisible()
         self.window = window
+
+        // First launch: walk through setup before anything else.
+        if !OnboardingProgress.isCompleted() {
+            let walkthrough = OnboardingViewController(model: AppModel.shared)
+            window.rootViewController?.present(walkthrough, animated: false)
+        }
     }
 }
 #else

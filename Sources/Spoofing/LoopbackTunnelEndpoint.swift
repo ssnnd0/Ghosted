@@ -169,4 +169,16 @@ final class LoopbackTunnelEndpoint: @unchecked Sendable {
         }
     }
 }
+#else
+import Foundation
+
+/// Placeholder for hosts without CryptoKit (the Linux type-check). The real endpoint above is
+/// what ships in the app; this keeps the rest of the app layer type-checking there.
+final class LoopbackTunnelEndpoint: @unchecked Sendable {
+    var isUp: Bool { false }
+    var statusText: String { "Tunnel responder unavailable on this platform" }
+    var onStatusChange: (@Sendable (String) -> Void)?
+    func start() {}
+    func stop() {}
+}
 #endif
