@@ -35,7 +35,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
 
     private var privacyLines: [(symbol: String, title: String, detail: String)] {
         [
-            ("person.crop.circle.badge.xmark", "No account", "Ghosted has no sign-in and no analytics."),
+            ("person.crop.circle.badge.xmark", "No account", "\(AppName.current) has no sign-in and no analytics."),
             ("arrow.triangle.turn.up.right.diamond", "Routing requests",
              "Start and end points, and any detour waypoints, go to \(model.routingHost) to plan routes."),
             ("magnifyingglass", "Place search",
@@ -94,7 +94,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch Section(rawValue: section) {
         case .device:
-            return "Ghosted moves this iPhone's location through Apple's developer services. " +
+            return "\(AppName.current) moves this iPhone's location through Apple's developer services. " +
                 "Ending a drive always restores the real location."
         case .requirements:
             return RuntimeContractAudit.summary(overrides: model.contractOverrides)
@@ -103,7 +103,10 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
                 "Camera data is crowdsourced and incomplete."
         case .driving:
             return "A wider buffer avoids more cameras but can add detours. " + (model.routingWarning ?? "")
-        case .appIcon, .privacy, .about, .none:
+        case .appIcon:
+            return "The name changes inside the app only. iOS sets the label under the icon when the app is installed " +
+                "and can't change it afterwards. iOS shows a notice when the icon changes."
+        case .privacy, .about, .none:
             return nil
         }
     }
@@ -114,7 +117,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         case .requirements: return 1 + (showRequirements ? checks.count : 0)
         case .cameras: return 2
         case .driving: return DrivingRow.allCases.count
-        case .appIcon: return 1
+        case .appIcon: return 2
         case .privacy: return privacyLines.count
         case .about: return AboutRow.allCases.count
         case .none: return 0
@@ -177,9 +180,15 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         case .driving:
             configureDriving(cell, &content, row: DrivingRow(rawValue: indexPath.row))
         case .appIcon:
-            content.text = "App icon"
-            content.secondaryText = AppIconViewController.currentTitle
-            content.image = Tile.image("app.badge.fill", Theme.route)
+            if indexPath.row == 0 {
+                content.text = "App name"
+                content.secondaryText = AppName.current
+                content.image = Tile.image("textformat", .systemIndigo)
+            } else {
+                content.text = "App icon"
+                content.secondaryText = AppIconViewController.currentTitle
+                content.image = Tile.image("app.badge.fill", Theme.route)
+            }
             cell.accessoryType = .disclosureIndicator
             cell.selectionStyle = .default
             cell.accessibilityTraits = .button
@@ -345,6 +354,8 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         case .requirements where indexPath.row == 0:
             showRequirements.toggle()
             tableView.reloadSections(IndexSet(integer: Section.requirements.rawValue), with: .automatic)
+        case .appIcon where indexPath.row == 0:
+            promptAppName()
         case .appIcon:
             navigationController?.pushViewController(AppIconViewController(), animated: true)
         case .cameras where indexPath.row == 1:
@@ -357,17 +368,27 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         }
     }
 
+    private func promptAppName() {
+        let home = AppName.homeScreenName
+        Modal.prompt(from: self, symbol: "textformat", tint: .systemIndigo, title: "App name",
+                     message: "Shown inside the app. The Home Screen label stays “\(home)”: iOS fixes it when the app is installed. " +
+                              "Leave this empty to go back to “\(home)”.",
+                     placeholder: home, text: AppName.current == home ? "" : AppName.current,
+                     confirmTitle: "Rename") { [weak self] name in
+            AppName.set(name)
+            self?.reload()
+            if let self { Toast.show("Now called “\(AppName.current)”", symbol: "textformat", in: self.view) }
+        }
+    }
+
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let url = urls.first else { return }
         do {
             let count = try model.importCameras(from: url)
             Toast.show("Imported \(Format.count(count, "camera"))", in: view)
         } catch {
-            let alert = UIAlertController(title: "Couldn't import cameras",
-                                          message: (error as? LocalizedError)?.errorDescription ?? "\(error)",
-                                          preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "OK", style: .default))
-            present(alert, animated: true)
+            Modal.error(from: self, title: "Couldn't import cameras",
+                        message: (error as? LocalizedError)?.errorDescription ?? "\(error)")
         }
         reload()
     }
@@ -449,7 +470,7 @@ final class ConnectGuideViewController: UIViewController {
         heading.textAlignment = .center
         heading.accessibilityTraits = .header
         stack.addArrangedSubview(heading)
-        let body = Theme.label("Ghosted needs these on this iPhone. Import the two files below, set up the " +
+        let body = Theme.label("\(AppName.current) needs these on this iPhone. Import the two files below, set up the " +
                                "WireGuard tunnel, then check the connection.", .footnote, color: .secondaryLabel)
         body.textAlignment = .center
         stack.addArrangedSubview(body)

@@ -612,16 +612,15 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     }
 
     private func confirmEnd() {
-        let sheet = UIAlertController(title: source == .real ? "End navigation?" : "End \(mode.title.lowercased())?",
-                                      message: source == .real ? "Directions stop. Nothing was simulated."
-                                                               : "Ghosted stops simulating and your real location comes back.",
-                                      preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: source == .real ? "End navigation" : "End \(mode.title)",
-                                      style: .destructive) { [weak self] _ in self?.end() })
-        sheet.addAction(UIAlertAction(title: "Keep going", style: .cancel))
-        sheet.popoverPresentationController?.sourceView = endButton
-        sheet.popoverPresentationController?.sourceRect = endButton.bounds
-        present(sheet, animated: true)
+        let real = source == .real
+        Modal.confirm(from: self, symbol: real ? "location.fill" : "location.slash.fill", tint: Theme.danger,
+                      title: real ? "End navigation?" : "End \(mode.title.lowercased())?",
+                      message: real ? "Directions stop. Nothing was simulated."
+                                    : "\(AppName.current) stops simulating and your real location comes back.",
+                      actions: [
+                        Modal.Action(title: real ? "End navigation" : "End \(mode.title)", style: .destructive) { [weak self] in self?.end() },
+                        Modal.Action(title: "Keep going", style: .cancel) {},
+                      ])
     }
 
     private func releaseRealNavigation() {
