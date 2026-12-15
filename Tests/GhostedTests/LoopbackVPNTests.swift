@@ -38,7 +38,7 @@ struct LoopbackVPNTests {
         let c = try WireGuardLoopbackConfig.generate()
         let keys = c.split(separator: "\n").filter { $0.contains("Key = ") }
         #expect(keys.count == 2)
-        #expect(keys.allSatisfy { $0.split(separator: "=").last.map { Data(base64Encoded: String($0).trimmingCharacters(in: .whitespaces)) != nil } ?? false })
+        #expect(keys.allSatisfy { $0.components(separatedBy: " = ").last.flatMap { Data(base64Encoded: $0) }?.count == 32 })
     }
 
     @Test("Both apps have setup steps")
