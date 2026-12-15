@@ -670,7 +670,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         stack.addArrangedSubview(buttons)
 
         // Ordinary directions: guidance from the real GPS, nothing simulated.
-        if mode == .drive || mode == .walk {
+        // Driving only: walking options come from a car-profile router, so their turns would
+        // send a pedestrian along roads meant for cars.
+        if mode == .drive {
             let navigate = Theme.button("Navigate with real GPS", symbol: "arrow.triangle.turn.up.right.diamond.fill",
                                         kind: .tinted) { [weak self] in
                 self?.startNavigation()
@@ -1019,6 +1021,10 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         guard let option = selectedOption else { return }
         guard optionsGeneration == model.planningGeneration else {
             findRoutes()
+            return
+        }
+        guard model.navigationOwner == nil else {
+            Toast.show("Another screen (CarPlay) is already navigating.", in: view)
             return
         }
         guard !model.session.isStreaming else {

@@ -23,11 +23,13 @@ final class NavigationVoice: NSObject, AVSpeechSynthesizerDelegate {
 
     func speak(_ text: String) {
         guard enabled, !text.isEmpty else { return }
-        let session = AVAudioSession.sharedInstance()
-        // Lower music and podcasts while talking; failure here only means no ducking.
-        try? session.setCategory(.playback, mode: .voicePrompt,
-                                 options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
-        try? session.setActive(true)
+        if managesSession {
+            let session = AVAudioSession.sharedInstance()
+            // Lower music and podcasts while talking; failure here only means no ducking.
+            try? session.setCategory(.playback, mode: .voicePrompt,
+                                     options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
+            try? session.setActive(true)
+        }
         pending += 1
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: Locale.current.identifier.replacingOccurrences(of: "_", with: "-"))
@@ -45,7 +47,13 @@ final class NavigationVoice: NSObject, AVSpeechSynthesizerDelegate {
         if pending == 0 { release() }
     }
 
+    /// While a simulated drive runs, BackgroundKeepAlive owns the audio session (its silent
+    /// audio keeps spoofing alive in the background). Changing or deactivating it from here
+    /// would stop that, so speech then just plays through the session as it is.
+    private var managesSession: Bool { !AppModel.shared.session.isStreaming }
+
     private func release() {
+        guard managesSession else { return }
         // Fails harmlessly when the keep-alive engine is still using the session.
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }

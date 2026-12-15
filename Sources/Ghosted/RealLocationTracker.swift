@@ -56,6 +56,12 @@ final class RealLocationTracker: NSObject, CLLocationManagerDelegate {
         manager.startUpdatingLocation()
     }
 
+    /// Keeps fixes coming while the phone is locked, for turn-by-turn on real GPS. The
+    /// `location` background mode is already declared in Info.plist.
+    func setNavigating(_ navigating: Bool) {
+        manager.allowsBackgroundLocationUpdates = navigating
+    }
+
     /// Called with `true` when a simulation begins and `false` when it ends.
     func setSimulating(_ simulating: Bool) {
         thawTask?.cancel()
