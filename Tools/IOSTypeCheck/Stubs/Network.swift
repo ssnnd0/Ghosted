@@ -34,7 +34,11 @@ public final class NWParameters: @unchecked Sendable {
     public init() {}
 }
 
-public struct NWPath: Sendable { public var status: NWPath.Status { .satisfied } }
+public struct NWPath: Sendable {
+    public var status: NWPath.Status { .satisfied }
+    public func usesInterfaceType(_ type: NWInterface.InterfaceType) -> Bool { false }
+}
+public enum NWInterface { public enum InterfaceType: Sendable { case wifi, cellular, wiredEthernet, loopback, other } }
 extension NWPath {
     public enum Status: Int, Sendable { case unsatisfied, satisfied, requiresConnection }
 }
@@ -73,6 +77,7 @@ public struct NWError: Sendable { public var errorDescription: String? { nil } }
 public final class NWPathMonitor {
     public init() {}
     public var pathUpdateHandler: (@Sendable (NWPath) -> Void)?
+    public var currentPath: NWPath { NWPath() }
     public func start(queue: DispatchQueue) {}
     public func cancel() {}
 }
