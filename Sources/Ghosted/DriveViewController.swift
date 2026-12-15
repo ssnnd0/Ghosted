@@ -34,7 +34,10 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     private var routeOverlay: MKOverlay?
 
     private let map = MKMapView()
-    private let position = MKPointAnnotation()
+    /// The car the camera follows: red while simulating, blue on real GPS.
+    private lazy var car = CarAnnotation(kind: source == .real ? .real : .simulated)
+    /// During a simulated drive, the phone's last real fix as a blue car.
+    private let realCar = CarAnnotation(kind: .real)
 
     private let banner = Theme.panel(cornerRadius: 0)
     private let bannerIcon = UIImageView()
@@ -132,6 +135,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
             map.preferredConfiguration = MKHybridMapConfiguration(elevationStyle: .realistic)
         }
         map.isPitchEnabled = true
+        map.register(CarMarkerView.self, forAnnotationViewWithReuseIdentifier: CarMarkerView.reuse)
         view.addSubview(map)
         NSLayoutConstraint.activate([
             map.topAnchor.constraint(equalTo: view.topAnchor),
@@ -144,12 +148,20 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         map.addOverlay(line, level: .aboveRoads)
         map.addAnnotations(option.hits.map { CameraAnnotation($0.camera) })
         if let first = option.candidate.polyline.first {
-            position.coordinate = first.cl
-            position.title = MapStyle.positionTitle
-            map.addAnnotation(position)
             let heading = option.candidate.polyline.count > 1
                 ? Geo.bearing(first, option.candidate.polyline[1]) : 0
+            car.coordinate = first.cl
+            car.heading = heading
+            map.addAnnotation(car)
             follow(first, heading: heading, animated: false)
+        }
+        if source == .simulated, let fix = model.real.fix {
+            // iOS hands every app the simulated position while it runs, so this is the last
+            // real fix from before the drive.
+            realCar.coordinate = fix.coordinate.cl
+            realCar.heading = fix.course
+            realCar.isLive = false
+            map.addAnnotation(realCar)
         }
     }
 
@@ -325,8 +337,10 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
 
     private func apply(_ update: MovementUpdate) {
         along = max(0, total - update.distanceRemaining)
-        position.coordinate = update.coordinate.cl
+        car.coordinate = update.coordinate.cl
+        car.heading = update.bearing
         follow(update.coordinate, heading: update.bearing, animated: !firstFix)
+        refreshCars()
         firstFix = false
         guideState = guide.update(position: update.coordinate)
         speakIfDue()
@@ -351,8 +365,10 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
             heading = Geo.bearing(option.candidate.polyline[0], option.candidate.polyline[1])
         }
         lastReal = coordinate
-        position.coordinate = coordinate.cl
-        follow(coordinate, heading: heading, animated: !firstFix)
+        car.coordinate = coordinate.cl
+        car.heading = model.real.fix?.course ?? heading
+        follow(coordinate, heading: car.heading ?? heading, animated: !firstFix)
+        refreshCars()
         firstFix = false
         let state = guide.update(position: coordinate)
         guideState = state
@@ -604,7 +620,22 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     }
 
     func mapView(_ mapView: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView? {
-        MapStyle.view(for: annotation, on: mapView, selectedKind: nil)
+        if let car = annotation as? CarAnnotation {
+            let v = mapView.dequeueReusableAnnotationView(withIdentifier: CarMarkerView.reuse, for: car)
+            (v as? CarMarkerView)?.update(for: car, mapHeading: mapView.camera.heading, mapPitch: mapView.camera.pitch)
+            return v
+        }
+        return MapStyle.view(for: annotation, on: mapView, selectedKind: nil)
+    }
+
+    /// Keeps both cars lying on the road as the camera turns and tilts.
+    func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) { refreshCars() }
+
+    private func refreshCars() {
+        for annotation in [car, realCar] {
+            (map.view(for: annotation) as? CarMarkerView)?
+                .update(for: annotation, mapHeading: map.camera.heading, mapPitch: map.camera.pitch)
+        }
     }
 }
 #endif

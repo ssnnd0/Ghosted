@@ -131,7 +131,14 @@ public final class UILayoutGuide: NSObject {
     public let trailingAnchor = NSLayoutXAxisAnchor()
 }
 public enum CALayerCornerCurve: Sendable { case circular, continuous }
+public struct CATransform3D: Sendable {
+    public var m34: CGFloat = 0
+    public init() {}
+}
+public let CATransform3DIdentity = CATransform3D()
+public func CATransform3DRotate(_ t: CATransform3D, _ angle: CGFloat, _ x: CGFloat, _ y: CGFloat, _ z: CGFloat) -> CATransform3D { t }
 public final class CALayer: NSObject {
+    public var transform = CATransform3DIdentity
     public var cornerRadius: CGFloat = 0
     public var cornerCurve: CALayerCornerCurve = .circular
     public var borderWidth: CGFloat = 0
@@ -254,6 +261,7 @@ open class UIView: UIResponder {
 
 @MainActor open class UIBezierPath: NSObject {
     public init(roundedRect rect: CGRect, cornerRadius: CGFloat) { super.init() }
+    public init(ovalIn rect: CGRect) { super.init() }
     open func fill() {}
     open func addClip() {}
 }

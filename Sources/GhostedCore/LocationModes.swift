@@ -102,11 +102,15 @@ public struct RealFix: Equatable, Sendable, Codable {
     /// Radius of the uncertainty circle in metres; negative means invalid.
     public var horizontalAccuracy: Double
     public var timestamp: Date
+    /// Direction of travel in degrees from true north, when the phone is moving. Older stored
+    /// fixes decode without it.
+    public var course: Double?
 
-    public init(coordinate: Coordinate, horizontalAccuracy: Double, timestamp: Date) {
+    public init(coordinate: Coordinate, horizontalAccuracy: Double, timestamp: Date, course: Double? = nil) {
         self.coordinate = coordinate
         self.horizontalAccuracy = horizontalAccuracy
         self.timestamp = timestamp
+        self.course = course
     }
 }
 

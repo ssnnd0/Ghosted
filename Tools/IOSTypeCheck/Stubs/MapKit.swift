@@ -150,6 +150,8 @@ open class MKHybridMapConfiguration: MKMapConfiguration {
 @MainActor open class MKMapCamera: NSObject {
     public init(lookingAtCenter centerCoordinate: CLLocationCoordinate2D, fromDistance distance: CLLocationDistance,
                 pitch: CGFloat, heading: CLLocationDirection) { super.init() }
+    open var heading: CLLocationDirection = 0
+    open var pitch: CGFloat = 0
 }
 
 @MainActor public protocol MKMapViewDelegate: NSObjectProtocol {
@@ -157,12 +159,14 @@ open class MKHybridMapConfiguration: MKMapConfiguration {
     func mapView(_ mapView: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView?
     func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool)
     func mapView(_ mapView: MKMapView, didSelect annotation: any MKAnnotation)
+    func mapViewDidChangeVisibleRegion(_ mapView: MKMapView)
 }
 extension MKMapViewDelegate {
     public func mapView(_ mapView: MKMapView, rendererFor overlay: any MKOverlay) -> MKOverlayRenderer { MKOverlayRenderer(overlay: overlay) }
     public func mapView(_ mapView: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView? { nil }
     public func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {}
     public func mapView(_ mapView: MKMapView, didSelect annotation: any MKAnnotation) {}
+    public func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) {}
 }
 
 open class MKMapView: UIView {
@@ -178,6 +182,7 @@ open class MKMapView: UIView {
     open var overlays: [any MKOverlay] { [] }
     open func setRegion(_ region: MKCoordinateRegion, animated: Bool) {}
     open func register(_ viewClass: AnyClass?, forAnnotationViewWithReuseIdentifier identifier: String) {}
+    open func view(for annotation: any MKAnnotation) -> MKAnnotationView? { nil }
     open func dequeueReusableAnnotationView(withIdentifier identifier: String, for annotation: any MKAnnotation) -> MKAnnotationView {
         MKAnnotationView(annotation: annotation, reuseIdentifier: identifier)
     }
