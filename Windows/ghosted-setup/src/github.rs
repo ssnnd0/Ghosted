@@ -1,9 +1,8 @@
 //! Finds and downloads the newest Ghosted IPA from GitHub Releases.
 //!
-//! The repository is public, so no token is needed. Two release streams exist:
-//!   * `native-latest` (rolling pre-release): the IPA with the on-device backend linked in.
-//!     This is the one that can actually start a session, so it is preferred.
-//!   * the newest normal release: the plain IPA. Only a fallback.
+//! The repository is public, so no token is needed. Only the `native-latest` (rolling pre-release)
+//! IPA is used: it has the on-device backend linked in, so it is the only one that can start a
+//! session. The plain IPA is never offered.
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
@@ -12,7 +11,6 @@ use std::path::{Path, PathBuf};
 const REPO: &str = "ssnnd0/Ghosted";
 const NATIVE_TAG: &str = "native-latest";
 const NATIVE_ASSET: &str = "Ghosted-native-unsigned.ipa";
-const PLAIN_ASSET: &str = "Ghosted-unsigned.ipa";
 
 #[derive(Deserialize, Debug)]
 struct Release {
@@ -58,9 +56,10 @@ async fn release(c: &reqwest::Client, path: &str) -> Result<Option<Release>> {
 /// Picks the best IPA available right now.
 pub async fn find_latest() -> Result<Found> {
     let c = client()?;
+    // Only the native build can connect to the phone's developer services. The plain build is never
+    // offered, so nobody installs one by mistake.
     for (rel, asset_name, native) in [
         (release(&c, &format!("releases/tags/{NATIVE_TAG}")).await?, NATIVE_ASSET, true),
-        (release(&c, "releases/latest").await?, PLAIN_ASSET, false),
     ] {
         let Some(rel) = rel else { continue };
         if let Some(a) = rel.assets.into_iter().find(|a| a.name == asset_name) {
@@ -73,7 +72,7 @@ pub async fn find_latest() -> Result<Found> {
             });
         }
     }
-    bail!("no Ghosted IPA found in the GitHub releases of {REPO}")
+    bail!("the native Ghosted build is not published yet in the GitHub releases of {REPO}; try again in a few minutes")
 }
 
 /// Downloads the IPA into `dir`, returns its path.
