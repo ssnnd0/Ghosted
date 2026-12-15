@@ -51,6 +51,18 @@ final class SpoofingSession {
         }
     }
 
+    /// Where the disk image files live. The import button on the Connect screen copies into here.
+    static var ddiDirectory: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("DDI", isDirectory: true)
+    }
+
+    /// True once the WireGuard app has completed a handshake with the responder.
+    var tunnelIsUp: Bool { tunnelEndpoint.isUp }
+
+    /// What the loopback tunnel responder is doing, for the Connect screen.
+    var tunnelStatus: String { tunnelEndpoint.statusText }
+
     var onPhaseChange: (@MainActor (Phase) -> Void)?
     var onAlert: (@MainActor (ProximityAlertManager.Alert) -> Void)?
     /// Fired when a route finishes planning, successfully or not.
@@ -78,6 +90,8 @@ final class SpoofingSession {
     static let holdDriftMeters = 1.5
 
     private let manager: LocalSpoofingManager
+    /// Answers the WireGuard app's tunnel on 127.0.0.1:51820 so it loops back to this phone.
+    private let tunnelEndpoint = LoopbackTunnelEndpoint()
     private(set) var planner: RoutePlanner
     private var alerts: ProximityAlertManager?
     private var streamer: RouteStreamer?
@@ -91,11 +105,7 @@ final class SpoofingSession {
     ///   planning skips avoidance rather than failing.
     init(cameras: CameraQuadtree, planner: RoutePlanner? = nil,
          alertRadius: Double = AppSettings.defaultAlertRadius) {
-        let ddi = FileManager.default
-            .urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("DDI", isDirectory: true)
-
-        let config = LocalSpoofingManager.Config(ddiDirectory: ddi)
+        let config = LocalSpoofingManager.Config(ddiDirectory: Self.ddiDirectory)
 
         // The real backend exists only once the IDevice XCFramework is linked (see XCODE.md).
         // Without it the app keeps the backend that refuses to start rather than pretending.
@@ -113,6 +123,9 @@ final class SpoofingSession {
         alerts = nil
         // Only safe once every stored property is initialised.
         alerts = makeAlerts(cameras, radius: alertRadius)
+
+        // Listen from launch: the WireGuard app retries its handshake, and the tunnel must find us.
+        tunnelEndpoint.start()
     }
 
     private func makeAlerts(_ cameras: CameraQuadtree, radius: Double) -> ProximityAlertManager? {

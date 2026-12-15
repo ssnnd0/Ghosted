@@ -2,7 +2,8 @@ import Foundation
 
 /// The loopback-VPN apps Ghosted can work alongside. Ghosted cannot run its own tunnel: that needs
 /// the Network Extension entitlement, which free Apple IDs (Sideloadly) don't get. Both options
-/// below are separate apps that already hold it.
+/// below are separate apps that already hold it. LocalDevVPN was pulled from the App Store, so
+/// WireGuard (answered by Ghosted's own `WireGuardResponder`) is the route to use.
 public enum LoopbackVPNApp: String, CaseIterable, Sendable {
     case localDevVPN
     case wireGuard
@@ -18,12 +19,12 @@ public enum LoopbackVPNApp: String, CaseIterable, Sendable {
     public var setupSteps: [String] {
         switch self {
         case .localDevVPN:
-            return ["Install LocalDevVPN, open it and tap Connect.",
-                    "Stay on Wi‑Fi while you use Ghosted."]
+            return ["Only if you already have it installed: open it and tap Connect.",
+                    "It is no longer on the App Store, so new installs are not possible."]
         case .wireGuard:
             return ["Install WireGuard from the App Store.",
                     "Tap Share WireGuard config below and open it in WireGuard to import the tunnel.",
-                    "Turn the tunnel on and stay on Wi‑Fi while you use Ghosted."]
+                    "Keep Ghosted open, turn the tunnel on, and stay on Wi‑Fi while you use Ghosted."]
         }
     }
 }
@@ -31,7 +32,8 @@ public enum LoopbackVPNApp: String, CaseIterable, Sendable {
 /// Builds a WireGuard config that routes only the loopback host address through the tunnel
 /// (the same shape SideStore's `SideStore.conf` uses). The peer endpoint is local, so no real
 /// handshake partner exists; the keys only need to be well-formed. This mirrors SideStore's
-/// config and has NOT been verified on a device; LocalDevVPN is the supported default.
+/// config and has NOT been verified on a device. It only works with `WireGuardResponder` running
+/// in Ghosted, and the peer key must be that responder's public key (`WireGuardIdentity.loopbackConfig`).
 public enum WireGuardLoopbackConfig {
     public static let listenPort: UInt16 = 51820
 
