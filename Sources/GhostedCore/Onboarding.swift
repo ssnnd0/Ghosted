@@ -10,7 +10,7 @@ public enum OnboardingStep: Int, CaseIterable, Sendable {
         case .welcome:       return "Set up Ghosted"
         case .developerMode: return "Turn on Developer Mode"
         case .pairingFile:   return "Add your pairing file"
-        case .diskImage:     return "Add the disk image"
+        case .diskImage:     return "Get the disk image"
         case .wireGuard:     return "Set up WireGuard"
         case .background:    return "Keep running in the background"
         case .connect:       return "Connect"
@@ -40,7 +40,7 @@ public enum OnboardingStep: Int, CaseIterable, Sendable {
             return "A pairing file is what lets Ghosted prove to this iPhone that it is trusted. It is made on a "
                 + "computer you have already trusted."
         case .diskImage:
-            return "The developer disk image has to match this iPhone's iOS version."
+            return "Ghosted needs Apple's developer disk image to talk to the phone's developer services."
         case .wireGuard:
             return "Ghosted cannot create a VPN itself, so it borrows the WireGuard app to reach this iPhone's own "
                 + "developer services."
@@ -70,10 +70,8 @@ public enum OnboardingStep: Int, CaseIterable, Sendable {
                     "Send it to this iPhone (AirDrop, Files or iCloud Drive).",
                     "Tap the button below and choose it."]
         case .diskImage:
-            return ["Get the files BuildManifest.plist, Image.dmg and Image.dmg.trustcache for your iOS "
-                    + "version (they come with the Xcode release that supports it).",
-                    "Put the three files in one folder on this iPhone (Files app).",
-                    "Tap the button below and choose that folder."]
+            return ["Ghosted downloads Apple's developer disk image by itself (about 17 MB). Nothing to find or copy.",
+                    "Stay online. The download starts when you open this step; if it fails, tap the button to try again."]
         case .wireGuard:
             return ["Install WireGuard from the App Store.",
                     "Tap Share config below and open it in WireGuard to add the Ghosted tunnel.",
