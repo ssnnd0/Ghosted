@@ -22,6 +22,8 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     private let map = MKMapView()
     private let sheet = BottomSheetView(frame: .zero)
     private let topBar = Theme.panel(cornerRadius: 24)
+    private var joystick: JoystickOverlay?
+    private var scheduleTask: Task<Void, Never>?
     private let rail = Theme.panel(cornerRadius: 22)
     private let railStack = UIStackView()
     private let privacyPill = Theme.panel(cornerRadius: 15)
@@ -122,6 +124,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         super.viewDidAppear(animated)
         // Asks for location permission the first time, then follows the real position.
         model.real.start()
+        startScheduleWatcher()
     }
 
     /// Any change to an endpoint invalidates computed options.
@@ -254,6 +257,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         }
         let tools: [UIButton] = [
             tool("location.fill", "Recenter") { [weak self] in self?.recenter() },
+            tool("gamecontroller.fill", "Joystick", on: joystick != nil) { [weak self] in
+                self?.toggleJoystick()
+            },
             tool("bookmark.fill", "Saved pins and paths") { [weak self] in self?.presentSaved() },
             tool("arrow.triangle.turn.up.right.diamond.fill", "Directions") { [weak self] in
                 guard let self else { return }
@@ -917,6 +923,12 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         rows.append(Modal.Row(title: "Save pin…", symbol: "mappin.and.ellipse", tint: .systemIndigo) { [weak self] in
             self?.promptSavePin(at: coordinate)
         })
+        sheetController.addAction(UIAlertAction(title: "Schedule a trip here…", style: .default) { [weak self] _ in
+            self?.presentSchedule(name: label, destination: coordinate)
+        })
+        sheetController.addAction(UIAlertAction(title: "Report a camera here…", style: .default) { [weak self] _ in
+            self?.promptReportCamera(at: coordinate)
+        })
         for kind in [PinKind.home, .work] {
             rows.append(Modal.Row(title: "Save as \(kind.title)", symbol: kind.symbol, tint: .systemGreen) { [weak self] in
                 self?.model.savePlace(named: kind.title, at: coordinate, kind: kind)
@@ -1231,6 +1243,82 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         }
     }
 
+    // MARK: Scheduled trips
+
+    private func presentSchedule(name: String, destination: Coordinate) {
+        let schedule = ScheduleViewController(model: model, name: name, destination: destination) { [weak self] in
+            guard let self else { return }
+            Toast.show("Trip scheduled", symbol: "clock.badge.checkmark", in: self.view)
+        }
+        let nav = UINavigationController(rootViewController: schedule)
+        if let sheetController = nav.sheetPresentationController {
+            sheetController.detents = [.large()]
+            sheetController.prefersGrabberVisible = true
+        }
+        present(nav, animated: true)
+    }
+
+    /// Starts any trip whose time has come. Runs every few seconds while the map is showing, so
+    /// opening the app after the reminder starts the trip straight away.
+    private func startScheduleWatcher() {
+        scheduleTask?.cancel()
+        scheduleTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                // While the joystick is in use a due trip waits, rather than taking over from it.
+                let result: (due: [ScheduledTrip], missed: [ScheduledTrip]) =
+                    self.joystick == nil ? self.model.takeDueTrips() : ([], [])
+                if let missed = result.missed.first {
+                    Toast.show("Missed “\(missed.name)”: its start time passed while Ghosted was closed.",
+                               symbol: "exclamationmark.triangle.fill", in: self.view)
+                }
+                if let trip = result.due.first {
+                    self.go(trip.mode, to: trip.destination, label: trip.name)
+                }
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+    }
+
+    // MARK: Joystick
+
+    private func toggleJoystick() {
+        if let joystick {
+            joystick.finish(message: nil)
+            return
+        }
+        driveTask?.cancel()
+        driveTask = Task { [weak self] in
+            guard let self else { return }
+            guard await self.connectIfNeeded() else { return }
+            let overlay = JoystickOverlay(session: self.model.session, start: self.model.currentOrigin)
+            guard overlay.start() else {
+                Toast.show("The location service isn't connected yet.",
+                           symbol: "exclamationmark.triangle.fill", in: self.view)
+                return
+            }
+            overlay.onMoved = { [weak self] position in
+                self?.map.setCenter(position.cl, animated: false)
+            }
+            overlay.onFinished = { [weak self, weak overlay] message in
+                overlay?.removeFromSuperview()
+                self?.joystick = nil
+                self?.refreshRail()
+                if let message {
+                    Toast.show(message, symbol: "exclamationmark.triangle.fill", in: self?.view ?? UIView())
+                }
+            }
+            self.view.addSubview(overlay)
+            NSLayoutConstraint.activate([
+                overlay.leadingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+                overlay.trailingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+                overlay.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
+            ])
+            self.joystick = overlay
+            self.refreshRail()
+        }
+    }
+
     private func presentSaved() {
         let saved = SavedViewController(model: model) { [weak self] action in
             guard let self else { return }
@@ -1261,6 +1349,33 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         })
         Modal.menu(from: self, symbol: place.resolvedKind.symbol, tint: MapStyle.pinColor(place.resolvedKind),
                    title: place.name, message: Format.coordinate(place.coordinate), rows: rows)
+    }
+
+    /// Marks a camera the map is missing. It stays on this iPhone: nothing is uploaded.
+    private func promptReportCamera(at coordinate: Coordinate) {
+        let alert = UIAlertController(
+            title: "Report a camera",
+            message: "\(Format.coordinate(coordinate))\nIt is added to your map and used for avoidance and alerts. Nothing is sent anywhere.",
+            preferredStyle: .alert)
+        alert.addTextField { field in
+            field.placeholder = "Note (optional), e.g. on the signal pole"
+            field.autocapitalizationType = .sentences
+        }
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Report", style: .default) { [weak self, weak alert] _ in
+            guard let self else { return }
+            do {
+                try self.model.reportCamera(at: coordinate, direction: nil,
+                                            note: alert?.textFields?.first?.text ?? "")
+                self.showCameras = true
+                self.refreshCameraPins()
+                self.refreshRail()
+                Toast.show("Camera added to your map", symbol: "video.fill", in: self.view)
+            } catch {
+                Toast.show(Self.describe(error), symbol: "exclamationmark.triangle.fill", in: self.view)
+            }
+        })
+        present(alert, animated: true)
     }
 
     private func promptSavePin(at coordinate: Coordinate) {
@@ -1358,7 +1473,17 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         } else {
             status = .noRoute
         }
-        let inspector = CameraInspectorViewController(camera: camera, status: status)
+        let inspector = CameraInspectorViewController(camera: camera, status: status,
+                                                      reported: model.cameraReports.items.first { $0.id == camera.id }) { [weak self] id in
+            guard let self else { return }
+            do {
+                try self.model.removeReportedCamera(id: id)
+                self.refreshCameraPins()
+                Toast.show("Report removed", in: self.view)
+            } catch {
+                Toast.show(Self.describe(error), symbol: "exclamationmark.triangle.fill", in: self.view)
+            }
+        }
         if let sheetController = inspector.sheetPresentationController {
             sheetController.detents = [.medium(), .large()]
             sheetController.prefersGrabberVisible = true

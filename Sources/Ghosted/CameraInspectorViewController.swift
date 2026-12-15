@@ -18,9 +18,15 @@ final class CameraInspectorViewController: UIViewController {
     private let camera: CameraNode
     private let status: RouteStatus
 
-    init(camera: CameraNode, status: RouteStatus) {
+    private let reported: ReportedCamera?
+    private let onRemoveReport: (@MainActor (Int64) -> Void)?
+
+    init(camera: CameraNode, status: RouteStatus, reported: ReportedCamera? = nil,
+         onRemoveReport: (@MainActor (Int64) -> Void)? = nil) {
         self.camera = camera
         self.status = status
+        self.reported = reported
+        self.onRemoveReport = onRemoveReport
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .pageSheet
     }
@@ -64,7 +70,8 @@ final class CameraInspectorViewController: UIViewController {
         ])
         let title = Theme.label("License plate reader", .headline, .semibold)
         title.accessibilityTraits = .header
-        let subtitle = Theme.label("Camera #\(camera.id)", .caption1, color: .secondaryLabel)
+        let subtitle = Theme.label(reported == nil ? "Camera #\(camera.id)" : "Reported by you",
+                                   .caption1, color: .secondaryLabel)
         let titles = UIStackView(arrangedSubviews: [title, subtitle])
         titles.axis = .vertical
         titles.spacing = 2
@@ -77,8 +84,7 @@ final class CameraInspectorViewController: UIViewController {
         header.alignment = .center
         stack.addArrangedSubview(header)
 
-        // Actions. Share sends only what the user chooses to share; there is no account and no
-        // report endpoint, so there is no Report button.
+        // Actions. Share sends only what the user chooses to share. Reports stay on this iPhone.
         let share = Theme.button("Share location", symbol: "square.and.arrow.up", kind: .tinted) { [weak self] in
             self?.share()
         }
@@ -92,6 +98,13 @@ final class CameraInspectorViewController: UIViewController {
         actions.distribution = .fillEqually
         stack.addArrangedSubview(actions)
 
+        if let reported, let onRemoveReport {
+            let remove = Theme.button("Remove my report", symbol: "trash", kind: .destructive) { [weak self] in
+                onRemoveReport(reported.id)
+                self?.dismiss(animated: true)
+            }
+            stack.addArrangedSubview(remove)
+        }
         stack.addArrangedSubview(statusRow())
         stack.addArrangedSubview(separator())
         stack.addArrangedSubview(sectionHeader("Details"))
@@ -100,8 +113,9 @@ final class CameraInspectorViewController: UIViewController {
         stack.addArrangedSubview(infoRow(symbol: "safari", tint: .secondaryLabel,
                                          title: camera.facingText ?? "Not recorded", detail: "Facing"))
         stack.addArrangedSubview(infoRow(symbol: "tray.full", tint: .secondaryLabel,
-                                         title: "DeFlock / OpenStreetMap export",
-                                         detail: "Source · imported on this iPhone"))
+                                         title: reported == nil ? "DeFlock / OpenStreetMap export" : "Your report",
+                                         detail: reported == nil ? "Source · imported on this iPhone"
+                                             : (reported?.note.isEmpty == false ? reported?.note : "Source · reported on this iPhone")))
         stack.addArrangedSubview(Theme.label(
             "Camera data is crowdsourced and incomplete, and a mapped camera may have moved or been removed. " +
             "A route with no cameras shown may still pass unmapped ones.",

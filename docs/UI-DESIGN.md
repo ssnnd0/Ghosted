@@ -129,7 +129,7 @@ Still open:
   and route details say steps are unavailable.
 - **Route drawing animation.** MapKit's polyline renderer has no stroke-end animation; routes fade in.
 - **Buffer trade-off.** The buffer setting does not yet show its time cost.
-- **Report camera.** Needs a DeFlock account flow; left out.
+- **Report camera.** Built as a local report: touch and hold the map, choose "Report a camera here…". It is stored on the phone (`reported-cameras.json`), merged into avoidance and alerts, and can be removed from the camera inspector. Nothing is uploaded, so there is still no DeFlock account flow.
 
 ## Not verified
 Nothing has been run on a simulator or device: layout at 375/440 pt, light/dark, the largest text

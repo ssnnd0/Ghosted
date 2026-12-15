@@ -17,12 +17,13 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
         case replay(SavedRoute, LocationMode)
     }
 
-    private enum Section: Int, CaseIterable { case pins, paths }
+    private enum Section: Int, CaseIterable { case pins, paths, scheduled }
 
     private let model: AppModel
     private let onAction: (Action) -> Void
     private var pins: [SavedLocation] = []
     private var paths: [SavedRoute] = []
+    private var trips: [ScheduledTrip] = []
     /// Set when some saved path files could not be read, so an empty list is not mistaken for none saved.
     private var readWarning: String?
 
@@ -45,11 +46,13 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
         reload()
         model.observePlaces(self) { [weak self] in self?.reload() }
+        model.observeSchedule(self) { [weak self] in self?.reload() }
     }
 
     private func reload() {
         pins = model.places.nearest(to: model.currentOrigin)
         paths = model.paths.allOrEmpty().sorted { $0.createdAt > $1.createdAt }
+        trips = model.schedule.items
         readWarning = model.paths.lastReadWarning
         tableView.reloadData()
     }
@@ -59,13 +62,21 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
     override func numberOfSections(in tableView: UITableView) -> Int { Section.allCases.count }
 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        Section(rawValue: section) == .pins ? "Pins" : "Favourite paths"
+        switch Section(rawValue: section) {
+        case .pins: return "Pins"
+        case .paths: return "Favourite paths"
+        default: return "Scheduled trips"
+        }
     }
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch Section(rawValue: section) {
         case .pins:
             return pins.isEmpty ? "Touch and hold the map to drop a pin, then save it." : nil
+        case .scheduled:
+            return trips.isEmpty
+                ? "Touch and hold the map or tap a pin, then choose Schedule a trip. You get a reminder at the time."
+                : "Trips start when Ghosted is open at their time, up to 15 minutes late."
         default:
             if let readWarning { return readWarning }
             return paths.isEmpty
@@ -75,7 +86,11 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
     }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        Section(rawValue: section) == .pins ? pins.count : paths.count + 1   // +1: import row
+        switch Section(rawValue: section) {
+        case .pins: return pins.count
+        case .paths: return paths.count + 1   // +1: import row
+        default: return trips.count
+        }
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -96,6 +111,12 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
             content.secondaryText = "\(pin.resolvedKind.title) · \(Format.coordinate(pin.coordinate))"
             content.image = UIImage(systemName: pin.resolvedKind.symbol)
             content.imageProperties.tintColor = MapStyle.pinColor(pin.resolvedKind)
+        } else if Section(rawValue: indexPath.section) == .scheduled {
+            let trip = trips[indexPath.row]
+            content.text = trip.name
+            content.secondaryText = "\(trip.mode.title) · \(trip.startAt.formatted(date: .abbreviated, time: .shortened))"
+            content.image = UIImage(systemName: "clock.fill")
+            content.imageProperties.tintColor = Theme.route
         } else if indexPath.row < paths.count {
             let path = paths[indexPath.row]
             content.text = path.name
@@ -117,6 +138,8 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
         tableView.deselectRow(at: indexPath, animated: true)
         if Section(rawValue: indexPath.section) == .pins {
             presentPinMenu(pins[indexPath.row])
+        } else if Section(rawValue: indexPath.section) == .scheduled {
+            presentTripMenu(trips[indexPath.row])
         } else if indexPath.row < paths.count {
             presentPathMenu(paths[indexPath.row])
         } else {
@@ -143,6 +166,17 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
         })
         Modal.menu(from: self, symbol: pin.resolvedKind.symbol, tint: MapStyle.pinColor(pin.resolvedKind),
                    title: pin.name, message: Format.coordinate(pin.coordinate), rows: rows)
+    }
+
+    private func presentTripMenu(_ trip: ScheduledTrip) {
+        let sheet = UIAlertController(title: trip.name,
+                                      message: trip.startAt.formatted(date: .complete, time: .shortened),
+                                      preferredStyle: .actionSheet)
+        sheet.addAction(UIAlertAction(title: "Cancel this trip", style: .destructive) { [weak self] _ in
+            self?.model.cancelTrip(id: trip.id)
+        })
+        sheet.addAction(UIAlertAction(title: "Keep", style: .cancel))
+        present(sheet, animated: true)
     }
 
     private func presentKindMenu(_ pin: SavedLocation) {
