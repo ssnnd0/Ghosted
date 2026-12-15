@@ -10,7 +10,7 @@ struct PacketSummaryTests {
         p[12...15] = [10, 7, 0, 10]
         p[16...19] = [10, 7, 0, 1]
         p[20] = 0xC4; p[21] = 0x12            // source port 50194
-        p[22] = 0xF2; p[23] = 0x5E            // destination port 62078
+        p[22] = 0xF2; p[23] = 0x7E            // destination port 62078
         p[33] = flags
         return p
     }
