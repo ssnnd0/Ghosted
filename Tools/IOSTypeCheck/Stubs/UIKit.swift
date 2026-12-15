@@ -522,6 +522,17 @@ open class UISwitch: UIControl {
     open var isOn: Bool = false
 }
 
+open class UIDatePicker: UIControl {
+    public enum Mode: Int, Sendable { case time, date, dateAndTime, countDownTimer }
+    public enum Style: Int, Sendable { case automatic, compact, inline, wheels }
+    open var datePickerMode: Mode = .dateAndTime
+    open var preferredDatePickerStyle: Style = .automatic
+    open var minimumDate: Date?
+    open var maximumDate: Date?
+    open var date: Date = Date()
+    open var minuteInterval: Int = 1
+}
+
 open class UIStepper: UIControl {
     open var minimumValue: Double = 0
     open var maximumValue: Double = 100
@@ -662,6 +673,7 @@ public enum UIModalTransitionStyle: Int, Sendable { case coverVertical, flipHori
 @MainActor open class UINavigationItem: NSObject {
     public enum LargeTitleDisplayMode: Int, Sendable { case automatic, always, never }
     open var rightBarButtonItem: UIBarButtonItem?
+    open var leftBarButtonItem: UIBarButtonItem?
     open var largeTitleDisplayMode: LargeTitleDisplayMode = .automatic
 }
 

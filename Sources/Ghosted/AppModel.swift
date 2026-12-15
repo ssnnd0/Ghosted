@@ -66,6 +66,7 @@ final class AppModel {
         loaded.normalize()
         settings = loaded
         places = defaults.data(forKey: Self.placesKey).map(LocationBook.decodeOrEmpty) ?? LocationBook()
+        schedule = defaults.data(forKey: Self.scheduleKey).map(TripSchedule.decodeOrEmpty) ?? TripSchedule()
 
         // A missing cameras.geojson must not stop the app; avoidance and alerts go inert.
         let index = (try? CameraLoader.loadGeoJSON(Self.camerasURL)) ?? CameraQuadtree()
@@ -327,6 +328,52 @@ final class AppModel {
 
     func observePlaces(_ owner: AnyObject, _ handler: @escaping @MainActor () -> Void) {
         placesObservers[ObjectIdentifier(owner)] = handler
+    }
+
+    // MARK: Scheduled trips
+
+    private static let scheduleKey = "GhostedSchedule"
+    private(set) var schedule: TripSchedule = .init()
+    private var scheduleObservers: [ObjectIdentifier: @MainActor () -> Void] = [:]
+
+    func observeSchedule(_ owner: AnyObject, _ handler: @escaping @MainActor () -> Void) {
+        scheduleObservers[ObjectIdentifier(owner)] = handler
+    }
+
+    @discardableResult
+    func scheduleTrip(name: String, mode: LocationMode, destination: Coordinate, at start: Date) throws -> ScheduledTrip {
+        var next = schedule
+        let trip = try next.add(name: name, mode: mode, destination: destination, at: start)
+        UserDefaults.standard.set(try next.encoded(), forKey: Self.scheduleKey)
+        schedule = next
+        TripNotifier.schedule(trip)
+        scheduleObservers.values.forEach { $0() }
+        return trip
+    }
+
+    func cancelTrip(id: UUID) {
+        var next = schedule
+        next.remove(id: id)
+        schedule = next
+        TripNotifier.cancel(id)
+        persistSchedule()
+    }
+
+    /// Trips whose time has come, and those that were missed. Both are removed from the list.
+    func takeDueTrips() -> (due: [ScheduledTrip], missed: [ScheduledTrip]) {
+        guard !schedule.items.isEmpty else { return ([], []) }
+        var next = schedule
+        let result = next.take()
+        guard !result.due.isEmpty || !result.missed.isEmpty else { return result }
+        schedule = next
+        (result.due + result.missed).forEach { TripNotifier.cancel($0.id) }
+        persistSchedule()
+        return result
+    }
+
+    private func persistSchedule() {
+        if let data = try? schedule.encoded() { UserDefaults.standard.set(data, forKey: Self.scheduleKey) }
+        scheduleObservers.values.forEach { $0() }
     }
 
     // MARK: Favourite paths

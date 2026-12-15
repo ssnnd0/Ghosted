@@ -23,6 +23,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     private let sheet = BottomSheetView(frame: .zero)
     private let topBar = Theme.panel(cornerRadius: 24)
     private var joystick: JoystickOverlay?
+    private var scheduleTask: Task<Void, Never>?
     private let rail = Theme.panel(cornerRadius: 22)
     private let railStack = UIStackView()
     private let privacyPill = Theme.panel(cornerRadius: 15)
@@ -123,6 +124,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         super.viewDidAppear(animated)
         // Asks for location permission the first time, then follows the real position.
         model.real.start()
+        startScheduleWatcher()
     }
 
     /// Any change to an endpoint invalidates computed options.
@@ -923,6 +925,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         sheetController.addAction(UIAlertAction(title: "Save pin…", style: .default) { [weak self] _ in
             self?.promptSavePin(at: coordinate)
         })
+        sheetController.addAction(UIAlertAction(title: "Schedule a trip here…", style: .default) { [weak self] _ in
+            self?.presentSchedule(name: label, destination: coordinate)
+        })
         sheetController.addAction(UIAlertAction(title: "Report a camera here…", style: .default) { [weak self] _ in
             self?.promptReportCamera(at: coordinate)
         })
@@ -1242,6 +1247,43 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         }
     }
 
+    // MARK: Scheduled trips
+
+    private func presentSchedule(name: String, destination: Coordinate) {
+        let schedule = ScheduleViewController(model: model, name: name, destination: destination) { [weak self] in
+            guard let self else { return }
+            Toast.show("Trip scheduled", symbol: "clock.badge.checkmark", in: self.view)
+        }
+        let nav = UINavigationController(rootViewController: schedule)
+        if let sheetController = nav.sheetPresentationController {
+            sheetController.detents = [.large()]
+            sheetController.prefersGrabberVisible = true
+        }
+        present(nav, animated: true)
+    }
+
+    /// Starts any trip whose time has come. Runs every few seconds while the map is showing, so
+    /// opening the app after the reminder starts the trip straight away.
+    private func startScheduleWatcher() {
+        scheduleTask?.cancel()
+        scheduleTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                // While the joystick is in use a due trip waits, rather than taking over from it.
+                let result: (due: [ScheduledTrip], missed: [ScheduledTrip]) =
+                    self.joystick == nil ? self.model.takeDueTrips() : ([], [])
+                if let missed = result.missed.first {
+                    Toast.show("Missed “\(missed.name)”: its start time passed while Ghosted was closed.",
+                               symbol: "exclamationmark.triangle.fill", in: self.view)
+                }
+                if let trip = result.due.first {
+                    self.go(trip.mode, to: trip.destination, label: trip.name)
+                }
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+    }
+
     // MARK: Joystick
 
     private func toggleJoystick() {
@@ -1308,6 +1350,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 self?.go(how, to: place.coordinate, label: place.name)
             })
         }
+        sheetController.addAction(UIAlertAction(title: "Schedule a trip here…", style: .default) { [weak self] _ in
+            self?.presentSchedule(name: place.name, destination: place.coordinate)
+        })
         sheetController.addAction(UIAlertAction(title: "Delete pin", style: .destructive) { [weak self] _ in
             self?.model.deletePlace(id: place.id)
         })

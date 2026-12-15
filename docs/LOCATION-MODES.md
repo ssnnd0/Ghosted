@@ -29,6 +29,10 @@ Plan any route (walk, fly or drive), tap the bookmark in the sheet header and na
 
 The game-controller button on the tool rail opens a thumb pad at the bottom of the map. Drag to steer: direction sets the heading, distance from the centre sets the speed, up to the mode's top speed (Walk 1.4, Run 3, Cycle 5.5, Drive 13.4 m/s). The stick sends one position a second, the map follows it, and lifting your thumb stops without clearing the position. **Done** parks the phone where it stopped. Starting a drive, teleport or restore while the joystick is open takes over from it.
 
+## Scheduled trips
+
+Touch and hold the map (or tap a pin, or open one from Saved) and choose **Schedule a trip…**. Pick how to move and a start time. iOS can't launch Ghosted on a timer, so you get a local notification at that time, and the trip starts as soon as the app is open. A trip is still started up to 15 minutes late; after that it is dropped and the app says it was missed. Up to 20 trips are kept, listed under **Scheduled trips** in Saved, where each can be cancelled. A due trip waits while the joystick is in use.
+
 ## Not built yet
 
-Scheduling, and walking routes that use footpaths (needs a foot-profile routing server in Settings).
+Walking routes that use footpaths (needs a foot-profile routing server in Settings).
