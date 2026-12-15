@@ -176,7 +176,6 @@ final class OnboardingViewController: UIViewController {
 
     private func instructionRow(index: Int?, text: String) -> UIView {
         let marker = Theme.label(index.map(String.init) ?? "•", .footnote, .bold, color: Theme.route, lines: 1)
-        marker.setContentHuggingPriority(.required, for: .horizontal)
         marker.widthAnchor.constraint(equalToConstant: 18).isActive = true
         marker.textAlignment = .center
         let body = Theme.label(text, .footnote)
