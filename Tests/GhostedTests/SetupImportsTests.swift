@@ -49,3 +49,24 @@ struct SetupImportsTests {
         #expect(DiskImageFolderCheck.message(forMissing: ["Image.dmg"])?.contains("Image.dmg") == true)
     }
 }
+
+@Suite("Disk image source")
+struct DiskImageSourceTests {
+    @Test func coversExactlyTheRequiredFiles() {
+        #expect(Set(DiskImageSource.files.map(\.name)) == Set(DiskImageFolderCheck.requiredFiles))
+        for file in DiskImageSource.files {
+            #expect(file.url.scheme == "https")
+            #expect(file.sha256.count == 64)
+            #expect(file.bytes > 0)
+        }
+    }
+
+    #if canImport(CryptoKit)
+    @Test func digestMatchesKnownValue() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("digest-\(UUID().uuidString)")
+        try Data("abc".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(try FileDigest.sha256Hex(of: url) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    }
+    #endif
+}
