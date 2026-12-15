@@ -21,13 +21,10 @@ struct AppIconChoice {
     let preview: String?
 
     static let all: [AppIconChoice] = [
-        AppIconChoice(name: nil, title: "Ghosted", detail: "The default icon.", preview: nil),
+        AppIconChoice(name: nil, title: "Ghosted", detail: "The original Ghosted icon.", preview: nil),
         AppIconChoice(name: "Atlas", title: "Atlas", detail: "A folded paper map with a pin.", preview: "AtlasIcon"),
         AppIconChoice(name: "Grid", title: "Grid", detail: "A navy street grid with a pin.", preview: "GridIcon"),
-        AppIconChoice(name: "Route", title: "Route", detail: "A winding route between two stops.", preview: "RouteIcon"),
         AppIconChoice(name: "Prism", title: "Prism", detail: "A colour-sweep pin.", preview: "PrismIcon"),
-        AppIconChoice(name: "Roads", title: "Roads", detail: "Pastel map blocks and a blue arrow.", preview: "RoadsIcon"),
-        AppIconChoice(name: "Folded", title: "Folded", detail: "A folded map with a red pin.", preview: "FoldedIcon"),
         AppIconChoice(name: "Sky", title: "Sky", detail: "A white pin on cyan.", preview: "SkyIcon"),
     ]
 
@@ -39,8 +36,11 @@ struct AppIconChoice {
     }
 
     var image: UIImage {
-        let file = preview ?? Self.primaryPreviewName
-        if let file, let image = UIImage(named: file) { return Self.rounded(image) }
+        // The default's artwork lives in the asset catalog; iOS exposes it as "AppIcon60x60".
+        let files = preview.map { [$0] } ?? [Self.primaryPreviewName, "AppIcon60x60"].compactMap { $0 }
+        for file in files {
+            if let image = UIImage(named: file) { return Self.rounded(image) }
+        }
         return Tile.image("eye.slash.fill", Theme.route, size: 60)
     }
 

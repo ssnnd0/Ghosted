@@ -89,24 +89,6 @@ def grid():
     return img
 
 
-def route():
-    img = gradient((20, 184, 166), (79, 70, 229), diagonal=True)
-    d = ImageDraw.Draw(img)
-    path = []
-    for i in range(0, 101):
-        t = i / 100
-        x = 420 + 1200 * t
-        y = 1500 - 1000 * t + 330 * math.sin(t * math.pi * 2.2)
-        path.append((x, y))
-    thick(d, path, 150, (255, 255, 255))
-    sx, sy = path[0]
-    d.ellipse([sx - 130, sy - 130, sx + 130, sy + 130], fill=(255, 255, 255))
-    d.ellipse([sx - 62, sy - 62, sx + 62, sy + 62], fill=(20, 184, 166))
-    ex, ey = path[-1]
-    d.ellipse([ex - 150, ey - 150, ex + 150, ey + 150], fill=(255, 255, 255))
-    d.ellipse([ex - 70, ey - 70, ex + 70, ey + 70], fill=(79, 70, 229))
-    return img
-
 
 def conic(cx, cy, stops, size=S):
     """Angular gradient: stops is [(degrees, (r,g,b)), ...] sorted, wrapping around."""
@@ -147,44 +129,6 @@ def prism():
     return img
 
 
-def roads():
-    """Pastel blocks, a sweeping road and a blue arrow badge in the lower right."""
-    img = Image.new("RGB", (S, S), (246, 241, 226))
-    d = ImageDraw.Draw(img)
-    d.polygon([(0, 0), (1100, 0), (700, 760), (0, 520)], fill=(168, 222, 150))        # green
-    d.polygon([(0, 1250), (640, 1020), (860, S), (0, S)], fill=(248, 178, 206))       # pink
-    d.ellipse([1500, 180, 1980, 640], fill=(168, 222, 150))
-    curve = []
-    for i in range(0, 101):
-        t = i / 100
-        curve.append((60 + 1930 * t, 1750 - 1450 * t - 520 * math.sin(t * math.pi)))
-    thick(d, curve, 230, (255, 255, 255))
-    thick(d, curve, 150, (255, 212, 90))
-    # Blue badge with a white navigation arrow.
-    bx, by, br = 1380, 1380, 330
-    d.ellipse([bx - br - 24, by - br - 24, bx + br + 24, by + br + 24], fill=(255, 255, 255))
-    d.ellipse([bx - br, by - br, bx + br, by + br], fill=(36, 128, 245))
-    d.polygon([(bx, by - 210), (bx + 150, by + 170), (bx, by + 70), (bx - 150, by + 170)], fill=(255, 255, 255))
-    return img
-
-
-def folded():
-    """Three folded panels, each a different tone, with orange roads and a red pin."""
-    img = Image.new("RGB", (S, S), (255, 255, 255))
-    d = ImageDraw.Draw(img)
-    third = S // 3
-    tones = [(70, 150, 235), (118, 188, 90), (36, 120, 215)]
-    for i, tone in enumerate(tones):
-        top = 260 if i % 2 == 0 else 120
-        bottom = S - 120 if i % 2 == 0 else S - 260
-        d.polygon([(i * third, top), ((i + 1) * third, 120 if i % 2 == 0 else 260),
-                   ((i + 1) * third, S - 260 if i % 2 == 0 else S - 120), (i * third, bottom)], fill=tone)
-    d.rectangle([0, 0, S, 120], fill=(236, 240, 246))
-    d.rectangle([0, S - 120, S, S], fill=(236, 240, 246))
-    thick(d, [(120, 1500), (700, 1100), (1200, 1250), (1900, 640)], 110, (255, 176, 36))
-    thick(d, [(500, 300), (560, 1700)], 70, (255, 176, 36))
-    pin(d, 1050, 720, 270, (240, 66, 53), (240, 240, 240))
-    return img
 
 
 def cyan():
@@ -196,8 +140,7 @@ def cyan():
     return img
 
 
-ICONS = {"AtlasIcon": atlas, "GridIcon": grid, "RouteIcon": route, "PrismIcon": prism,
-         "RoadsIcon": roads, "FoldedIcon": folded, "SkyIcon": cyan}
+ICONS = {"AtlasIcon": atlas, "GridIcon": grid, "PrismIcon": prism, "SkyIcon": cyan}
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)

@@ -77,14 +77,8 @@
         9E00000000000006 /* AtlasIcon@3x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000006 /* AtlasIcon@3x.png */; };
         9E00000000000007 /* GridIcon@2x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000007 /* GridIcon@2x.png */; };
         9E00000000000008 /* GridIcon@3x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000008 /* GridIcon@3x.png */; };
-        9E00000000000009 /* RouteIcon@2x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000009 /* RouteIcon@2x.png */; };
-        9E0000000000000A /* RouteIcon@3x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F0000000000000A /* RouteIcon@3x.png */; };
         9E00000000000040 /* PrismIcon@2x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000040 /* PrismIcon@2x.png */; };
         9E00000000000041 /* PrismIcon@3x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000041 /* PrismIcon@3x.png */; };
-        9E00000000000042 /* RoadsIcon@2x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000042 /* RoadsIcon@2x.png */; };
-        9E00000000000043 /* RoadsIcon@3x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000043 /* RoadsIcon@3x.png */; };
-        9E00000000000044 /* FoldedIcon@2x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000044 /* FoldedIcon@2x.png */; };
-        9E00000000000045 /* FoldedIcon@3x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000045 /* FoldedIcon@3x.png */; };
         9E00000000000046 /* SkyIcon@2x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000046 /* SkyIcon@2x.png */; };
         9E00000000000047 /* SkyIcon@3x.png in Resources */ = { isa = PBXBuildFile; fileRef = 9F00000000000047 /* SkyIcon@3x.png */; };
         /* End PBXBuildFile section */
@@ -163,14 +157,8 @@
         9F00000000000006 /* AtlasIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/AtlasIcon@3x.png"; sourceTree = "<group>"; };
         9F00000000000007 /* GridIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/GridIcon@2x.png"; sourceTree = "<group>"; };
         9F00000000000008 /* GridIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/GridIcon@3x.png"; sourceTree = "<group>"; };
-        9F00000000000009 /* RouteIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/RouteIcon@2x.png"; sourceTree = "<group>"; };
-        9F0000000000000A /* RouteIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/RouteIcon@3x.png"; sourceTree = "<group>"; };
         9F00000000000040 /* PrismIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/PrismIcon@2x.png"; sourceTree = "<group>"; };
         9F00000000000041 /* PrismIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/PrismIcon@3x.png"; sourceTree = "<group>"; };
-        9F00000000000042 /* RoadsIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/RoadsIcon@2x.png"; sourceTree = "<group>"; };
-        9F00000000000043 /* RoadsIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/RoadsIcon@3x.png"; sourceTree = "<group>"; };
-        9F00000000000044 /* FoldedIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/FoldedIcon@2x.png"; sourceTree = "<group>"; };
-        9F00000000000045 /* FoldedIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/FoldedIcon@3x.png"; sourceTree = "<group>"; };
         9F00000000000046 /* SkyIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/SkyIcon@2x.png"; sourceTree = "<group>"; };
         9F00000000000047 /* SkyIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/SkyIcon@3x.png"; sourceTree = "<group>"; };
         /* End PBXFileReference section */
@@ -194,7 +182,7 @@
 
         /* Begin PBXGroup section */
         3000000000000000 /* GhostedCoreGroup */ = { isa = PBXGroup; children = (1700000000000000, 1800000000000000, 1900000000000000, 1A00000000000000, 1B00000000000000, 1C00000000000000, 3B00000000000001, 3D00000000000001, 3D00000000000002, 3D00000000000003, 3D00000000000004, 3D00000000000005, 3D00000000000030, 3D00000000000031, 3D00000000000006, 3D00000000000007, 3D00000000000008, 3D00000000000009, 3D00000000000020, 3D00000000000021, 3D00000000000023, 3D00000000000024, 9D00000000000001, 9D00000000000002, 9F00000000000001, 9F00000000000060, 3D00000000000028); name = GhostedCore; path = Sources/GhostedCore; sourceTree = "<group>"; };
-        3200000000000000 /* GhostedResources */ = { isa = PBXGroup; children = (1300000000000000, 1400000000000000, 1500000000000000, 9F00000000000005, 9F00000000000006, 9F00000000000007, 9F00000000000008, 9F00000000000009, 9F0000000000000A, 9F00000000000040, 9F00000000000041, 9F00000000000042, 9F00000000000043, 9F00000000000044, 9F00000000000045, 9F00000000000046, 9F00000000000047); name = Ghosted; path = Ghosted; sourceTree = "<group>"; };
+        3200000000000000 /* GhostedResources */ = { isa = PBXGroup; children = (1300000000000000, 1400000000000000, 1500000000000000, 9F00000000000005, 9F00000000000006, 9F00000000000007, 9F00000000000008, 9F00000000000040, 9F00000000000041, 9F00000000000046, 9F00000000000047); name = Ghosted; path = Ghosted; sourceTree = "<group>"; };
         3300000000000000 /* Root */ = { isa = PBXGroup; children = (3000000000000000, 3400000000000000, 3900000000000000, 3B00000000000000, 4A00000000000000, 3200000000000000); sourceTree = "<group>"; };
         3400000000000000 /* AppSharedGroup */ = { isa = PBXGroup; children = (1F00000000000000, 1200000000000000, 3800000000000000, 3A00000000000000, 3B00000000000002, 9D00000000000010, 9D00000000000011, 9D00000000000012, 9D00000000000013, 9D00000000000014, 9D00000000000015, 9D00000000000016, 9D00000000000017, 9D00000000000018, 9D00000000000019, 9D0000000000001A, 9D0000000000001B, 9D0000000000001C, 9D0000000000001D, 9F00000000000002, 9F00000000000003, 9F00000000000004, 9F000000000000A0, 9F000000000000A1, 3D00000000000025, 3D00000000000026, 9F00000000000061); name = Ghosted; path = Sources/Ghosted; sourceTree = "<group>"; };
         3900000000000000 /* SpoofingGroup */ = { isa = PBXGroup; children = (2E00000000000000, 2F00000000000000, 3600000000000000, 3B00000000000003, 3B00000000000004, 3D00000000000022, 3D00000000000027); name = Spoofing; path = Sources/Spoofing; sourceTree = "<group>"; };
@@ -252,7 +240,7 @@
         /* End PBXProject section */
 
         /* Begin PBXResourcesBuildPhase section */
-        6200000000000000 /* Resources */ = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (0300000000000000, 0500000000000000, 9E00000000000005, 9E00000000000006, 9E00000000000007, 9E00000000000008, 9E00000000000009, 9E0000000000000A, 9E00000000000040, 9E00000000000041, 9E00000000000042, 9E00000000000043, 9E00000000000044, 9E00000000000045, 9E00000000000046, 9E00000000000047); runOnlyForDeploymentPostprocessing = 0; };
+        6200000000000000 /* Resources */ = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (0300000000000000, 0500000000000000, 9E00000000000005, 9E00000000000006, 9E00000000000007, 9E00000000000008, 9E00000000000040, 9E00000000000041, 9E00000000000046, 9E00000000000047); runOnlyForDeploymentPostprocessing = 0; };
         /* End PBXResourcesBuildPhase section */
 
         /* Begin PBXSourcesBuildPhase section */

@@ -12,7 +12,8 @@ exposes an app-name field, set it there and reinstall. Reinstalling with the sam
 saved places and settings.
 
 ## Icons
-The alternate icons in `Ghosted/AlternateIcons` are the artwork the app's owner chose: Atlas,
-Grid, Route, Prism, Roads, Folded and Sky. Real Google Maps, Apple Maps or Waze logos are not
+The picker offers the original Ghosted icon (the default, from the asset catalog) and four
+alternates in `Ghosted/AlternateIcons`: Atlas, Grid, Prism and Sky. Route, Roads and Folded were
+removed on request. Real Google Maps, Apple Maps or Waze logos are not
 bundled; they are those companies' trademarks.
 Icons added by a build other than the Xcode project aren't included (xtool builds don't bundle them).
