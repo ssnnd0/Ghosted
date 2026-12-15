@@ -285,7 +285,7 @@ actor LocalSpoofingManager {
 
     private func networkChanged() async {
         guard state == .ready else { return }
-        let reachable = await probeLoopback(timeout: 2)
+        let reachable = await probeLoopback(timeout: 2).reached
         if !reachable { try? await recover() }
     }
 
@@ -331,8 +331,8 @@ actor LocalSpoofingManager {
                     once.run { cont.resume(returning: (false, "connection failed: \(error)")) }
                 case .cancelled:
                     once.run { cont.resume(returning: (false, lastState.text)) }
-                case .waiting(let error):
-                    lastState.text = "waiting: \(error)"      // no route yet; the timeout decides
+                case .waiting:
+                    lastState.text = "waiting (no route yet)"      // the timeout decides
                 case .preparing:
                     lastState.text = "preparing (SYN sent, no answer)"
                 default:
