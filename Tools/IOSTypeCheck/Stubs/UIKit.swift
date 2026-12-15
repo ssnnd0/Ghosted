@@ -99,6 +99,7 @@ public struct UIColor: Sendable {
     public static let clear = UIColor()
     public static let systemPink = UIColor()
     public static let systemTeal = UIColor()
+    public static let systemPurple = UIColor()
     public static let systemGroupedBackground = UIColor()
     public func setFill() {}
     public var cgColor: CGColor { CGColor() }
@@ -668,6 +669,7 @@ open class UIViewController: UIResponder {
     public required init?(coder: NSCoder) { fatalError() }
     open func viewDidLoad() {}
     open func viewWillAppear(_ animated: Bool) {}
+    open func viewDidAppear(_ animated: Bool) {}
     open func viewWillDisappear(_ animated: Bool) {}
     open func viewDidLayoutSubviews() {}
     open func loadViewIfNeeded() {}
@@ -711,6 +713,8 @@ open class UIAlertController: UIViewController {
     public init(title: String?, message: String?, preferredStyle: Style) { super.init(nibName: nil, bundle: nil) }
     public required init?(coder: NSCoder) { fatalError() }
     open func addAction(_ action: UIAlertAction) {}
+    open var textFields: [UITextField]? { nil }
+    open func addTextField(configurationHandler: (@MainActor (UITextField) -> Void)? = nil) {}
 }
 
 open class UIActivityViewController: UIViewController {

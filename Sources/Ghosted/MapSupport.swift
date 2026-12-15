@@ -40,6 +40,30 @@ final class CameraAnnotation: NSObject, MKAnnotation {
     }
 }
 
+/// A saved pin on the map.
+final class PinAnnotation: NSObject, MKAnnotation {
+    let place: SavedLocation
+    let coordinate: CLLocationCoordinate2D
+    let title: String?
+
+    init(_ place: SavedLocation) {
+        self.place = place
+        coordinate = place.coordinate.cl
+        title = place.name
+        super.init()
+    }
+}
+
+/// The phone's real position. One instance lives on the map and is moved, not replaced.
+final class RealLocationAnnotation: MKPointAnnotation {
+    var isLive = true
+
+    override init() {
+        super.init()
+        title = "Your real location"
+    }
+}
+
 /// The time bubble Google-style on each route option ("22 min · 1 camera").
 final class RouteBubbleAnnotation: NSObject, MKAnnotation {
     let kind: RouteOptionKind
@@ -60,6 +84,8 @@ enum MapStyle {
     static let cameraReuse = "camera"
     static let bubbleReuse = "bubble"
     static let positionReuse = "position"
+    static let pinReuse = "pin"
+    static let realReuse = "real"
     /// Title of the simulated-position annotation in Drive mode.
     static let positionTitle = "Simulated position"
 
@@ -77,6 +103,8 @@ enum MapStyle {
         map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: cameraReuse)
         map.register(RouteBubbleView.self, forAnnotationViewWithReuseIdentifier: bubbleReuse)
         map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: positionReuse)
+        map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: pinReuse)
+        map.register(RealLocationView.self, forAnnotationViewWithReuseIdentifier: realReuse)
     }
 
     /// Polylines are tagged through `title`: the option kind's raw value, or "drive".
@@ -141,14 +169,43 @@ enum MapStyle {
         if let point = annotation as? MKPointAnnotation, point.title == positionTitle {
             let v = map.dequeueReusableAnnotationView(withIdentifier: positionReuse, for: annotation)
             if let marker = v as? MKMarkerAnnotationView {
-                marker.markerTintColor = Theme.route
+                marker.markerTintColor = Theme.simulated
                 marker.glyphImage = UIImage(systemName: "location.north.fill")
                 marker.displayPriority = .required
                 marker.titleVisibility = .hidden
             }
+            v.accessibilityLabel = "Simulated location"
+            return v
+        }
+        if let pin = annotation as? PinAnnotation {
+            let v = map.dequeueReusableAnnotationView(withIdentifier: pinReuse, for: pin)
+            if let marker = v as? MKMarkerAnnotationView {
+                marker.markerTintColor = pinColor(pin.place.resolvedKind)
+                marker.glyphImage = UIImage(systemName: pin.place.resolvedKind.symbol)
+                marker.displayPriority = .defaultHigh
+                marker.titleVisibility = .adaptive
+                marker.subtitleVisibility = .hidden
+            }
+            v.accessibilityLabel = "\(pin.place.resolvedKind.title): \(pin.place.name)"
+            return v
+        }
+        if let real = annotation as? RealLocationAnnotation {
+            let v = map.dequeueReusableAnnotationView(withIdentifier: realReuse, for: real)
+            (v as? RealLocationView)?.configure(live: real.isLive)
             return v
         }
         return nil
+    }
+
+    static func pinColor(_ kind: PinKind) -> UIColor {
+        switch kind {
+        case .home: return .systemGreen
+        case .work: return .systemTeal
+        case .favourite: return .systemOrange
+        case .food: return .systemPink
+        case .nature: return .systemGreen
+        case .pin: return .systemRed
+        }
     }
 
     /// Up to `limit` cameras inside the visible region, for pins. A national export can hold
@@ -220,4 +277,33 @@ final class RouteBubbleView: MKAnnotationView {
         accessibilityLabel = "\(bubble.kind.title) route, \(bubble.text)"
     }
 }
+
+/// The real-position dot: system blue with a white ring while live, a hollow ring once the
+/// fix is old because a simulation took over.
+final class RealLocationView: MKAnnotationView {
+    private let dot = UIView()
+
+    override init(annotation: (any MKAnnotation)?, reuseIdentifier: String?) {
+        super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
+        frame = CGRect(x: 0, y: 0, width: 24, height: 24)
+        dot.frame = bounds
+        dot.layer.cornerRadius = 12
+        dot.layer.borderWidth = 3
+        addSubview(dot)
+        displayPriority = .required
+        collisionMode = .circle
+        isAccessibilityElement = true
+        configure(live: true)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func configure(live: Bool) {
+        dot.backgroundColor = live ? .systemBlue : UIColor.systemBlue.withAlphaComponent(0.25)
+        dot.layer.borderColor = (live ? UIColor.white : UIColor.systemBlue).cgColor
+        accessibilityLabel = live ? "Your real location" : "Your real location, last known"
+    }
+}
+
 #endif

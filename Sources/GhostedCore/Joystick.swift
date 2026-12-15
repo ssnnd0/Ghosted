@@ -7,7 +7,7 @@
 import Foundation
 
 public enum TravelMode: String, CaseIterable, Sendable, Codable {
-    case walking, running, cycling, driving
+    case walking, running, cycling, driving, flying
 
     /// Typical speed in m/s at full stick deflection.
     public var speed: Double {
@@ -16,6 +16,7 @@ public enum TravelMode: String, CaseIterable, Sendable, Codable {
         case .running: return 3.0
         case .cycling: return 5.5
         case .driving: return 13.4
+        case .flying: return 100
         }
     }
 
@@ -37,6 +38,12 @@ public enum TravelMode: String, CaseIterable, Sendable, Codable {
                                    speedNoiseSD: 0.4, lateralNoiseSD: 1.2)
         case .driving:
             return MovementProfile()
+        case .flying:
+            // A straight line has no signals or corners: cruise at a steady speed with a gentle
+            // wobble, accelerate quickly and never slow for a "turn".
+            return MovementProfile(cruiseSpeed: speed, maxAccel: 10, comfortableDecel: 10,
+                                   stopsPerKm: 0, turnSpeed: speed, turnAngleThreshold: 181,
+                                   speedNoiseSD: 1.5, lateralNoiseSD: 0)
         }
     }
 }
