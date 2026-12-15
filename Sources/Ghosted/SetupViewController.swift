@@ -33,6 +33,12 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
     private var checks: [RuntimeContractCheck] = []
     private var showRequirements = false
 
+    /// The full text of the last connection failure, if the device session is currently failed.
+    private var failureText: String? {
+        if case .failed(let why) = model.session.phase { return why }
+        return nil
+    }
+
     private var privacyLines: [(symbol: String, title: String, detail: String)] {
         [
             ("person.crop.circle.badge.xmark", "No account", "\(AppName.current) has no sign-in and no analytics."),
@@ -113,7 +119,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch Section(rawValue: section) {
-        case .device: return 1
+        case .device: return failureText == nil ? 1 : 2
         case .requirements: return 1 + (showRequirements ? checks.count : 0)
         case .cameras: return 2
         case .driving: return DrivingRow.allCases.count
@@ -138,6 +144,13 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         cell.accessibilityTraits = .none
 
         switch Section(rawValue: indexPath.section) {
+        case .device where indexPath.row == 1:
+            content.text = "Copy error details"
+            content.secondaryText = "Paste it into a message to get help."
+            content.textProperties.color = Theme.route
+            content.image = Tile.image("doc.on.doc", .systemGray)
+            cell.selectionStyle = .default
+            cell.accessibilityTraits = .button
         case .device:
             configureDevice(cell, &content)
         case .requirements:
@@ -349,6 +362,11 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         switch Section(rawValue: indexPath.section) {
+        case .device where indexPath.row == 1:
+            if let text = failureText {
+                UIPasteboard.general.string = text
+                Toast.show("Copied", symbol: "doc.on.doc", in: view)
+            }
         case .device:
             navigationController?.pushViewController(ConnectGuideViewController(model: model), animated: true)
         case .requirements where indexPath.row == 0:
