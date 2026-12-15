@@ -310,8 +310,20 @@ actor LocalSpoofingManager {
             try await Task.sleep(for: .milliseconds(500))
         }
         let tunnel = config.tunnelDiagnostics?() ?? "no tunnel info"
+        let wifi = await wifiState()
         throw SpoofError.loopbackVPNDown(
-            "TCP to \(config.loopbackHost):\(config.loopbackProbePort) — \(lastProbe); \(tunnel)")
+            "TCP to \(config.loopbackHost):\(config.loopbackProbePort) — \(lastProbe); \(tunnel); \(wifi)")
+    }
+
+    /// Whether the phone is on Wi-Fi right now. The device's own services are only reachable through the
+    /// loopback tunnel while Wi-Fi is up, so the failure message says which it is instead of guessing.
+    private nonisolated func wifiState() async -> String {
+        let monitor = NWPathMonitor()
+        monitor.start(queue: DispatchQueue(label: "ghosted.wifi"))
+        try? await Task.sleep(for: .milliseconds(300))
+        let onWiFi = monitor.currentPath.usesInterfaceType(.wifi)
+        monitor.cancel()
+        return onWiFi ? "Wi-Fi: connected" : "Wi-Fi: NOT connected (turn Wi-Fi on; no internet needed)"
     }
 
     /// TCP connect to the loopback address. With the VPN off this just times out.
