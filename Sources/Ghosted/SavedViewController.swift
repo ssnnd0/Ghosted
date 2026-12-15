@@ -1,0 +1,219 @@
+// Saved pins and favourite paths. iOS-only.
+
+#if os(iOS)
+import UIKit
+import UniformTypeIdentifiers
+import GhostedCore
+
+/// Two lists in one table: pins (single places) and paths (saved routes). Tapping a row offers
+/// the ways to use it; the map screen does the actual moving.
+@MainActor
+final class SavedViewController: UITableViewController, UIDocumentPickerDelegate {
+
+    enum Action {
+        /// Move to a pin in the given mode.
+        case go(LocationMode, Coordinate, label: String)
+        /// Replay a saved path in the given mode.
+        case replay(SavedRoute, LocationMode)
+    }
+
+    private enum Section: Int, CaseIterable { case pins, paths }
+
+    private let model: AppModel
+    private let onAction: (Action) -> Void
+    private var pins: [SavedLocation] = []
+    private var paths: [SavedRoute] = []
+    /// Set when some saved path files could not be read, so an empty list is not mistaken for none saved.
+    private var readWarning: String?
+
+    init(model: AppModel, onAction: @escaping (Action) -> Void) {
+        self.model = model
+        self.onAction = onAction
+        super.init(style: .insetGrouped)
+        title = "Saved"
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        navigationController?.navigationBar.prefersLargeTitles = true
+        navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in
+            self?.dismiss(animated: true)
+        })
+        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
+        reload()
+        model.observePlaces(self) { [weak self] in self?.reload() }
+    }
+
+    private func reload() {
+        pins = model.places.nearest(to: model.currentOrigin)
+        paths = model.paths.allOrEmpty().sorted { $0.createdAt > $1.createdAt }
+        readWarning = model.paths.lastReadWarning
+        tableView.reloadData()
+    }
+
+    // MARK: Table
+
+    override func numberOfSections(in tableView: UITableView) -> Int { Section.allCases.count }
+
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        Section(rawValue: section) == .pins ? "Pins" : "Favourite paths"
+    }
+
+    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        switch Section(rawValue: section) {
+        case .pins:
+            return pins.isEmpty ? "Touch and hold the map to drop a pin, then save it." : nil
+        default:
+            if let readWarning { return readWarning }
+            return paths.isEmpty
+                ? "Plan a route and tap the bookmark to keep it, or import a GPX track."
+                : "Replaying starts at the path's first point."
+        }
+    }
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        Section(rawValue: section) == .pins ? pins.count : paths.count + 1   // +1: import row
+    }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
+        var content = UIListContentConfiguration.subtitleCell()
+        content.textProperties.font = Theme.font(.footnote, .medium)
+        content.secondaryTextProperties.font = Theme.font(.caption1)
+        content.secondaryTextProperties.color = .secondaryLabel
+        content.imageToTextPadding = 12
+        cell.accessoryView = nil
+        cell.accessoryType = .none
+        cell.selectionStyle = .default
+        cell.accessibilityTraits = .button
+
+        if Section(rawValue: indexPath.section) == .pins {
+            let pin = pins[indexPath.row]
+            content.text = pin.name
+            content.secondaryText = "\(pin.resolvedKind.title) · \(Format.coordinate(pin.coordinate))"
+            content.image = UIImage(systemName: pin.resolvedKind.symbol)
+            content.imageProperties.tintColor = MapStyle.pinColor(pin.resolvedKind)
+        } else if indexPath.row < paths.count {
+            let path = paths[indexPath.row]
+            content.text = path.name
+            let mode = path.mode.flatMap(LocationMode.init(rawValue:))
+            content.secondaryText = [mode?.title, path.summary].compactMap { $0 }.joined(separator: " · ")
+            content.image = UIImage(systemName: mode?.symbol ?? "point.topleft.down.to.point.bottomright.curvepath")
+            content.imageProperties.tintColor = Theme.route
+        } else {
+            content.text = "Import a GPX file…"
+            content.secondaryText = "Track, route or waypoints"
+            content.image = UIImage(systemName: "square.and.arrow.down")
+            content.imageProperties.tintColor = Theme.route
+        }
+        cell.contentConfiguration = content
+        return cell
+    }
+
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        if Section(rawValue: indexPath.section) == .pins {
+            presentPinMenu(pins[indexPath.row])
+        } else if indexPath.row < paths.count {
+            presentPathMenu(paths[indexPath.row])
+        } else {
+            let types: [UTType] = [UTType(filenameExtension: "gpx") ?? .xml, .xml]
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+            picker.delegate = self
+            present(picker, animated: true)
+        }
+    }
+
+    // MARK: Menus
+
+    private func presentPinMenu(_ pin: SavedLocation) {
+        let sheet = UIAlertController(title: pin.name, message: Format.coordinate(pin.coordinate),
+                                      preferredStyle: .actionSheet)
+        for mode in LocationMode.allCases {
+            sheet.addAction(UIAlertAction(title: "\(mode.title) here", style: .default) { [weak self] _ in
+                self?.dismiss(animated: true) { self?.onAction(.go(mode, pin.coordinate, label: pin.name)) }
+            })
+        }
+        sheet.addAction(UIAlertAction(title: "Change icon…", style: .default) { [weak self] _ in
+            self?.presentKindMenu(pin)
+        })
+        sheet.addAction(UIAlertAction(title: "Delete pin", style: .destructive) { [weak self] _ in
+            self?.model.deletePlace(id: pin.id)
+        })
+        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        present(sheet, animated: true)
+    }
+
+    private func presentKindMenu(_ pin: SavedLocation) {
+        let sheet = UIAlertController(title: "Icon for \(pin.name)", message: nil, preferredStyle: .actionSheet)
+        for kind in PinKind.allCases {
+            sheet.addAction(UIAlertAction(title: kind.title, style: .default) { [weak self] _ in
+                self?.model.setKind(kind, forPlace: pin.id)
+            })
+        }
+        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        present(sheet, animated: true)
+    }
+
+    private func presentPathMenu(_ path: SavedRoute) {
+        let saved = path.mode.flatMap(LocationMode.init(rawValue:))
+        let sheet = UIAlertController(title: path.name, message: path.summary, preferredStyle: .actionSheet)
+        // The mode it was saved with comes first; any path can be replayed at any pace.
+        let all: [LocationMode] = [.walk, .drive, .fly]
+        let modes = saved.map { first in [first] + all.filter { $0 != first } } ?? all
+        for mode in modes {
+            let suffix = mode == saved ? " (saved)" : ""
+            sheet.addAction(UIAlertAction(title: "Replay: \(mode.title)\(suffix)", style: .default) { [weak self] _ in
+                self?.dismiss(animated: true) { self?.onAction(.replay(path, mode)) }
+            })
+        }
+        sheet.addAction(UIAlertAction(title: "Delete path", style: .destructive) { [weak self] _ in
+            do {
+                try self?.model.deletePath(named: path.name)
+            } catch {
+                self?.showError("Couldn't delete the path", error)
+            }
+        })
+        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        present(sheet, animated: true)
+    }
+
+    // MARK: GPX import
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else { return }
+        let sheet = UIAlertController(title: "Replay this track as…",
+                                      message: "A GPX file doesn't say how it was travelled.",
+                                      preferredStyle: .actionSheet)
+        for mode in [LocationMode.walk, .drive, .fly] {
+            sheet.addAction(UIAlertAction(title: mode.title, style: .default) { [weak self] _ in
+                self?.importGPX(url, as: mode)
+            })
+        }
+        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        present(sheet, animated: true)
+    }
+
+    private func importGPX(_ url: URL, as mode: LocationMode) {
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let name = try await self.model.importGPX(from: url, mode: mode)
+                Toast.show("Saved “\(name)”", in: self.view)
+            } catch {
+                self.showError("Couldn't import the file", error)
+            }
+        }
+    }
+
+    private func showError(_ title: String, _ error: Error) {
+        let message = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
+    }
+}
+#endif

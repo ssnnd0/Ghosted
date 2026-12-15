@@ -49,9 +49,12 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     private var firstFix = true
     private var alertHideTask: Task<Void, Never>?
 
-    init(model: AppModel, option: ScoredRoute) {
+    private let mode: LocationMode
+
+    init(model: AppModel, option: ScoredRoute, mode: LocationMode = .drive) {
         self.model = model
         self.option = option
+        self.mode = mode
         self.total = max(RoutePath(option.candidate.polyline).length, 1)
         self.multiplier = model.settings.speedMultiplier
         super.init(nibName: nil, bundle: nil)
@@ -292,7 +295,15 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
 
     /// Heading-up, tilted camera that follows the simulated position.
     private func follow(_ coordinate: Coordinate, heading: Double, animated: Bool) {
-        let camera = MKMapCamera(lookingAtCenter: coordinate.cl, fromDistance: 700, pitch: 60, heading: heading)
+        // Closer on foot, higher in the air.
+        let (distance, pitch): (Double, Double) = {
+            switch mode {
+            case .walk: return (250, 60)
+            case .fly: return (6000, 35)
+            default: return (700, 60)
+            }
+        }()
+        let camera = MKMapCamera(lookingAtCenter: coordinate.cl, fromDistance: distance, pitch: pitch, heading: heading)
         if animated && !UIAccessibility.isReduceMotionEnabled {
             UIView.animate(withDuration: 1, delay: 0, options: [.curveLinear, .beginFromCurrentState],
                            animations: { self.map.camera = camera }, completion: nil)
@@ -395,11 +406,11 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     }
 
     private func confirmEnd() {
-        let sheet = UIAlertController(title: "End drive?",
+        let sheet = UIAlertController(title: "End \(mode.title.lowercased())?",
                                       message: "Ghosted stops simulating and your real location comes back.",
                                       preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "End Drive", style: .destructive) { [weak self] _ in self?.end() })
-        sheet.addAction(UIAlertAction(title: "Keep Driving", style: .cancel))
+        sheet.addAction(UIAlertAction(title: "End \(mode.title)", style: .destructive) { [weak self] _ in self?.end() })
+        sheet.addAction(UIAlertAction(title: "Keep going", style: .cancel))
         sheet.popoverPresentationController?.sourceView = endButton
         sheet.popoverPresentationController?.sourceRect = endButton.bounds
         present(sheet, animated: true)

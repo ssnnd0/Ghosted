@@ -85,7 +85,8 @@ public struct MovementSimulator: Sendable {
     public mutating func step(dt totalDt: Double) -> MovementUpdate {
         guard path.length > 5 else {
             finished = true
-            return MovementUpdate(coordinate: path.points.first ?? Coordinate(latitude: 0, longitude: 0),
+            // A very short path is already at its end: report the destination.
+            return MovementUpdate(coordinate: path.points.last ?? Coordinate(latitude: 0, longitude: 0),
                                   speed: 0, bearing: 0, distanceRemaining: 0, finished: true)
         }
 
@@ -97,7 +98,9 @@ public struct MovementSimulator: Sendable {
             speedNoise += -theta * speedNoise * dt
                         + profile.speedNoiseSD * (2 * theta).squareRoot() * dt.squareRoot() * rng.gaussian()
 
-            var target = max(2, profile.cruiseSpeed + speedNoise)
+            // A floor keeps the simulator moving, but never above a slow profile's own pace
+            // (walking cruises at 1.4 m/s).
+            var target = max(min(2, profile.cruiseSpeed * 0.5), profile.cruiseSpeed + speedNoise)
             if let e = events.first {
                 let room = max(0, e.s - s - 2)
                 target = min(target, (e.targetSpeed * e.targetSpeed + 2 * profile.comfortableDecel * room).squareRoot())

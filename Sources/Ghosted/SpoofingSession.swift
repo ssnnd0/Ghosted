@@ -60,6 +60,23 @@ final class SpoofingSession {
     /// A drive ended on its own: arrival, or the stream failing for good.
     var onDriveEnded: (@MainActor (RouteStreamer.Ending) -> Void)?
 
+    /// Where the device is being told it is right now, or nil when the real location is in use.
+    /// Set before the first position is sent, so the real-location tracker freezes in time.
+    private(set) var simulatedPosition: Coordinate? {
+        didSet { if simulatedPosition != oldValue { onSimulatedChange?(simulatedPosition) } }
+    }
+    var onSimulatedChange: (@MainActor (Coordinate?) -> Void)?
+
+    /// Keeps the position alive after a teleport or an arrival.
+    private var holdTask: Task<Void, Never>?
+    /// Bumped by every operation that moves the position. A write that was already in flight when
+    /// a newer operation began must not claim the position afterwards.
+    private var operation = 0
+    /// How often a held position is re-sent, with a metre of drift, so it reads like a phone
+    /// standing still and a dropped tunnel is repaired by the manager within seconds.
+    static let holdInterval: Duration = .seconds(5)
+    static let holdDriftMeters = 1.5
+
     private let manager: LocalSpoofingManager
     private(set) var planner: RoutePlanner
     private var alerts: ProximityAlertManager?
@@ -131,10 +148,76 @@ final class SpoofingSession {
         try await planner.compare(from: origin, to: destination)
     }
 
-    /// Stream a route the user picked from the comparison.
-    func drive(option: ScoredRoute) {
-        drive(route: option.candidate.polyline)
+    /// Stream a route the user picked from the comparison, at the pace of `travel`.
+    func drive(option: ScoredRoute, travel: TravelMode = .driving) {
+        drive(route: option.candidate.polyline, profile: travel.profile)
         activeRoute = PlannedRoute(option: option)
+    }
+
+    /// Jump straight to `coordinate` and stay there. Throws if the device refuses the position;
+    /// nothing is left half-set in that case.
+    func teleport(to coordinate: Coordinate) async throws {
+        guard phase == .ready else { throw TeleportError.notConnected }
+        cancelHold()
+        streamer?.stop()
+        streamer = nil
+        activeRoute = nil
+        operation &+= 1
+        let mine = operation
+        let previous = simulatedPosition
+        simulatedPosition = coordinate
+        do {
+            try await manager.setLocation(coordinate)
+        } catch {
+            guard mine == operation else { throw error }
+            simulatedPosition = previous
+            if let previous { startHold(at: previous) }
+            throw error
+        }
+        // A newer teleport, drive or restore began while this write was in flight: it owns the
+        // position now.
+        guard mine == operation else { return }
+        alerts?.update(position: coordinate, heading: nil)
+        startHold(at: coordinate)
+    }
+
+    enum TeleportError: LocalizedError {
+        case notConnected
+        var errorDescription: String? { "The location service isn't connected yet." }
+    }
+
+    private func cancelHold() {
+        holdTask?.cancel()
+        holdTask = nil
+    }
+
+    private func startHold(at base: Coordinate) {
+        cancelHold()
+        let manager = self.manager
+        let mine = operation
+        holdTask = Task { [weak self] in
+            var failures = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.holdInterval)
+                if Task.isCancelled { break }
+                let drifted = Geo.destination(from: base, bearing: Double.random(in: 0..<360),
+                                              meters: Double.random(in: 0...Self.holdDriftMeters))
+                do {
+                    try await manager.setLocation(drifted)
+                    failures = 0
+                } catch {
+                    // The manager already tried to recover once. A few misses are tolerated;
+                    // a run of them means the phone may keep reporting an old position, so say so.
+                    failures += 1
+                    if failures >= 3 {
+                        if let self, mine == self.operation {
+                            self.phase = .failed("Lost the location service. The simulated position may be out of date.")
+                        }
+                        break
+                    }
+                }
+            }
+        }
     }
 
     /// Bring the device session up, then arm the background privileges.
@@ -153,6 +236,8 @@ final class SpoofingSession {
             keepAlive = keep
 
             phase = .ready
+            // A position retained from before a reconnect is held again.
+            if let held = simulatedPosition, streamer == nil { startHold(at: held) }
         } catch {
             // Don't leave a heartbeat running behind a failed start.
             await manager.stop()
@@ -185,8 +270,11 @@ final class SpoofingSession {
     ///
     /// Prefer `planAndDrive(from:to:)` — this takes an already-planned polyline and therefore
     /// performs no camera avoidance of its own.
-    func drive(route: [Coordinate]) {
+    func drive(route: [Coordinate], profile: MovementProfile = .init()) {
         streamer?.stop()          // the old Task would otherwise keep streaming
+        cancelHold()
+        operation &+= 1
+        if let first = route.first { simulatedPosition = first }
 
         let manager = self.manager
         let alerts = self.alerts
@@ -197,10 +285,17 @@ final class SpoofingSession {
             // here would silently disable that filter.
             await alerts?.update(position: update.coordinate, heading: update.bearing)
         }
-        streamer.onUpdate = { [weak self] update in self?.onProgress?(update) }
-        streamer.onEnded = { [weak self] ending in self?.onDriveEnded?(ending) }
+        streamer.onUpdate = { [weak self] update in
+            self?.simulatedPosition = update.coordinate
+            self?.onProgress?(update)
+        }
+        streamer.onEnded = { [weak self] ending in
+            // After arriving, keep holding the destination instead of letting the position go stale.
+            if case .finished = ending, let end = self?.simulatedPosition { self?.startHold(at: end) }
+            self?.onDriveEnded?(ending)
+        }
         self.streamer = streamer
-        streamer.start(polyline: route)
+        streamer.start(polyline: route, profile: profile)
     }
 
     /// Exposure of the route currently streaming, for a progress readout.
@@ -221,6 +316,8 @@ final class SpoofingSession {
     /// Stops the position stream but leaves the device session open. `stop()` tears everything
     /// down; this is what "end this drive" should call, so the session survives a re-plan.
     func stopStreaming() {
+        // Ending a drive early leaves the device where it stopped, so keep holding that spot.
+        if streamer?.isRunning == true, let here = simulatedPosition { startHold(at: here) }
         streamer?.stop()
         streamer = nil
         activeRoute = nil
@@ -228,12 +325,21 @@ final class SpoofingSession {
 
     /// Always call this when a trip ends — it clears the simulated position so every
     /// other app sees real GPS again.
-    func stop() async {
-        stopStreaming()
+    /// - Returns: whether the device confirmed that the simulated location was cleared.
+    @discardableResult
+    func stop() async -> Bool {
+        cancelHold()
+        operation &+= 1
+        streamer?.stop()
+        streamer = nil
+        activeRoute = nil
+        simulatedPosition = nil
         keepAlive?.stop()
         keepAlive = nil
-        await manager.stop()
+        // Leave `.ready` before the slow shutdown so a teleport tapped meanwhile is refused
+        // instead of racing it.
         phase = .idle
+        return await manager.stop()
     }
 
     private static func describe(_ error: Error) -> String {
