@@ -57,7 +57,9 @@ public enum OnboardingStep: Int, CaseIterable, Sendable {
         case .welcome:
             return ["You will need: this iPhone on iOS 17.4 or newer, a computer once (for the pairing file), "
                     + "and the WireGuard app from the App Store.",
-                    "Everything stays on this iPhone. Ghosted has no account and no analytics."]
+                    "Ghosted has no account and no analytics. Your pairing file, disk image and settings stay on this iPhone. "
+                    + "Looking up places and planning routes sends those searches and coordinates to the map and routing "
+                    + "services Ghosted uses."]
         case .developerMode:
             return ["Open Settings, then Privacy & Security.",
                     "Scroll to Developer Mode, turn it on, and restart the iPhone when asked.",
@@ -75,7 +77,7 @@ public enum OnboardingStep: Int, CaseIterable, Sendable {
         case .wireGuard:
             return ["Install WireGuard from the App Store.",
                     "Tap Share config below and open it in WireGuard to add the Ghosted tunnel.",
-                    "Switch to WireGuard and turn the tunnel on, then come back here. Ghosted stays alive while you "
+                    "Stay connected to Wi-Fi (the loopback needs it), switch to WireGuard and turn the tunnel on, then come back here. Ghosted stays alive while you "
                     + "switch."]
         case .background:
             return BackgroundLimits.lines

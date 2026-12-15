@@ -484,6 +484,7 @@ final class ConnectGuideViewController: UIViewController {
         stack.addArrangedSubview(tunnelLabel)
         stack.addArrangedSubview(Theme.button("Share WireGuard config", symbol: "square.and.arrow.up",
                                               kind: .tinted) { [weak self] in
+            try? self?.model.session.holdForTunnelSetup()
             self?.actions.shareWireGuardConfig()
         })
 
