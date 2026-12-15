@@ -10,4 +10,5 @@ public struct UTType: Hashable, Sendable {
     public static let json = UTType("public.json")
     public static let xml = UTType("public.xml")
     public static let data = UTType("public.data")
+    public static let folder = UTType("public.folder")
 }

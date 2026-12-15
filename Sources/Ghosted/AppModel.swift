@@ -360,7 +360,15 @@ final class AppModel {
     /// stays `.pending` rather than being marked ready optimistically.
     var contractOverrides: [String: RuntimeContractStatus] {
         var overrides: [String: RuntimeContractStatus] = [:]
-        if session.phase == .ready { overrides["background-mode"] = .ready }
+        if session.phase == .ready {
+            overrides["background-mode"] = .ready
+            // The session only reaches .ready after the loopback probe, the pairing file and the DDI mount passed.
+            overrides["loopback-vpn"] = .ready
+            overrides["ddi-mount"] = .ready
+        } else if session.tunnelIsUp {
+            overrides["loopback-vpn"] = .ready
+        }
+        if (try? PairingStore.load()) != nil { overrides["pairing-file"] = .ready }
         if hasCameras { overrides["proximity-alerts"] = .ready }
         switch session.phase {
         case .ready: overrides["location-channel"] = .ready
