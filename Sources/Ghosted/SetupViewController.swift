@@ -354,6 +354,8 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
 final class ConnectGuideViewController: UIViewController {
     private let model: AppModel
     private let stack = UIStackView()
+    private var tunnelStatusLabel: UILabel?
+    private var tunnelTimer: Timer?
 
     init(model: AppModel) {
         self.model = model
@@ -389,6 +391,24 @@ final class ConnectGuideViewController: UIViewController {
         render()
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // The tunnel handshake happens in another app, so poll the responder's status while visible.
+        tunnelTimer?.invalidate()
+        tunnelTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.tunnelStatusLabel?.text = self.model.session.tunnelStatus
+            }
+        }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        tunnelTimer?.invalidate()
+        tunnelTimer = nil
+    }
+
     private func render() {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let icon = UIImageView(image: Tile.image("iphone.radiowaves.left.and.right", Theme.route, size: 56))
@@ -414,11 +434,14 @@ final class ConnectGuideViewController: UIViewController {
 
         stack.addArrangedSubview(Theme.label("Loopback VPN app", .headline, .semibold))
         for app in LoopbackVPNApp.allCases {
-            let note = app == .localDevVPN ? " (recommended)" : " (alternative, untested)"
+            let note = app == .wireGuard ? " (use this)" : " (removed from the App Store)"
             stack.addArrangedSubview(infoRow(symbol: "network", tint: Theme.route,
                                              title: app.displayName + note,
                                              detail: app.setupSteps.joined(separator: " ")))
         }
+        let tunnelLabel = Theme.label(model.session.tunnelStatus, .caption1, color: .secondaryLabel)
+        tunnelStatusLabel = tunnelLabel
+        stack.addArrangedSubview(tunnelLabel)
         stack.addArrangedSubview(Theme.button("Share WireGuard config", symbol: "square.and.arrow.up",
                                               kind: .tinted) { [weak self] in
             self?.shareWireGuardConfig()
@@ -456,16 +479,15 @@ extension ConnectGuideViewController {
     /// imported into the WireGuard app. The keys are generated once and kept, so re-sharing gives the
     /// same tunnel.
     func shareWireGuardConfig() {
-        let defaults = UserDefaults.standard
-        let key = "wireGuardLoopbackConfig"
+        // The peer key in this config is the one Ghosted's own responder answers with, so the
+        // tunnel can only complete its handshake while Ghosted is open.
         let config: String
         do {
-            config = try defaults.string(forKey: key) ?? WireGuardLoopbackConfig.generate()
+            config = try WireGuardIdentity.loopbackConfig()
         } catch {
             showConfigError(error)
             return
         }
-        defaults.set(config, forKey: key)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Ghosted-loopback.conf")
         do {
             try config.write(to: url, atomically: true, encoding: .utf8)
