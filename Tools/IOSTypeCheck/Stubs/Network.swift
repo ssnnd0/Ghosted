@@ -7,16 +7,30 @@
 
 @_exported import Foundation
 
-public struct NWEndpoint {
-    public struct Host: Hashable, Sendable { public let rawValue: String; public init(_ s: String) { rawValue = s } }
+public struct NWEndpoint: Sendable {
+    public init() {}
+    public struct Host: Hashable, Sendable {
+        public let rawValue: String
+        public init(_ s: String) { rawValue = s }
+        public static func ipv4(_ address: IPv4Address) -> Host { Host(address.description) }
+    }
+    public static func hostPort(host: Host, port: Port) -> NWEndpoint { NWEndpoint() }
     public struct Port: Hashable, Sendable {
         public let rawValue: UInt16
         public init?(rawValue: UInt16) { self.rawValue = rawValue }
     }
 }
 
-public struct NWParameters: Sendable {
+public struct IPv4Address: Hashable, Sendable {
+    public static let loopback = IPv4Address()
+    public var description: String { "127.0.0.1" }
+}
+
+// A class in the real SDK: `NWParameters.udp.requiredLocalEndpoint = ...` mutates it.
+public final class NWParameters: @unchecked Sendable {
     public static let tcp = NWParameters()
+    public static let udp = NWParameters()
+    public var requiredLocalEndpoint: NWEndpoint?
     public init() {}
 }
 
@@ -32,6 +46,25 @@ public final class NWConnection {
     }
     public init(host: NWEndpoint.Host, port: NWEndpoint.Port, using params: NWParameters) {}
     public var stateUpdateHandler: (@Sendable (State) -> Void)?
+    public func start(queue: DispatchQueue) {}
+    public func cancel() {}
+
+    public final class ContentContext: @unchecked Sendable {}
+    public enum SendCompletion: Sendable {
+        case contentProcessed(@Sendable (NWError?) -> Void)
+        case idempotent
+    }
+    public func receiveMessage(completion: @escaping @Sendable (Data?, ContentContext?, Bool, NWError?) -> Void) {}
+    public func send(content: Data?, contentContext: ContentContext = ContentContext(),
+                     isComplete: Bool = true, completion: SendCompletion) {}
+}
+
+public final class NWListener: @unchecked Sendable {
+    public enum State: Sendable { case setup, waiting(NWError), ready, failed(NWError), cancelled }
+    public init(using: NWParameters) throws {}
+    public init(using: NWParameters, on port: NWEndpoint.Port) throws {}
+    public var stateUpdateHandler: (@Sendable (State) -> Void)?
+    public var newConnectionHandler: (@Sendable (NWConnection) -> Void)?
     public func start(queue: DispatchQueue) {}
     public func cancel() {}
 }
