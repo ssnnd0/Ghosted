@@ -29,6 +29,9 @@ public struct WireGuardResponder: Sendable {
     public struct Outcome: Sendable {
         public var replies: [[UInt8]]
         public var event: Event
+        /// For `.reflected`: the tunnelled IP packet as the phone sent it (before the addresses were
+        /// swapped), without WireGuard's padding. Lets the app show what went through the tunnel.
+        public var plainPacket: [UInt8]? = nil
     }
 
     private struct Session: Sendable {
@@ -243,7 +246,9 @@ public struct WireGuardResponder: Sendable {
             out += sealed
             session.sendCounter += 1
             sessions[receiver] = session
-            return Outcome(replies: [out], event: .reflected(packetBytes: Self.packetLength(plain)))
+            let length = Self.packetLength(plain)
+            return Outcome(replies: [out], event: .reflected(packetBytes: length),
+                           plainPacket: Array(plain.prefix(length)))
         } catch {
             return drop("could not encrypt reply: \(error)")
         }

@@ -19,6 +19,9 @@ final class LoopbackTunnelEndpoint: @unchecked Sendable {
     private var listener: NWListener?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     private var reflectedPackets = 0
+    /// What went through the tunnel, for the failure message: counts by kind and the last few packets.
+    private var seenCounts: [String: Int] = [:]
+    private var recentPackets: [String] = []
     private var triedFallback = false
 
     private let statusLock = NSLock()
@@ -35,6 +38,28 @@ final class LoopbackTunnelEndpoint: @unchecked Sendable {
     var statusText: String {
         statusLock.lock(); defer { statusLock.unlock() }
         return status
+    }
+
+    /// A short account of the tunnel's traffic, safe to read from any thread. Shown in the error when
+    /// Ghosted cannot reach the phone's own services, so a screenshot says which step broke.
+    var diagnostics: String {
+        statusLock.lock(); defer { statusLock.unlock() }
+        guard handshakeSeen else { return "WireGuard has not connected to Ghosted yet" }
+        let kinds = seenCounts.sorted { $0.key < $1.key }.map { "\($0.key) ×\($0.value)" }.joined(separator: ", ")
+        let last = recentPackets.suffix(4).joined(separator: " | ")
+        return "tunnel carried: \(kinds.isEmpty ? "nothing" : kinds); last: \(last.isEmpty ? "none" : last)"
+    }
+
+    private func note(packet: [UInt8]) {
+        let summary = PacketSummary.describe(packet)
+        // Group by protocol and flags, e.g. "TCP SYN" or "UDP".
+        let parts = summary.split(separator: " ")
+        let kind = parts.count >= 2 ? parts.dropFirst().joined(separator: " ") : summary
+        statusLock.lock()
+        seenCounts[kind, default: 0] += 1
+        recentPackets.append(summary)
+        if recentPackets.count > 8 { recentPackets.removeFirst(recentPackets.count - 8) }
+        statusLock.unlock()
     }
 
     /// Called on the endpoint's own queue whenever `statusText` changes.
@@ -153,8 +178,10 @@ final class LoopbackTunnelEndpoint: @unchecked Sendable {
         case .handshakeCompleted:
             statusLock.lock(); handshakeSeen = true; statusLock.unlock()
             reflectedPackets = 0
+            statusLock.lock(); seenCounts.removeAll(); recentPackets.removeAll(); statusLock.unlock()
             setStatus("WireGuard tunnel connected")
         case .reflected:
+            if let packet = outcome.plainPacket { note(packet: packet) }
             reflectedPackets += 1
             // Status changes cost a main-thread hop for the UI, so report the first and then every 25th.
             if reflectedPackets == 1 || reflectedPackets % 25 == 0 {
@@ -177,6 +204,7 @@ import Foundation
 final class LoopbackTunnelEndpoint: @unchecked Sendable {
     var isUp: Bool { false }
     var statusText: String { "Tunnel responder unavailable on this platform" }
+    var diagnostics: String { "tunnel responder unavailable on this platform" }
     var onStatusChange: (@Sendable (String) -> Void)?
     func start() {}
     func stop() {}
