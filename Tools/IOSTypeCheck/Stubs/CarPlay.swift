@@ -112,5 +112,5 @@ extension CPMapTemplateDelegate {
     open func showTripPreviews(_ tripPreviews: [CPTrip], textConfiguration: CPTripPreviewTextConfiguration?) {}
     open func hideTripPreviews() {}
     open func startNavigationSession(for trip: CPTrip) -> CPNavigationSession { CPNavigationSession() }
-    open func updateTravelEstimates(_ estimates: CPTravelEstimates, for trip: CPTrip) {}
+    open func updateTravelEstimates(_ estimates: CPTravelEstimates, forTrip trip: CPTrip) {}
 }
