@@ -152,7 +152,7 @@ public struct OSRMRouteProvider: RouteProvider {
         let path = stops.map(ProviderSupport.lonLat).joined(separator: ";")
         let url = ProviderSupport.addingQuery(
             [("overview", "full"), ("geometries", "polyline6"),
-             ("alternatives", alternatives ? "true" : nil), ("steps", "false")],
+             ("alternatives", alternatives ? "true" : nil), ("steps", "true")],
             to: "\(baseURL)/route/v1/\(profile)/\(path)"
         )
 
@@ -160,9 +160,21 @@ public struct OSRMRouteProvider: RouteProvider {
             HTTPRequest(method: .get, url: url), via: transport, named: "OSRM")
 
         struct Route: Decodable {
+            struct Step: Decodable {
+                struct Maneuver: Decodable {
+                    let location: [Double]
+                    let type: String
+                    let modifier: String?
+                    let exit: Int?
+                }
+                let name: String?
+                let maneuver: Maneuver
+            }
+            struct Leg: Decodable { let steps: [Step]? }
             let distance: Double
             let duration: Double
             let geometry: String
+            let legs: [Leg]?
         }
         struct Response: Decodable {
             let code: String
@@ -176,10 +188,30 @@ public struct OSRMRouteProvider: RouteProvider {
         }
         guard let routes = decoded.routes, !routes.isEmpty else { throw RouterError.noRoute }
 
-        return routes.map {
-            RouteCandidate(polyline: Geo.decodePolyline($0.geometry, precision: .p1e6),
-                           distanceMeters: $0.distance,
-                           durationSeconds: $0.duration)
+        return routes.map { route in
+            // Each leg ends in "arrive" and the next begins with "depart". Only the route's own
+            // first depart and last arrive are real; the others are via points, which are
+            // pass-through, so a driver must not be told they have arrived.
+            var steps: [RouteStep] = []
+            let legs = route.legs ?? []
+            for (legIndex, leg) in legs.enumerated() {
+                for step in leg.steps ?? [] {
+                    if step.maneuver.type == "arrive", legIndex < legs.count - 1 { continue }
+                    if step.maneuver.type == "depart", legIndex > 0 { continue }
+                    guard step.maneuver.location.count >= 2,
+                          let mapped = StepMapping.osrm(
+                            type: step.maneuver.type, modifier: step.maneuver.modifier,
+                            exit: step.maneuver.exit, name: step.name ?? "",
+                            location: Coordinate(latitude: step.maneuver.location[1],
+                                                 longitude: step.maneuver.location[0]))
+                    else { continue }
+                    steps.append(mapped)
+                }
+            }
+            return RouteCandidate(polyline: Geo.decodePolyline(route.geometry, precision: .p1e6),
+                                  distanceMeters: route.distance,
+                                  durationSeconds: route.duration,
+                                  steps: steps)
         }
     }
 }
@@ -271,13 +303,32 @@ public struct ValhallaRouteProvider: RouteProvider {
                         body: try ProviderSupport.encode(body, named: "Valhalla")),
             via: transport, named: "Valhalla")
 
+        // Real Valhalla sends `"status": 0` (a number) beside `status_message`; the object form
+        // `{"code":…, "status_message":…}` is accepted too.
         struct Status: Decodable {
             let code: Int?
             let status_message: String?
+            enum Keys: String, CodingKey { case code, status_message }
+            init(from decoder: Decoder) throws {
+                if let single = try? decoder.singleValueContainer(), let n = try? single.decode(Int.self) {
+                    code = n
+                    status_message = nil
+                    return
+                }
+                let c = try decoder.container(keyedBy: Keys.self)
+                code = try c.decodeIfPresent(Int.self, forKey: .code)
+                status_message = try c.decodeIfPresent(String.self, forKey: .status_message)
+            }
         }
         struct Trip: Decodable {
             struct Summary: Decodable { let length: Double; let time: Double }
-            struct Leg: Decodable { let shape: String }
+            struct Maneuver: Decodable {
+                let type: Int
+                let street_names: [String]?
+                let begin_shape_index: Int
+                let roundabout_exit_count: Int?
+            }
+            struct Leg: Decodable { let shape: String; let maneuvers: [Maneuver]? }
             let summary: Summary
             let legs: [Leg]
             let status: Status?
@@ -303,8 +354,23 @@ public struct ValhallaRouteProvider: RouteProvider {
         // Consecutive legs repeat their shared endpoint exactly; drop those duplicates so the
         // simulator does not stutter at each via point.
         var polyline: [Coordinate] = []
-        for leg in trip.legs {
-            for point in Geo.decodePolyline(leg.shape, precision: .p1e6) where polyline.last != point {
+        var steps: [RouteStep] = []
+        for (legIndex, leg) in trip.legs.enumerated() {
+            let legPoints = Geo.decodePolyline(leg.shape, precision: .p1e6)
+            for maneuver in leg.maneuvers ?? [] {
+                // Each leg starts with its own "start" and ends with "destination"; on via legs
+                // those are pass-through points, not a departure or an arrival.
+                if maneuver.type == 4 || maneuver.type == 5 || maneuver.type == 6, legIndex < trip.legs.count - 1 { continue }
+                if (1...3).contains(maneuver.type), legIndex > 0 { continue }
+                guard legPoints.indices.contains(maneuver.begin_shape_index),
+                      let step = StepMapping.valhalla(type: maneuver.type,
+                                                      name: maneuver.street_names?.first ?? "",
+                                                      exit: maneuver.roundabout_exit_count,
+                                                      location: legPoints[maneuver.begin_shape_index])
+                else { continue }
+                steps.append(step)
+            }
+            for point in legPoints where polyline.last != point {
                 polyline.append(point)
             }
         }
@@ -312,7 +378,8 @@ public struct ValhallaRouteProvider: RouteProvider {
 
         return [RouteCandidate(polyline: polyline,
                                distanceMeters: trip.summary.length * 1000,   // units=km
-                               durationSeconds: trip.summary.time)]           // already seconds
+                               durationSeconds: trip.summary.time,            // already seconds
+                               steps: steps)]
     }
 }
 
@@ -361,7 +428,7 @@ public struct GraphHopperRouteProvider: RouteProvider {
         // `alternative_route` is only honoured with no intermediate waypoints; GraphHopper
         // rejects the combination, so asking when `via` is populated is worse than not asking.
         let url = ProviderSupport.addingQuery(
-            [("points_encoded", "false"), ("ch.disable", "true"),
+            [("points_encoded", "false"), ("ch.disable", "true"), ("instructions", "true"),
              ("vehicle", vehicle), ("key", apiKey),
              ("algorithm", (alternatives && via.isEmpty) ? "alternative_route" : nil)],
             to: "\(baseURL)/api/1/route")
@@ -377,10 +444,17 @@ public struct GraphHopperRouteProvider: RouteProvider {
                 /// GeoJSON order: [lon, lat].
                 let coordinates: [[Double]]
             }
+            struct Instruction: Decodable {
+                let sign: Int
+                let street_name: String?
+                let interval: [Int]
+                let exit_number: Int?
+            }
             let distance: Double
             /// Milliseconds.
             let time: Int
             let points: Points
+            let instructions: [Instruction]?
         }
         struct Response: Decodable {
             let paths: [Path]?
@@ -397,9 +471,18 @@ public struct GraphHopperRouteProvider: RouteProvider {
                 guard pair.count >= 2 else { return nil }
                 return Coordinate(latitude: pair[1], longitude: pair[0])
             }
+            let steps: [RouteStep] = (path.instructions ?? []).compactMap { ins in
+                guard let first = ins.interval.first, path.points.coordinates.indices.contains(first),
+                      path.points.coordinates[first].count >= 2 else { return nil }
+                let pair = path.points.coordinates[first]
+                return StepMapping.graphHopper(sign: ins.sign, name: ins.street_name ?? "",
+                                               exit: ins.exit_number,
+                                               location: Coordinate(latitude: pair[1], longitude: pair[0]))
+            }
             return RouteCandidate(polyline: polyline,
                                   distanceMeters: path.distance,
-                                  durationSeconds: Double(path.time) / 1000)
+                                  durationSeconds: Double(path.time) / 1000,
+                                  steps: steps)
         }
     }
 }

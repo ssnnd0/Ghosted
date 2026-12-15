@@ -77,7 +77,8 @@ struct RoutePlanner: Sendable {
                                 viaWaypoints: [],
                                 routeCalls: 1,
                                 avoidanceApplied: false,
-                                message: "No camera index loaded — camera avoidance is inactive.")
+                                message: "No camera index loaded — camera avoidance is inactive.",
+                                steps: best.steps)
         }
 
         let router = AvoidanceRouter(provider: provider, cameras: cameras, config: config)
@@ -90,7 +91,8 @@ struct RoutePlanner: Sendable {
             viaWaypoints: outcome.vias,
             routeCalls: outcome.routeCalls,
             avoidanceApplied: !outcome.vias.isEmpty,
-            message: Self.summarize(outcome)
+            message: Self.summarize(outcome),
+            steps: outcome.route.steps
         )
     }
 
@@ -162,6 +164,8 @@ struct PlannedRoute: Sendable {
     let routeCalls: Int
     let avoidanceApplied: Bool
     let message: String
+    /// Turn-by-turn maneuvers from the routing provider; empty if it gave none.
+    var steps: [RouteStep] = []
 
     var pointCount: Int { polyline.count }
 
@@ -186,7 +190,8 @@ extension PlannedRoute {
                   viaWaypoints: option.vias,
                   routeCalls: 0,
                   avoidanceApplied: !option.vias.isEmpty,
-                  message: "\(option.kind.title) route; \(Format.count(option.cameraCount, "camera")) on it.")
+                  message: "\(option.kind.title) route; \(Format.count(option.cameraCount, "camera")) on it.",
+                  steps: option.candidate.steps)
     }
 }
 #endif

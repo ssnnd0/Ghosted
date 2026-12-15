@@ -26,6 +26,9 @@ public struct SavedRoute: Identifiable, Equatable, Sendable, Codable {
     public var cameraHitIDs: [Int64]
     public var provider: String
     public var notes: String
+    /// `LocationMode` raw value the path was saved for (walk, drive or fly). Optional so routes
+    /// saved before modes existed still load; they replay as `drive`.
+    public var mode: String?
 
     public init(id: UUID = UUID(),
                 name: String,
@@ -37,7 +40,9 @@ public struct SavedRoute: Identifiable, Equatable, Sendable, Codable {
                 durationSeconds: Double,
                 cameraHitIDs: [Int64] = [],
                 provider: String = "",
-                notes: String = "") {
+                notes: String = "",
+                mode: String? = nil) {
+        self.mode = mode
         self.id = id
         self.name = name
         self.createdAt = createdAt
@@ -451,7 +456,7 @@ extension SavedRoute {
             .filter { (-90...90).contains($0.latitude) && (-180...180).contains($0.longitude) }
         let seconds = createdAt.timeIntervalSince1970 * 1000
         createdAt = Date(timeIntervalSince1970: (seconds.rounded() / 1000))
-        if !distanceMeters.isFinite || distanceMeters < 0 || distanceMeters > 1_000_000 {
+        if !distanceMeters.isFinite || distanceMeters < 0 || distanceMeters > 40_100_000 {   // more than once round the Earth: corrupt, not a long flight
             distanceMeters = 0
         }
         if !durationSeconds.isFinite || durationSeconds < 0 || durationSeconds > 86_400 * 365 * 10 {
