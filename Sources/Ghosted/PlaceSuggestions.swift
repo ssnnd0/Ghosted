@@ -98,8 +98,9 @@ final class PlaceSuggester: NSObject, MKLocalSearchCompleterDelegate {
     // MARK: MKLocalSearchCompleterDelegate
 
     nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
+        // Use our own completer property (same object) so the delegate's parameter is not captured.
         MainActor.assumeIsolated {
-            self.apple = completer.results
+            self.apple = self.completer.results
             self.publish()
         }
     }

@@ -118,6 +118,7 @@ final class OnboardingViewController: UIViewController {
     private func go(to newStep: OnboardingStep) {
         if step == .wireGuard && newStep != .wireGuard { model.session.releaseTunnelHold() }
         step = newStep
+        if step == .diskImage, !actions.diskImageMissing.isEmpty { actions.downloadDiskImage() }
         if step == .wireGuard { holdForTunnel() }
         render()
         scroll.setContentOffset(.zero, animated: false)
@@ -210,9 +211,21 @@ final class OnboardingViewController: UIViewController {
             content.addArrangedSubview(status(missing.isEmpty ? "All 3 files are on this iPhone"
                                                               : "\(3 - missing.count) of 3 files added",
                                               good: missing.isEmpty))
-            content.addArrangedSubview(Theme.button(missing.isEmpty ? "Choose a different folder…" : "Choose disk image folder…",
-                                                    symbol: "externaldrive.fill",
-                                                    kind: missing.isEmpty ? .tinted : .primary) { [weak self] in
+            if let progress = actions.diskImageProgress {
+                let bar = UIProgressView(progressViewStyle: .default)
+                bar.progress = Float(progress)
+                bar.progressTintColor = Theme.route
+                content.addArrangedSubview(bar)
+                content.addArrangedSubview(Theme.label(actions.diskImageStatus ?? "Downloading…", .caption1,
+                                                       color: .secondaryLabel))
+            } else if !missing.isEmpty {
+                content.addArrangedSubview(Theme.button("Download automatically (about 17 MB)", symbol: "arrow.down.circle.fill",
+                                                        kind: .primary) { [weak self] in
+                    self?.actions.downloadDiskImage()
+                })
+            }
+            content.addArrangedSubview(Theme.button(missing.isEmpty ? "Choose a different folder…" : "Or choose a folder yourself…",
+                                                    symbol: "externaldrive.fill", kind: .tinted) { [weak self] in
                 self?.actions.pickDiskImage()
             })
 
