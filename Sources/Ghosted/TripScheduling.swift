@@ -93,11 +93,8 @@ final class ScheduleViewController: UIViewController {
                                    destination: destination, at: picker.date)
             dismiss(animated: true) { [onSaved] in onSaved() }
         } catch {
-            let alert = UIAlertController(title: "Couldn't schedule",
-                                          message: (error as? LocalizedError)?.errorDescription ?? "\(error)",
-                                          preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "OK", style: .default))
-            present(alert, animated: true)
+            Modal.error(from: self, title: "Couldn't schedule",
+                        message: (error as? LocalizedError)?.errorDescription ?? "\(error)")
         }
     }
 }

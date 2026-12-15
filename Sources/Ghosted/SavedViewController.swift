@@ -169,14 +169,14 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
     }
 
     private func presentTripMenu(_ trip: ScheduledTrip) {
-        let sheet = UIAlertController(title: trip.name,
-                                      message: trip.startAt.formatted(date: .complete, time: .shortened),
-                                      preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "Cancel this trip", style: .destructive) { [weak self] _ in
-            self?.model.cancelTrip(id: trip.id)
-        })
-        sheet.addAction(UIAlertAction(title: "Keep", style: .cancel))
-        present(sheet, animated: true)
+        Modal.confirm(from: self, symbol: "calendar.badge.clock", title: trip.name,
+                      message: trip.startAt.formatted(date: .complete, time: .shortened),
+                      actions: [
+                        Modal.Action(title: "Cancel this trip", symbol: "trash.fill", style: .destructive) { [weak self] in
+                            self?.model.cancelTrip(id: trip.id)
+                        },
+                        Modal.Action(title: "Keep", style: .cancel) {},
+                      ])
     }
 
     private func presentKindMenu(_ pin: SavedLocation) {
