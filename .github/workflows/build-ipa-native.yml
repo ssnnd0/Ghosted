@@ -196,6 +196,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
+          # Two builds can finish out of order. Only the newest master commit may publish, otherwise an
+          # older build can overwrite a newer one (this happened right after the map crash fix).
+          head=$(gh api "repos/$GH_REPO/commits/${{ github.event.repository.default_branch }}" --jq .sha)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "A newer commit ($head) exists; not publishing $GITHUB_SHA."
+            exit 0
+          fi
           gh release delete native-latest --cleanup-tag --yes || true
           gh release create native-latest Ghosted-native-unsigned.ipa \
             --prerelease \
