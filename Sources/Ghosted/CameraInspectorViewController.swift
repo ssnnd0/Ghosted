@@ -58,9 +58,9 @@ final class CameraInspectorViewController: UIViewController {
         ])
 
         // Header: amber badge, type, close.
-        let badge = UIImageView(image: UIImage(systemName: "video.fill"))
+        let badge = UIImageView(image: UIImage(systemName: camera.kind.symbol))
         badge.tintColor = .white
-        badge.backgroundColor = Theme.camera
+        badge.backgroundColor = camera.kind.tint
         badge.contentMode = .center
         badge.layer.cornerRadius = 22
         badge.translatesAutoresizingMaskIntoConstraints = false
@@ -68,7 +68,7 @@ final class CameraInspectorViewController: UIViewController {
             badge.widthAnchor.constraint(equalToConstant: 44),
             badge.heightAnchor.constraint(equalToConstant: 44),
         ])
-        let title = Theme.label("License plate reader", .headline, .semibold)
+        let title = Theme.label(camera.kind == .alpr ? "License plate reader" : camera.kind.title, .headline, .semibold)
         title.accessibilityTraits = .header
         let subtitle = Theme.label(reported == nil ? "Camera #\(camera.id)" : "Reported by you",
                                    .caption1, color: .secondaryLabel)
@@ -113,7 +113,7 @@ final class CameraInspectorViewController: UIViewController {
         stack.addArrangedSubview(infoRow(symbol: "safari", tint: .secondaryLabel,
                                          title: camera.facingText ?? "Not recorded", detail: "Facing"))
         stack.addArrangedSubview(infoRow(symbol: "tray.full", tint: .secondaryLabel,
-                                         title: reported == nil ? "DeFlock / OpenStreetMap export" : "Your report",
+                                         title: reported == nil ? "OpenStreetMap / DeFlock" : "Your report",
                                          detail: reported == nil ? "Source · imported on this iPhone"
                                              : (reported?.note.isEmpty == false ? reported?.note : "Source · reported on this iPhone")))
         stack.addArrangedSubview(Theme.label(

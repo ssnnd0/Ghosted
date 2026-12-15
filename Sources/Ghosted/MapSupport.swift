@@ -24,6 +24,27 @@ extension CameraNode {
     }
 }
 
+extension HazardKind {
+    /// SF Symbol for the map pin.
+    var symbol: String {
+        switch self {
+        case .alpr: return "video.fill"
+        case .speedCamera: return "speedometer"
+        case .redLightCamera: return "light.beacon.max.fill"
+        case .tollBooth: return "dollarsign"
+        }
+    }
+
+    @MainActor var tint: UIColor {
+        switch self {
+        case .alpr: return Theme.camera
+        case .speedCamera: return .systemOrange
+        case .redLightCamera: return .systemRed
+        case .tollBooth: return .systemGreen
+        }
+    }
+}
+
 /// A camera pin. Not main-actor isolated: MapKit reads `coordinate` from its own machinery.
 final class CameraAnnotation: NSObject, MKAnnotation {
     let camera: CameraNode
@@ -34,7 +55,7 @@ final class CameraAnnotation: NSObject, MKAnnotation {
     init(_ camera: CameraNode) {
         self.camera = camera
         coordinate = camera.coordinate.cl
-        title = "Camera"
+        title = camera.kind.title
         subtitle = camera.facingText.map { "Faces \($0)" }
         super.init()
     }
@@ -137,6 +158,9 @@ enum MapStyle {
         }
         map.overrideUserInterfaceStyle = look == .dark ? .dark : .unspecified
         map.selectableMapFeatures = places == .none || look == .satellite ? [] : [.pointsOfInterest]
+        // Realistic elevation above is what lets MapKit draw the 3D globe when zoomed far out;
+        // tilting must stay on or the globe is skipped for a flat world map.
+        map.isPitchEnabled = true
         map.showsBuildings = true
         map.showsCompass = true
         map.showsScale = false
@@ -193,21 +217,21 @@ enum MapStyle {
         if let camera = annotation as? CameraAnnotation {
             let v = reuse(cameraReuse, for: camera, on: map) { MKMarkerAnnotationView(annotation: $0, reuseIdentifier: $1) }
             if let marker = v as? MKMarkerAnnotationView {
-                marker.markerTintColor = Theme.camera
-                marker.glyphImage = UIImage(systemName: "video.fill")
-                marker.clusteringIdentifier = "camera"
+                marker.markerTintColor = camera.camera.kind.tint
+                marker.glyphImage = UIImage(systemName: camera.camera.kind.symbol)
+                marker.clusteringIdentifier = camera.camera.kind.rawValue
                 marker.displayPriority = .defaultHigh
                 marker.titleVisibility = .hidden
                 marker.subtitleVisibility = .hidden
             }
-            v.accessibilityLabel = "Camera" + (camera.camera.facingText.map { ", faces \($0)" } ?? "")
+            v.accessibilityLabel = camera.camera.kind.title + (camera.camera.facingText.map { ", faces \($0)" } ?? "")
             return v
         }
         if let cluster = annotation as? MKClusterAnnotation {
             let v = MKMarkerAnnotationView(annotation: cluster, reuseIdentifier: nil)
             v.markerTintColor = Theme.camera
             v.glyphText = "\(cluster.memberAnnotations.count)"
-            v.accessibilityLabel = "\(cluster.memberAnnotations.count) cameras"
+            v.accessibilityLabel = "\(cluster.memberAnnotations.count) cameras and toll points"
             return v
         }
         if let bubble = annotation as? RouteBubbleAnnotation {

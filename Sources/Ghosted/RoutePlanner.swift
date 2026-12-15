@@ -22,6 +22,10 @@ struct RoutePlanner: Sendable {
     /// failing: a missing GeoJSON export should degrade the feature, not block it.
     let cameras: CameraQuadtree
 
+    /// Every known camera and toll point, whether avoided or not. Only used for timing: a toll
+    /// booth or speed camera on the route adds its delay to the estimate.
+    var hazards: CameraQuadtree
+
     var config: AvoidanceConfig
 
     /// Live congestion for a trip. Defaults to Apple's ETA; tests and other platforms may pass nil.
@@ -31,9 +35,11 @@ struct RoutePlanner: Sendable {
 
     init(provider: any RouteProvider,
          cameras: CameraQuadtree,
+         hazards: CameraQuadtree? = nil,
          config: AvoidanceConfig = .init()) {
         self.provider = provider
         self.cameras = cameras
+        self.hazards = hazards ?? cameras
         self.config = config
     }
 
@@ -43,7 +49,8 @@ struct RoutePlanner: Sendable {
     /// that cannot carry a provisioning profile or a key. Point `GhostedRoutingBaseURL` and
     /// `GhostedRoutingAPIKey` in Info.plist at your own Valhalla or GraphHopper to change that
     /// without touching code.
-    static func makeDefault(cameras: CameraQuadtree) -> RoutePlanner {
+    static func makeDefault(cameras: CameraQuadtree, hazards: CameraQuadtree? = nil,
+                            avoiding: RoadAvoidance = .none) -> RoutePlanner {
         let transport = URLSessionTransport.makeDefault()
         let info = Bundle.main.infoDictionary ?? [:]
         let baseURL = (info["GhostedRoutingBaseURL"] as? String) ?? "https://router.project-osrm.org"
@@ -51,13 +58,13 @@ struct RoutePlanner: Sendable {
 
         let provider: any RouteProvider
         if let key, !key.isEmpty, baseURL.contains("graphhopper") {
-            provider = GraphHopperRouteProvider(baseURL: baseURL, apiKey: key, transport: transport)
+            provider = GraphHopperRouteProvider(baseURL: baseURL, apiKey: key, avoiding: avoiding, transport: transport)
         } else if baseURL.contains("valhalla") {
-            provider = ValhallaRouteProvider(baseURL: baseURL, apiKey: key, transport: transport)
+            provider = ValhallaRouteProvider(baseURL: baseURL, apiKey: key, avoiding: avoiding, transport: transport)
         } else {
-            provider = OSRMRouteProvider(baseURL: baseURL, transport: transport)
+            provider = OSRMRouteProvider(baseURL: baseURL, avoiding: avoiding, transport: transport)
         }
-        return RoutePlanner(provider: provider, cameras: cameras)
+        return RoutePlanner(provider: provider, cameras: cameras, hazards: hazards)
     }
 
     /// Plans a route and avoids what it can.
@@ -73,10 +80,14 @@ struct RoutePlanner: Sendable {
             // a fallback, it is a separate thing.
             let candidates = try await provider.routes(from: origin, to: destination,
                                                        via: [], alternatives: true)
-            guard let best = candidates.min(by: { $0.durationSeconds < $1.durationSeconds })?
-                .applying(traffic: condition) else {
+            guard let best = candidates.map({ $0.applying(traffic: condition).applying(hazards: hazards) })
+                .min(by: { $0.durationSeconds < $1.durationSeconds }) else {
                 throw RouterError.noRoute
             }
+            var note = hazards.count > 0
+                ? "No cameras are being avoided."
+                : "No camera index loaded — camera avoidance is inactive."
+            if let delay = best.hazardTiming.summary { note += " Time includes \(delay)." }
             return PlannedRoute(polyline: best.polyline,
                                 distanceMeters: best.distanceMeters,
                                 durationSeconds: best.durationSeconds,
@@ -84,13 +95,16 @@ struct RoutePlanner: Sendable {
                                 viaWaypoints: [],
                                 routeCalls: 1,
                                 avoidanceApplied: false,
-                                message: "No camera index loaded — camera avoidance is inactive.",
-                                steps: best.steps)
+                                message: note,
+                                steps: best.steps,
+                                hazards: best.hazardTiming)
         }
 
         let router = AvoidanceRouter(provider: provider, cameras: cameras, config: config)
         let outcome = try await router.route(from: origin, to: destination)
-        let route = outcome.route.applying(traffic: condition)
+        let route = outcome.route.applying(traffic: condition).applying(hazards: hazards)
+        var note = Self.summarize(outcome)
+        if let delay = route.hazardTiming.summary { note += " Time includes \(delay)." }
         return PlannedRoute(
             polyline: outcome.route.polyline,
             distanceMeters: outcome.route.distanceMeters,
@@ -99,8 +113,9 @@ struct RoutePlanner: Sendable {
             viaWaypoints: outcome.vias,
             routeCalls: outcome.routeCalls,
             avoidanceApplied: !outcome.vias.isEmpty,
-            message: Self.summarize(outcome),
-            steps: outcome.route.steps
+            message: note,
+            steps: outcome.route.steps,
+            hazards: route.hazardTiming
         )
     }
 
@@ -119,11 +134,11 @@ struct RoutePlanner: Sendable {
         if cameras.count > 0 {
             let router = AvoidanceRouter(provider: provider, cameras: cameras, config: config)
             if let outcome = try? await router.route(from: origin, to: destination) {
-                avoided = (outcome.route.applying(traffic: condition), outcome.vias)
+                avoided = (outcome.route.applying(traffic: condition).applying(hazards: hazards), outcome.vias)
             }
         }
         let analyzer = cameras.count > 0 ? ExposureAnalyzer(index: cameras, radius: config.radius) : nil
-        let options = RouteComparison.options(alternatives: alternatives.map { $0.applying(traffic: condition) },
+        let options = RouteComparison.options(alternatives: alternatives.map { $0.applying(traffic: condition).applying(hazards: hazards) },
                                               avoided: avoided,
                                               analyzer: analyzer, anchors: [origin, destination])
         guard !options.isEmpty else { throw RouterError.noRoute }
@@ -177,6 +192,8 @@ struct PlannedRoute: Sendable {
     let message: String
     /// Turn-by-turn maneuvers from the routing provider; empty if it gave none.
     var steps: [RouteStep] = []
+    /// Toll and camera delays already inside `durationSeconds`.
+    var hazards: HazardTiming = .none
 
     var pointCount: Int { polyline.count }
 
@@ -202,7 +219,8 @@ extension PlannedRoute {
                   routeCalls: 0,
                   avoidanceApplied: !option.vias.isEmpty,
                   message: "\(option.kind.title) route; \(Format.count(option.cameraCount, "camera")) on it.",
-                  steps: option.candidate.steps)
+                  steps: option.candidate.steps,
+                  hazards: option.candidate.hazardTiming)
     }
 }
 #endif

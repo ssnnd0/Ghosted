@@ -154,8 +154,17 @@ public struct AppSettings: Equatable, Sendable, Codable {
     /// value and the slider cannot disagree.
     public var speedMultiplier: Double
     public var speakAlerts: Bool
+    /// Keep routes out of ALPR camera geofences.
     public var avoidCameras: Bool
     public var followSimulatedPosition: Bool
+    /// Also keep routes out of speed-camera and red-light-camera geofences (same buffer).
+    public var avoidSpeedCameras: Bool
+    public var avoidRedLightCameras: Bool
+    /// Ask the routing engine to stay off toll roads / motorways.
+    public var avoidTolls: Bool
+    public var avoidHighways: Bool
+    /// Download cameras and toll points from OpenStreetMap for the areas you travel in.
+    public var autoImportHazards: Bool
 
     /// Bounds for the sliders. Exposed so the UI and the model share one source of truth.
     public static let multiplierRange: ClosedRange<Double> = 0.1...50
@@ -171,7 +180,12 @@ public struct AppSettings: Equatable, Sendable, Codable {
                 speedMultiplier: Double = 1,
                 speakAlerts: Bool = true,
                 avoidCameras: Bool = true,
-                followSimulatedPosition: Bool = true) {
+                followSimulatedPosition: Bool = true,
+                avoidSpeedCameras: Bool = false,
+                avoidRedLightCameras: Bool = false,
+                avoidTolls: Bool = false,
+                avoidHighways: Bool = false,
+                autoImportHazards: Bool = true) {
         self.backend = backend
         self.baseURL = Self.normalizedBaseURL(baseURL, fallback: backend.defaultBaseURL)
         self.apiKey = apiKey
@@ -181,6 +195,11 @@ public struct AppSettings: Equatable, Sendable, Codable {
         self.speakAlerts = speakAlerts
         self.avoidCameras = avoidCameras
         self.followSimulatedPosition = followSimulatedPosition
+        self.avoidSpeedCameras = avoidSpeedCameras
+        self.avoidRedLightCameras = avoidRedLightCameras
+        self.avoidTolls = avoidTolls
+        self.avoidHighways = avoidHighways
+        self.autoImportHazards = autoImportHazards
     }
 
     /// Compatibility overload for call sites that pass `baseURL` before `apiKey`.
@@ -249,6 +268,17 @@ public struct AppSettings: Equatable, Sendable, Codable {
         return nil
     }
 
+    /// The kinds whose geofences routes must stay out of.
+    public var avoidedKinds: Set<HazardKind> {
+        var kinds = Set<HazardKind>()
+        if avoidCameras { kinds.insert(.alpr) }
+        if avoidSpeedCameras { kinds.insert(.speedCamera) }
+        if avoidRedLightCameras { kinds.insert(.redLightCamera) }
+        return kinds
+    }
+
+    public var roadAvoidance: RoadAvoidance { RoadAvoidance(tolls: avoidTolls, highways: avoidHighways) }
+
     /// The `AvoidanceConfig` these settings imply.
     public var avoidanceConfig: AvoidanceConfig {
         AvoidanceConfig(radius: avoidanceRadiusMeters)
@@ -279,7 +309,12 @@ public struct AppSettings: Equatable, Sendable, Codable {
                   speedMultiplier: try c.decodeIfPresent(Double.self, forKey: .speedMultiplier) ?? fallback.speedMultiplier,
                   speakAlerts: try c.decodeIfPresent(Bool.self, forKey: .speakAlerts) ?? fallback.speakAlerts,
                   avoidCameras: try c.decodeIfPresent(Bool.self, forKey: .avoidCameras) ?? fallback.avoidCameras,
-                  followSimulatedPosition: try c.decodeIfPresent(Bool.self, forKey: .followSimulatedPosition) ?? fallback.followSimulatedPosition)
+                  followSimulatedPosition: try c.decodeIfPresent(Bool.self, forKey: .followSimulatedPosition) ?? fallback.followSimulatedPosition,
+                  avoidSpeedCameras: try c.decodeIfPresent(Bool.self, forKey: .avoidSpeedCameras) ?? fallback.avoidSpeedCameras,
+                  avoidRedLightCameras: try c.decodeIfPresent(Bool.self, forKey: .avoidRedLightCameras) ?? fallback.avoidRedLightCameras,
+                  avoidTolls: try c.decodeIfPresent(Bool.self, forKey: .avoidTolls) ?? fallback.avoidTolls,
+                  avoidHighways: try c.decodeIfPresent(Bool.self, forKey: .avoidHighways) ?? fallback.avoidHighways,
+                  autoImportHazards: try c.decodeIfPresent(Bool.self, forKey: .autoImportHazards) ?? fallback.autoImportHazards)
         normalize()
     }
 

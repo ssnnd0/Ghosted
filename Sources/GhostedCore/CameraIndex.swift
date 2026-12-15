@@ -6,13 +6,17 @@ public struct CameraNode: Hashable, Sendable {
     public let longitude: Double
     /// Facing direction in degrees if the source data has it (ALPRs are directional). Optional.
     public let direction: Double?
+    /// What this point is. Plain ALPR cameras unless an importer says otherwise.
+    public let kind: HazardKind
     public var coordinate: Coordinate { Coordinate(latitude: latitude, longitude: longitude) }
 
-    public init(id: Int64, latitude: Double, longitude: Double, direction: Double? = nil) {
+    public init(id: Int64, latitude: Double, longitude: Double, direction: Double? = nil,
+                kind: HazardKind = .alpr) {
         self.id = id
         self.latitude = latitude
         self.longitude = longitude
         self.direction = direction
+        self.kind = kind
     }
 }
 
