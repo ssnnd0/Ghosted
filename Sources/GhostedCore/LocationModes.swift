@@ -92,7 +92,7 @@ extension RouteCandidate {
     /// would make a walk look absurdly short.
     public func paced(for travel: TravelMode) -> RouteCandidate {
         RouteCandidate(polyline: polyline, distanceMeters: distanceMeters,
-                       durationSeconds: distanceMeters / travel.speed)
+                       durationSeconds: distanceMeters / travel.speed, steps: steps)
     }
 }
 

@@ -40,7 +40,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 # Order matters: a stub may import the ones before it (MapKit re-exports UIKit and CoreLocation).
-MODULES=(UniformTypeIdentifiers CoreLocation UIKit AVFoundation Network Security MapKit)
+MODULES=(UniformTypeIdentifiers CoreLocation UIKit AVFoundation Network Security MapKit CarPlay)
 SWIFT_BUILD_OPTIONS=()
 if [ -n "${SWIFT_BUILD_SCRATCH_PATH:-}" ]; then
     SWIFT_BUILD_OPTIONS+=(--scratch-path "$SWIFT_BUILD_SCRATCH_PATH")
@@ -85,6 +85,7 @@ for f in "$ROOT"/Sources/Ghosted/*.swift "$ROOT"/Sources/Spoofing/*.swift "$ROOT
         -e 's/#selector([A-Za-z_][A-Za-z0-9_]*\(([A-Za-z_:]*)\)\{0,1\})/Selector()/g' \
         -e 's/@objc[[:space:]]\{1,\}private[[:space:]]\{1,\}func/@objc_removed private func/' \
         -e 's/^@main$//' \
+        -e 's/^@objc([A-Za-z]*)$//' \
         -e 's/^\( *\)configuration.waitsForConnectivity = false.*$/\1\/\/ harness: corelibs-foundation makes this get-only/' \
         "$f" \
     | sed -e 's/^\( *\)@objc_removed private func/\1private func/' \

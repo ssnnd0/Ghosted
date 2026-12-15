@@ -129,7 +129,7 @@ even though the package's major-version platform declaration is iOS 17.
 
 xtool does not compile `LaunchScreen.storyboard` or the asset catalog. Its app bundle
 uses the 1024px PNG referenced by `iconPath`; the launch-screen name is omitted from the
-xtool plist overlay. The app creates its window and interface programmatically.
+xtool plist overlay. The app creates its window and interface programmatically (`SceneDelegate`, declared in the plist's scene manifest).
 
 `ExportOptions.plist` at the repo root is **not** used by CI — CI has no signing identity
 and zips an unsigned `.app` into an IPA by hand. It is used locally, for a signed archive:
