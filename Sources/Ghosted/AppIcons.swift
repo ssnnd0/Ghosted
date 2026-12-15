@@ -26,6 +26,10 @@ struct AppIconChoice {
         AppIconChoice(name: "Atlas", title: "Atlas", detail: "A folded paper map with a pin.", preview: "AtlasIcon"),
         AppIconChoice(name: "Grid", title: "Grid", detail: "A navy street grid with a pin.", preview: "GridIcon"),
         AppIconChoice(name: "Route", title: "Route", detail: "A winding route between two stops.", preview: "RouteIcon"),
+        AppIconChoice(name: "Prism", title: "Prism", detail: "A colour-sweep pin.", preview: "PrismIcon"),
+        AppIconChoice(name: "Roads", title: "Roads", detail: "Pastel map blocks and a blue arrow.", preview: "RoadsIcon"),
+        AppIconChoice(name: "Folded", title: "Folded", detail: "A folded map with a red pin.", preview: "FoldedIcon"),
+        AppIconChoice(name: "Sky", title: "Sky", detail: "A white pin on cyan.", preview: "SkyIcon"),
     ]
 
     /// The primary icon's file name from Info.plist, for the picker preview.
