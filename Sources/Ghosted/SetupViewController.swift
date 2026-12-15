@@ -476,10 +476,7 @@ final class ConnectGuideViewController: UIViewController {
                 self?.actions.downloadDiskImage()
             })
         }
-        stack.addArrangedSubview(Theme.button("Choose disk image folder…", symbol: "externaldrive.fill",
-                                              kind: .tinted) { [weak self] in
-            self?.actions.pickDiskImage()
-        })
+
 
         stack.addArrangedSubview(Theme.label("Loopback VPN app", .headline, .semibold))
         for app in LoopbackVPNApp.allCases {
