@@ -1,0 +1,161 @@
+// The three things the user does by hand during setup: import the pairing file, import the disk
+// image folder, and hand the WireGuard config to the WireGuard app. Shared by the first-launch
+// walkthrough and the Connect screen in Settings, so both behave the same. iOS-only.
+
+#if os(iOS)
+import UIKit
+import UniformTypeIdentifiers
+import GhostedCore
+
+@MainActor
+final class SetupFlowActions: NSObject, UIDocumentPickerDelegate {
+    private weak var presenter: UIViewController?
+    private let model: AppModel
+    /// Called after anything changes, so the screen can redraw its status.
+    var onChange: (@MainActor () -> Void)?
+
+    private enum Kind { case pairing, diskImage }
+    private var pending: Kind?
+
+    init(presenter: UIViewController, model: AppModel) {
+        self.presenter = presenter
+        self.model = model
+    }
+
+    // MARK: Status
+
+    var pairingSaved: Bool { (try? PairingStore.load()) != nil }
+
+    var diskImageMissing: [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: SpoofingSession.ddiDirectory.path)) ?? []
+        return DiskImageFolderCheck.missing(from: names)
+    }
+
+    // MARK: Pickers
+
+    func pickPairingFile() { pick(.pairing) }
+    func pickDiskImage() { pick(.diskImage) }
+
+    private func pick(_ kind: Kind) {
+        pending = kind
+        let types: [UTType] = kind == .pairing ? [.data] : [.folder]
+        // A copy for the pairing file (one small file); in place for the folder, so its files can be copied.
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: kind == .pairing)
+        picker.delegate = self
+        presenter?.present(picker, animated: true)
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first, let kind = pending else { return }
+        pending = nil
+        switch kind {
+        case .pairing: importPairingFile(from: url)
+        case .diskImage: importDiskImage(from: url)
+        }
+    }
+
+    private func importPairingFile(from url: URL) {
+        do {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let data = try Data(contentsOf: url)
+            try PairingFileCheck.validate(data)
+            try PairingStore.save(data)
+            if let view = presenter?.view { Toast.show("Pairing file saved", in: view) }
+        } catch {
+            showError("Couldn't import the pairing file", error)
+        }
+        onChange?()
+    }
+
+    private struct ImportFailure: LocalizedError {
+        let errorDescription: String?
+    }
+
+    private func importDiskImage(from folder: URL) {
+        let destination = SpoofingSession.ddiDirectory
+        // Image.dmg is large, so copy off the main thread.
+        Task { [weak self] in
+            let outcome: Result<Void, Error> = await Task.detached {
+                Result {
+                    let scoped = folder.startAccessingSecurityScopedResource()
+                    defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+                    let fm = FileManager.default
+                    let names = try fm.contentsOfDirectory(atPath: folder.path)
+                    if let message = DiskImageFolderCheck.message(forMissing: DiskImageFolderCheck.missing(from: names)) {
+                        throw ImportFailure(errorDescription: message)
+                    }
+                    try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+                    for name in DiskImageFolderCheck.requiredFiles {
+                        let target = destination.appendingPathComponent(name)
+                        if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+                        try fm.copyItem(at: folder.appendingPathComponent(name), to: target)
+                    }
+                }
+            }.value
+            guard let self else { return }
+            switch outcome {
+            case .success:
+                if let view = self.presenter?.view { Toast.show("Disk image files imported", in: view) }
+            case .failure(let error):
+                self.showError("Couldn't import the disk image folder", error)
+            }
+            self.onChange?()
+        }
+    }
+
+    // MARK: WireGuard
+
+    /// Writes a loopback WireGuard config to a temp file and opens the share sheet so it can be
+    /// imported into the WireGuard app. The keys are generated once and kept, so re-sharing gives the
+    /// same tunnel. The peer key is the one Ghosted's own responder answers with, so the tunnel can
+    /// only complete its handshake while Ghosted is running.
+    func shareWireGuardConfig() {
+        let config: String
+        #if canImport(CryptoKit)
+        do {
+            config = try WireGuardIdentity.loopbackConfig()
+        } catch {
+            showError("Couldn't prepare the config", error)
+            return
+        }
+        #else
+        // Only the type-check harness lacks CryptoKit; every iOS SDK has it.
+        showError("Couldn't prepare the config", CocoaError(.featureUnsupported))
+        return
+        #endif
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Ghosted-loopback.conf")
+        do {
+            try config.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            showError("Couldn't prepare the config", error)
+            return
+        }
+        guard let presenter else { return }
+        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        // iPad presents share sheets as popovers and crashes without an anchor.
+        sheet.popoverPresentationController?.sourceView = presenter.view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: presenter.view.bounds.midX,
+                                                                 y: presenter.view.bounds.midY,
+                                                                 width: 0, height: 0)
+        presenter.present(sheet, animated: true)
+    }
+
+    /// Opens the WireGuard app's App Store page.
+    func openWireGuardInAppStore() {
+        if let url = URL(string: "https://apps.apple.com/app/wireguard/id1441195209") {
+            UIApplication.shared.open(url)
+        }
+    }
+
+    // MARK: Errors
+
+    private func showError(_ title: String, _ error: Error) {
+        let alert = UIAlertController(title: title,
+                                      message: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription,
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        presenter?.present(alert, animated: true)
+    }
+}
+#endif
