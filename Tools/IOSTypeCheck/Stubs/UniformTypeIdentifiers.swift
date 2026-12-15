@@ -9,4 +9,5 @@ public struct UTType: Hashable, Sendable {
     private init(_ id: String) { identifier = id }
     public static let json = UTType("public.json")
     public static let data = UTType("public.data")
+    public static let folder = UTType("public.folder")
 }

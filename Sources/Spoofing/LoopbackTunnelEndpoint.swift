@@ -23,6 +23,13 @@ final class LoopbackTunnelEndpoint: @unchecked Sendable {
 
     private let statusLock = NSLock()
     private var status = "Tunnel responder not started"
+    private var handshakeSeen = false
+
+    /// True once the WireGuard app has completed a handshake with us.
+    var isUp: Bool {
+        statusLock.lock(); defer { statusLock.unlock() }
+        return handshakeSeen
+    }
 
     /// Latest human-readable state, safe to read from any thread.
     var statusText: String {
@@ -144,6 +151,7 @@ final class LoopbackTunnelEndpoint: @unchecked Sendable {
 
         switch outcome.event {
         case .handshakeCompleted:
+            statusLock.lock(); handshakeSeen = true; statusLock.unlock()
             reflectedPackets = 0
             setStatus("WireGuard tunnel connected")
         case .reflected:
