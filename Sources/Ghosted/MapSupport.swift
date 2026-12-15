@@ -205,6 +205,7 @@ enum MapStyle {
         case .food: return .systemPink
         case .nature: return .systemGreen
         case .pin: return .systemRed
+        @unknown default: return .systemRed
         }
     }
 

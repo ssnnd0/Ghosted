@@ -77,6 +77,7 @@ final class RealLocationTracker: NSObject, CLLocationManagerDelegate {
         case .denied, .restricted: next = .denied
         case .authorizedAlways, .authorizedWhenInUse:
             next = manager.accuracyAuthorization == .reducedAccuracy ? .approximate : .precise
+        @unknown default: next = .denied
         }
         guard next != access else { return }
         access = next
