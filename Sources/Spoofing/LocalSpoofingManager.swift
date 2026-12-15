@@ -161,13 +161,19 @@ actor LocalSpoofingManager {
     }
 
     /// Always call this when a trip ends. Clears the fake location so every app sees real GPS again.
-    func stop() async {
+    /// - Returns: whether the device confirmed that the simulated location was cleared. The
+    ///   session is torn down either way; a `false` means the phone may still report the old
+    ///   simulated position until it is reconnected or restarted.
+    @discardableResult
+    func stop() async -> Bool {
         heartbeat?.cancel(); heartbeat = nil
         pathMonitor?.cancel(); pathMonitor = nil
-        try? await backend.clearLocation()
+        var cleared = true
+        do { try await backend.clearLocation() } catch { cleared = false }
         await backend.close()
         lastPushed = nil
         state = .idle
+        return cleared
     }
 
     // MARK: Pushing locations

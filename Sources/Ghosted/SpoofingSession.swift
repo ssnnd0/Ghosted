@@ -69,6 +69,9 @@ final class SpoofingSession {
 
     /// Keeps the position alive after a teleport or an arrival.
     private var holdTask: Task<Void, Never>?
+    /// Bumped by every operation that moves the position. A write that was already in flight when
+    /// a newer operation began must not claim the position afterwards.
+    private var operation = 0
     /// How often a held position is re-sent, with a metre of drift, so it reads like a phone
     /// standing still and a dropped tunnel is repaired by the manager within seconds.
     static let holdInterval: Duration = .seconds(5)
@@ -159,15 +162,21 @@ final class SpoofingSession {
         streamer?.stop()
         streamer = nil
         activeRoute = nil
+        operation &+= 1
+        let mine = operation
         let previous = simulatedPosition
         simulatedPosition = coordinate
         do {
             try await manager.setLocation(coordinate)
         } catch {
+            guard mine == operation else { throw error }
             simulatedPosition = previous
             if let previous { startHold(at: previous) }
             throw error
         }
+        // A newer teleport, drive or restore began while this write was in flight: it owns the
+        // position now.
+        guard mine == operation else { return }
         alerts?.update(position: coordinate, heading: nil)
         startHold(at: coordinate)
     }
@@ -185,7 +194,9 @@ final class SpoofingSession {
     private func startHold(at base: Coordinate) {
         cancelHold()
         let manager = self.manager
+        let mine = operation
         holdTask = Task { [weak self] in
+            var failures = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.holdInterval)
                 if Task.isCancelled { break }
@@ -193,11 +204,17 @@ final class SpoofingSession {
                                               meters: Double.random(in: 0...Self.holdDriftMeters))
                 do {
                     try await manager.setLocation(drifted)
+                    failures = 0
                 } catch {
-                    // The manager already tried to recover once. Give up quietly: the next
-                    // user action reports a dead session.
-                    self?.holdTask = nil
-                    break
+                    // The manager already tried to recover once. A few misses are tolerated;
+                    // a run of them means the phone may keep reporting an old position, so say so.
+                    failures += 1
+                    if failures >= 3 {
+                        if let self, mine == self.operation {
+                            self.phase = .failed("Lost the location service. The simulated position may be out of date.")
+                        }
+                        break
+                    }
                 }
             }
         }
@@ -254,6 +271,7 @@ final class SpoofingSession {
     func drive(route: [Coordinate], profile: MovementProfile = .init()) {
         streamer?.stop()          // the old Task would otherwise keep streaming
         cancelHold()
+        operation &+= 1
         if let first = route.first { simulatedPosition = first }
 
         let manager = self.manager
@@ -305,16 +323,21 @@ final class SpoofingSession {
 
     /// Always call this when a trip ends — it clears the simulated position so every
     /// other app sees real GPS again.
-    func stop() async {
+    /// - Returns: whether the device confirmed that the simulated location was cleared.
+    @discardableResult
+    func stop() async -> Bool {
         cancelHold()
+        operation &+= 1
         streamer?.stop()
         streamer = nil
         activeRoute = nil
         simulatedPosition = nil
         keepAlive?.stop()
         keepAlive = nil
-        await manager.stop()
+        // Leave `.ready` before the slow shutdown so a teleport tapped meanwhile is refused
+        // instead of racing it.
         phase = .idle
+        return await manager.stop()
     }
 
     private static func describe(_ error: Error) -> String {

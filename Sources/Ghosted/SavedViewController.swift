@@ -23,6 +23,8 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
     private let onAction: (Action) -> Void
     private var pins: [SavedLocation] = []
     private var paths: [SavedRoute] = []
+    /// Set when some saved path files could not be read, so an empty list is not mistaken for none saved.
+    private var readWarning: String?
 
     init(model: AppModel, onAction: @escaping (Action) -> Void) {
         self.model = model
@@ -48,6 +50,7 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
     private func reload() {
         pins = model.places.nearest(to: model.currentOrigin)
         paths = model.paths.allOrEmpty().sorted { $0.createdAt > $1.createdAt }
+        readWarning = model.paths.lastReadWarning
         tableView.reloadData()
     }
 
@@ -64,6 +67,7 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
         case .pins:
             return pins.isEmpty ? "Touch and hold the map to drop a pin, then save it." : nil
         default:
+            if let readWarning { return readWarning }
             return paths.isEmpty
                 ? "Plan a route and tap the bookmark to keep it, or import a GPX track."
                 : "Replaying starts at the path's first point."
@@ -167,7 +171,11 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
             })
         }
         sheet.addAction(UIAlertAction(title: "Delete path", style: .destructive) { [weak self] _ in
-            self?.model.deletePath(named: path.name)
+            do {
+                try self?.model.deletePath(named: path.name)
+            } catch {
+                self?.showError("Couldn't delete the path", error)
+            }
         })
         sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         present(sheet, animated: true)
@@ -190,16 +198,22 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
     }
 
     private func importGPX(_ url: URL, as mode: LocationMode) {
-        do {
-            let saved = try model.importGPX(from: url, mode: mode)
-            Toast.show("Saved “\(saved.name)”", in: view)
-        } catch {
-            let alert = UIAlertController(title: "Couldn't import the track",
-                                          message: "\(error)",
-                                          preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "OK", style: .default))
-            present(alert, animated: true)
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let name = try await self.model.importGPX(from: url, mode: mode)
+                Toast.show("Saved “\(name)”", in: self.view)
+            } catch {
+                self.showError("Couldn't import the file", error)
+            }
         }
+    }
+
+    private func showError(_ title: String, _ error: Error) {
+        let message = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
     }
 }
 #endif

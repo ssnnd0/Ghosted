@@ -84,6 +84,10 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             self.refreshPins()
             if case .explore = self.stage { self.show(.explore) }
         }
+        model.observePhase(self) { [weak self] phase in
+            guard let self, case .failed(let why) = phase, self.model.session.simulatedPosition != nil else { return }
+            Toast.show(why, symbol: "exclamationmark.triangle.fill", in: self.view)
+        }
         model.observeMapStyle(self) { [weak self] in self?.applyMapStyle() }
         model.observeCameras(self) { [weak self] in
             guard let self else { return }
@@ -334,6 +338,11 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
 
     /// What the From field says when it means "wherever the phone is now".
     private static let currentLocationText = "Current location"
+
+    private static func isCurrentLocationText(_ text: String?) -> Bool {
+        ["current location", "my location", "simulated location"]
+            .contains((text ?? "").trimmingCharacters(in: .whitespaces).lowercased())
+    }
 
     private func applyMapStyle() {
         if model.satelliteMap {
@@ -641,7 +650,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         timeBlock.spacing = 2
         stack.addArrangedSubview(timeBlock)
 
-        if mode != .fly { stack.addArrangedSubview(cameraSummary(for: option, fastest: fastest)) }
+        if mode == .drive { stack.addArrangedSubview(cameraSummary(for: option, fastest: fastest)) }
         stack.addArrangedSubview(speedPicker())
 
         let start = Theme.button(mode == .fly ? "Fly" : "Start", symbol: mode == .fly ? "airplane" : "location.north.fill",
@@ -868,7 +877,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         let how = mode
         let generation = model.planningGeneration
         // Snapshot the endpoints: later edits must not change this request.
-        let (knownFrom, fromText) = (origin, fromField.text)
+        let (cachedFrom, fromText) = (origin, fromField.text)
+        // "Current location" means where the phone is now, not where an earlier plan started.
+        let knownFrom = Self.isCurrentLocationText(fromText) ? nil : cachedFrom
         let (knownTo, toText) = (destination, toField.text)
         planTask = Task { [weak self] in
             guard let self else { return }
@@ -902,7 +913,8 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                     self.show(.loading(how == .walk ? "Finding a walking route…" : "Comparing routes…"))
                     let planned = try await self.model.session.compare(from: from, to: to)
                     // Providers time routes for driving; re-pace the same roads for walking.
-                    options = how == .walk ? planned.map(Self.paced(for: .walking)) : planned
+                    // Walking has no use for camera detours: keep the direct route only.
+                    options = how == .walk ? planned.prefix(1).map(Self.paced(for: .walking)) : planned
                 }
                 guard !Task.isCancelled, generation == self.model.planningGeneration, how == self.mode else { return }
                 self.options = options
@@ -1044,11 +1056,17 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     /// Connects to the device service if it isn't already. Returns false after showing why not.
     private func connectIfNeeded() async -> Bool {
         let session = model.session
+        var startedHere = false
         if session.phase != .ready {
             show(.loading("Connecting to this iPhone's location service…"))
             await session.start()
+            startedHere = true
         }
-        guard !Task.isCancelled, view.window != nil else { return false }
+        guard !Task.isCancelled, view.window != nil else {
+            // Cancelled while connecting: don't leave a session open for a move that never happens.
+            if startedHere { await session.stop() }
+            return false
+        }
         guard session.phase == .ready else {
             let reason: String
             if case .failed(let why) = session.phase { reason = why } else { reason = session.phase.message }
@@ -1059,6 +1077,8 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     }
 
     private func teleport(to coordinate: Coordinate, label: String) {
+        // A pending lookup for an earlier destination must not teleport after this one.
+        planTask?.cancel()
         driveTask?.cancel()
         driveTask = Task { [weak self] in
             guard let self else { return }
@@ -1081,8 +1101,13 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         driveTask?.cancel()
         Task { [weak self] in
             guard let self else { return }
-            await self.model.session.stop()
-            Toast.show("Real location restored", in: self.view)
+            let cleared = await self.model.session.stop()
+            if cleared {
+                Toast.show("Real location restored", in: self.view)
+            } else {
+                Toast.show("Couldn't confirm the phone cleared it. Reconnect or restart if the location looks wrong.",
+                           symbol: "exclamationmark.triangle.fill", in: self.view)
+            }
         }
     }
 
@@ -1168,13 +1193,14 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         let p = model.presentation
         if let real = p.real {
             realMarker.coordinate = real.coordinate.cl
-            if p.realIsLive != realMarkerWasLive, realMarkerOnMap {
+            let live = p.realIsLive()
+            if live != realMarkerWasLive, realMarkerOnMap {
                 // The dot changes look (live → last known), so it must be rebuilt.
                 map.removeAnnotation(realMarker)
                 realMarkerOnMap = false
             }
-            realMarker.isLive = p.realIsLive
-            realMarkerWasLive = p.realIsLive
+            realMarker.isLive = live
+            realMarkerWasLive = live
             if !realMarkerOnMap {
                 map.addAnnotation(realMarker)
                 realMarkerOnMap = true
