@@ -456,7 +456,7 @@ extension SavedRoute {
             .filter { (-90...90).contains($0.latitude) && (-180...180).contains($0.longitude) }
         let seconds = createdAt.timeIntervalSince1970 * 1000
         createdAt = Date(timeIntervalSince1970: (seconds.rounded() / 1000))
-        if !distanceMeters.isFinite || distanceMeters < 0 || distanceMeters > 1_000_000 {
+        if !distanceMeters.isFinite || distanceMeters < 0 || distanceMeters > 40_100_000 {   // more than once round the Earth: corrupt, not a long flight
             distanceMeters = 0
         }
         if !durationSeconds.isFinite || durationSeconds < 0 || durationSeconds > 86_400 * 365 * 10 {
