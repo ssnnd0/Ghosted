@@ -111,12 +111,12 @@
         9F00000000000002 /* NavigationVoice.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationVoice.swift; sourceTree = "<group>"; };
         9F00000000000003 /* CarPlay.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlay.swift; sourceTree = "<group>"; };
         9F00000000000004 /* AppIcons.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIcons.swift; sourceTree = "<group>"; };
-        9F00000000000005 /* AtlasIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = AlternateIcons/AtlasIcon@2x.png; sourceTree = "<group>"; };
-        9F00000000000006 /* AtlasIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = AlternateIcons/AtlasIcon@3x.png; sourceTree = "<group>"; };
-        9F00000000000007 /* GridIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = AlternateIcons/GridIcon@2x.png; sourceTree = "<group>"; };
-        9F00000000000008 /* GridIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = AlternateIcons/GridIcon@3x.png; sourceTree = "<group>"; };
-        9F00000000000009 /* RouteIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = AlternateIcons/RouteIcon@2x.png; sourceTree = "<group>"; };
-        9F0000000000000A /* RouteIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = AlternateIcons/RouteIcon@3x.png; sourceTree = "<group>"; };
+        9F00000000000005 /* AtlasIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/AtlasIcon@2x.png"; sourceTree = "<group>"; };
+        9F00000000000006 /* AtlasIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/AtlasIcon@3x.png"; sourceTree = "<group>"; };
+        9F00000000000007 /* GridIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/GridIcon@2x.png"; sourceTree = "<group>"; };
+        9F00000000000008 /* GridIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/GridIcon@3x.png"; sourceTree = "<group>"; };
+        9F00000000000009 /* RouteIcon@2x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/RouteIcon@2x.png"; sourceTree = "<group>"; };
+        9F0000000000000A /* RouteIcon@3x.png */ = { isa = PBXFileReference; lastKnownFileType = image.png; path = "AlternateIcons/RouteIcon@3x.png"; sourceTree = "<group>"; };
         /* End PBXFileReference section */
 
         /* Begin PBXCopyFilesBuildPhase section */
