@@ -467,8 +467,17 @@ final class ConnectGuideViewController: UIViewController {
         stack.addArrangedSubview(Theme.label(ddiMissing.isEmpty ? "Disk image: all 3 files are on this iPhone."
                                                                 : "Disk image: \(3 - ddiMissing.count) of 3 files imported.",
                                              .caption1, color: .secondaryLabel))
+        if actions.isDownloadingDiskImage {
+            stack.addArrangedSubview(Theme.label(actions.diskImageStatus ?? "Downloading…", .caption1,
+                                                 color: .secondaryLabel))
+        } else if !ddiMissing.isEmpty {
+            stack.addArrangedSubview(Theme.button("Download disk image (about 17 MB)", symbol: "arrow.down.circle.fill",
+                                                  kind: .primary) { [weak self] in
+                self?.actions.downloadDiskImage()
+            })
+        }
         stack.addArrangedSubview(Theme.button("Choose disk image folder…", symbol: "externaldrive.fill",
-                                              kind: ddiMissing.isEmpty ? .tinted : .primary) { [weak self] in
+                                              kind: .tinted) { [weak self] in
             self?.actions.pickDiskImage()
         })
 

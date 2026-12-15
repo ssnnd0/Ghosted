@@ -49,3 +49,24 @@ struct SetupImportsTests {
         #expect(DiskImageFolderCheck.message(forMissing: ["Image.dmg"])?.contains("Image.dmg") == true)
     }
 }
+
+final class DiskImageSourceTests: XCTestCase {
+    func testSourceCoversExactlyTheRequiredFiles() {
+        XCTAssertEqual(Set(DiskImageSource.files.map(\.name)), Set(DiskImageFolderCheck.requiredFiles))
+        for file in DiskImageSource.files {
+            XCTAssertEqual(file.url.scheme, "https")
+            XCTAssertEqual(file.sha256.count, 64)
+            XCTAssertGreaterThan(file.bytes, 0)
+        }
+    }
+
+    #if canImport(CryptoKit)
+    func testDigestMatchesKnownValue() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("digest-\(UUID().uuidString)")
+        try Data("abc".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertEqual(try FileDigest.sha256Hex(of: url),
+                       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    }
+    #endif
+}

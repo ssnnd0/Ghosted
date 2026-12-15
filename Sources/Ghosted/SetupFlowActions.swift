@@ -25,6 +25,10 @@ final class SetupFlowActions: NSObject, UIDocumentPickerDelegate {
     // MARK: Status
 
     private var importingDiskImage = false
+    /// 0...1 while the disk image downloads, nil otherwise.
+    private(set) var diskImageProgress: Double?
+    private(set) var diskImageStatus: String?
+    var isDownloadingDiskImage: Bool { diskImageProgress != nil }
 
     var pairingSaved: Bool { (try? PairingStore.load()) != nil }
 
@@ -118,6 +122,70 @@ final class SetupFlowActions: NSObject, UIDocumentPickerDelegate {
                 if let view = self.presenter?.view { Toast.show("Disk image files imported", in: view) }
             case .failure(let error):
                 self.showError("Couldn't import the disk image folder", error)
+            }
+            self.onChange?()
+        }
+    }
+
+    // MARK: Disk image download
+
+    /// Downloads the personalized disk image, checks each file against its pinned SHA-256, and only
+    /// then replaces the files in `Documents/DDI`.
+    func downloadDiskImage() {
+        guard !importingDiskImage, !isDownloadingDiskImage else { return }
+        importingDiskImage = true
+        diskImageProgress = 0
+        diskImageStatus = "Starting download…"
+        onChange?()
+        let destination = SpoofingSession.ddiDirectory
+        Task { [weak self] in
+            let files = DiskImageSource.files
+            let total = Double(DiskImageSource.totalBytes)
+            var done = 0.0
+            var failure: Error?
+            let fm = FileManager.default
+            let staging = destination.deletingLastPathComponent().appendingPathComponent("ddi-staging")
+            do {
+                try? fm.removeItem(at: staging)
+                try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+                for file in files {
+                    await MainActor.run {
+                        self?.diskImageStatus = "Downloading \(file.name)…"
+                        self?.onChange?()
+                    }
+                    let (data, response) = try await URLSession.shared.data(for: URLRequest(url: file.url))
+                    if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+                        throw ImportFailure(errorDescription: "The download server answered \(http.statusCode) for \(file.name).")
+                    }
+                    let staged = staging.appendingPathComponent(file.name)
+                    try data.write(to: staged)
+                    if let digest = try FileDigest.sha256Hex(of: staged), digest != file.sha256 {
+                        throw ImportFailure(errorDescription: DiskImageSource.mismatchMessage)
+                    }
+                    done += Double(file.bytes)
+                    await MainActor.run {
+                        self?.diskImageProgress = done / total
+                        self?.onChange?()
+                    }
+                }
+                try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+                for name in DiskImageFolderCheck.requiredFiles {
+                    let target = destination.appendingPathComponent(name)
+                    if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+                    try fm.moveItem(at: staging.appendingPathComponent(name), to: target)
+                }
+            } catch {
+                failure = error
+            }
+            try? fm.removeItem(at: staging)
+            guard let self else { return }
+            self.importingDiskImage = false
+            self.diskImageProgress = nil
+            self.diskImageStatus = nil
+            if let failure {
+                self.showError("Couldn't download the disk image", failure)
+            } else if let view = self.presenter?.view {
+                Toast.show("Disk image ready", in: view)
             }
             self.onChange?()
         }
