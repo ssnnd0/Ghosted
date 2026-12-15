@@ -99,16 +99,26 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
             pauseButton.isHidden = true
             speedButton.isHidden = true
             endButton.configuration?.title = "End"
+            model.navigationOwner = self
             model.real.start()
+            model.real.setNavigating(true)
             model.observeLocation(self) { [weak self] in self?.realFixChanged() }
+            if model.real.access == .denied {
+                bannerIcon.image = UIImage(systemName: "location.slash.fill")
+                bannerIcon.tintColor = Theme.danger
+                bannerTitle.text = "Location is off"
+                bannerDetail.text = "Allow location for Ghosted in Settings to get directions."
+            }
         }
-        render(remaining: total)
+        if source == .simulated || model.real.access != .denied { render(remaining: total) }
         UIApplication.shared.isIdleTimerDisabled = true
-        if source == .real, let fix = model.real.fix { handleReal(fix.coordinate) }
+        // A stored fix from an earlier session is not a position to steer by; wait for a live one.
+        if source == .real { realFixChanged() }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        if isBeingDismissed { releaseRealNavigation() }
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
@@ -326,11 +336,9 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     // MARK: Real GPS
 
     private func realFixChanged() {
-        guard source == .real, !ended, let fix = model.real.fix else { return }
         // A stale or very rough fix would drag the arrow around; wait for a usable one.
-        guard fix.horizontalAccuracy >= 0, fix.horizontalAccuracy <= 80,
-              abs(fix.timestamp.timeIntervalSinceNow) < 15 else { return }
-        handleReal(fix.coordinate)
+        guard source == .real, !ended, let here = model.guidanceFix else { return }
+        handleReal(here)
     }
 
     private func handleReal(_ coordinate: Coordinate) {
@@ -376,10 +384,20 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         bannerDetail.text = "You left the planned route."
         Task { [weak self] in
             guard let self else { return }
-            defer { self.rerouting = false }
-            guard let planned = try? await self.model.session.planner.plan(from: from, to: destination),
-                  !self.ended else { return }
-            self.adopt(planned)
+            let planned = try? await self.model.session.planner.plan(from: from, to: destination)
+            self.rerouting = false
+            guard !self.ended else { return }
+            if let planned {
+                self.adopt(planned)
+            } else {
+                // Say so, and stop presenting the old route's turns as current.
+                self.guideState = nil
+                self.bannerIcon.image = UIImage(systemName: "exclamationmark.triangle.fill")
+                self.bannerIcon.tintColor = Theme.camera
+                self.bannerTitle.text = "Can't reroute"
+                self.bannerDetail.text = "You're off the planned route and no new route came back. Retrying…"
+                self.banner.accessibilityLabel = "Can't reroute. You're off the planned route."
+            }
         }
     }
 
@@ -400,7 +418,9 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         map.addOverlay(line, level: .aboveRoads)
         guideState = nil
         voice.speak("Route updated")
-        if let here = lastReal { handleReal(here) }
+        // Redraw from the new route even if the phone has not moved since the last fix.
+        render(remaining: guide.totalMeters)
+        if let here = lastReal { lastReal = nil; handleReal(here) }
     }
 
     private func speakIfDue() {
@@ -550,8 +570,15 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         present(sheet, animated: true)
     }
 
+    private func releaseRealNavigation() {
+        guard source == .real else { return }
+        model.real.setNavigating(false)
+        if model.navigationOwner === self { model.navigationOwner = nil }
+    }
+
     private func end() {
         voice.stop()
+        releaseRealNavigation()
         if source == .real {
             alertHideTask?.cancel()
             let finish = onFinish

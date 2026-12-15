@@ -96,6 +96,19 @@ final class AppModel {
         session.simulatedPosition ?? LocationPresentation.freshCoordinate(real.fix) ?? lastOrigin
     }
 
+    /// A position good enough to steer by: the simulated one, or a real fix that is recent and
+    /// accurate. Unlike `currentOrigin` it never falls back to a stored or default coordinate.
+    var guidanceFix: Coordinate? {
+        if let simulated = session.simulatedPosition { return simulated }
+        guard let fix = real.fix, fix.horizontalAccuracy >= 0, fix.horizontalAccuracy <= 80,
+              abs(fix.timestamp.timeIntervalSinceNow) < 15 else { return nil }
+        return fix.coordinate
+    }
+
+    /// Whichever navigator (phone screen or CarPlay) is guiding now. Only one may speak and
+    /// follow the position, or the two would give conflicting turns.
+    weak var navigationOwner: AnyObject?
+
     /// The mode last used, so the app opens on it.
     var mode: LocationMode {
         get { UserDefaults.standard.string(forKey: Self.modeKey).flatMap(LocationMode.init(rawValue:)) ?? .drive }

@@ -70,9 +70,9 @@ the iOS implementation against stub SDK modules on every push.
 The Xcode app compiles `Ghosted/LaunchScreen.storyboard` and the full asset catalog.
 xtool uses the 1024px icon directly and does not compile storyboards, so its plist
 overlay intentionally omits `UILaunchStoryboardName`; the app window and UI are created
-programmatically by `AppDelegate`.
+programmatically: `SceneDelegate` creates the phone window and `CarPlaySceneDelegate` the car display.
 
-On iOS the entry point is `@main` on `AppDelegate`; off-iOS it is a `@main` stub
+On iOS the entry point is `@main` on `AppDelegate` (windows come from the scenes in Info.plist); off-iOS it is a `@main` stub
 struct. The same file, one logical entry point per platform.
 
 Two earlier locations were superseded and removed:

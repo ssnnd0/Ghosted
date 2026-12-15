@@ -655,6 +655,7 @@ open class UINavigationBar: UIView {
 
 @MainActor
 open class UIViewController: UIResponder {
+    open var isBeingDismissed: Bool { false }
     open var presentedViewController: UIViewController? { nil }
     open var view: UIView = UIView()
     open var title: String?

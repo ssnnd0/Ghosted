@@ -207,7 +207,10 @@ public struct NavigationGuide: Sendable {
             distance = max(0, stepAlong[cursor] - along)
             if cursor + 1 < steps.count { following = steps[cursor + 1] }
         }
+        // Near the end of the line *and* near the destination: a fix far off the road can
+        // project onto the final segment without the driver being anywhere close.
         let arrived = remaining <= arrivalMeters
+            && (route.polyline.last.map { Geo.haversine(position, $0) <= arrivalMeters * 2 } ?? true)
 
         var prompt: GuidancePrompt?
         if let i = nextIndex, !arrived, offStreak == 0 {

@@ -100,6 +100,10 @@ final class CarPlayNavigator: NSObject, CPMapTemplateDelegate, CPSearchTemplateD
     private var rerouting = false
     private var lastRerouteAt = Date.distantPast
     private var planTask: Task<Void, Never>?
+    /// Identifies the trip in progress, so a reroute or search that finishes late is dropped.
+    private var tripToken = UUID()
+    private var searchToken = 0
+    private var refreshManeuvers = true
 
     init(model: AppModel, interface: CPInterfaceController, map: CarMapViewController) {
         self.model = model
@@ -118,6 +122,7 @@ final class CarPlayNavigator: NSObject, CPMapTemplateDelegate, CPSearchTemplateD
         ]
         interface.setRootTemplate(template, animated: false, completion: nil)
         model.real.start()
+        model.real.setNavigating(true)
         model.observeLocation(self) { [weak self] in self?.positionChanged() }
         positionChanged()
     }
@@ -125,6 +130,9 @@ final class CarPlayNavigator: NSObject, CPMapTemplateDelegate, CPSearchTemplateD
     func stop() {
         planTask?.cancel()
         voice.stop()
+        model.real.setNavigating(false)
+        if model.navigationOwner === self { model.navigationOwner = nil }
+        tripToken = UUID()
         session?.cancelTrip()
         session = nil
         guide = nil
@@ -157,10 +165,14 @@ final class CarPlayNavigator: NSObject, CPMapTemplateDelegate, CPSearchTemplateD
         guard searchText.count >= 3 else { completionHandler([]); return }
         // CarPlay hands over a plain closure; it is called back on the main actor below.
         nonisolated(unsafe) let done = completionHandler
+        searchToken += 1
+        let mine = searchToken
         Task { @MainActor in
             let request = MKLocalSearch.Request()
             request.naturalLanguageQuery = searchText
             let response = try? await MKLocalSearch(request: request).start()
+            // A slower, older query must not replace the results for the current one.
+            guard mine == self.searchToken else { return }
             let found = (response?.mapItems ?? []).prefix(8).map { item -> CPListItem in
                 let row = CPListItem(text: item.name ?? "Place", detailText: item.placemark.title ?? "")
                 row.userInfo = item
@@ -183,11 +195,17 @@ final class CarPlayNavigator: NSObject, CPMapTemplateDelegate, CPSearchTemplateD
 
     private func plan(to destination: Coordinate, name: String) {
         planTask?.cancel()
-        let origin = model.currentOrigin
+        // Plan from a live position, never a stored or default one.
+        guard let origin = model.guidanceFix else {
+            template.showTripPreviews([], textConfiguration: nil)
+            return
+        }
         planTask = Task { [weak self] in
             guard let self else { return }
-            guard let options = try? await self.model.session.planner.compare(from: origin, to: destination),
-                  !Task.isCancelled, !options.isEmpty else {
+            let result = try? await self.model.session.planner.compare(from: origin, to: destination)
+            // A newer request owns the previews now; leave them alone.
+            if Task.isCancelled { return }
+            guard let options = result, !options.isEmpty else {
                 self.template.showTripPreviews([], textConfiguration: nil)
                 return
             }
@@ -219,6 +237,11 @@ final class CarPlayNavigator: NSObject, CPMapTemplateDelegate, CPSearchTemplateD
 
     func mapTemplate(_ mapTemplate: CPMapTemplate, startedTrip trip: CPTrip, using routeChoice: CPRouteChoice) {
         guard let option = routeChoice.userInfo as? ScoredRoute else { return }
+        // The phone screen is already guiding: two navigators would give conflicting turns.
+        guard model.navigationOwner == nil || model.navigationOwner === self else { return }
+        model.navigationOwner = self
+        tripToken = UUID()
+        refreshManeuvers = true
         mapTemplate.hideTripPreviews()
         self.trip = trip
         route = option.candidate
@@ -237,7 +260,8 @@ final class CarPlayNavigator: NSObject, CPMapTemplateDelegate, CPSearchTemplateD
     // MARK: Guidance
 
     private func positionChanged() {
-        let position = model.currentOrigin
+        // Only a recent, accurate fix moves the map or the guide.
+        guard let position = model.guidanceFix else { return }
         var heading = 0.0
         if let last = lastPosition, Geo.haversine(last, position) > 4 { heading = Geo.bearing(last, position) }
         lastPosition = position
@@ -266,7 +290,8 @@ final class CarPlayNavigator: NSObject, CPMapTemplateDelegate, CPSearchTemplateD
 
         let toNext = CPTravelEstimates(distanceRemaining: Measurement(value: state.distanceToNextMeters, unit: .meters),
                                        timeRemaining: route.durationSeconds * state.distanceToNextMeters / max(route.distanceMeters, 1))
-        if state.nextIndex != lastIndex || session.upcomingManeuvers.isEmpty {
+        if state.nextIndex != lastIndex || session.upcomingManeuvers.isEmpty || refreshManeuvers {
+            refreshManeuvers = false
             lastIndex = state.nextIndex
             var maneuvers: [CPManeuver] = []
             for step in [state.next, state.following].compactMap({ $0 }) {
@@ -295,16 +320,19 @@ final class CarPlayNavigator: NSObject, CPMapTemplateDelegate, CPSearchTemplateD
         guard !rerouting, Date().timeIntervalSince(lastRerouteAt) > 10, let destination = route.polyline.last else { return }
         rerouting = true
         lastRerouteAt = Date()
+        let token = tripToken
         Task { [weak self] in
             guard let self else { return }
-            defer { self.rerouting = false }
-            guard let planned = try? await self.model.session.planner.plan(from: position, to: destination),
-                  self.session != nil else { return }
+            let result = try? await self.model.session.planner.plan(from: position, to: destination)
+            self.rerouting = false
+            // The trip may have ended or been replaced while this was in flight.
+            guard token == self.tripToken, self.session != nil, let planned = result else { return }
             let candidate = RouteCandidate(polyline: planned.polyline, distanceMeters: planned.distanceMeters,
                                            durationSeconds: planned.durationSeconds, steps: planned.steps)
             self.route = candidate
             self.guide = NavigationGuide(route: candidate)
             self.lastIndex = nil
+            self.refreshManeuvers = true
             self.map.show(route: candidate.polyline)
             self.voice.speak("Route updated")
         }
@@ -312,6 +340,8 @@ final class CarPlayNavigator: NSObject, CPMapTemplateDelegate, CPSearchTemplateD
 
     private func endNavigation(arrived: Bool) {
         if arrived { session?.finishTrip() } else { session?.cancelTrip() }
+        tripToken = UUID()
+        if model.navigationOwner === self { model.navigationOwner = nil }
         session = nil
         trip = nil
         guide = nil

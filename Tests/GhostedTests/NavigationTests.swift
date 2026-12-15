@@ -57,6 +57,13 @@ struct NavigationTests {
         #expect(state.remainingMeters > 300 && state.remainingMeters < 600)
     }
 
+    @Test func farFromDestinationIsNotArrival() {
+        var guide = NavigationGuide(route: route(steps: turnSteps))
+        // ~450 m south-east of the end, but projecting onto the last segment's end.
+        let wide = Coordinate(latitude: 40.0145, longitude: -73.990)
+        #expect(!guide.update(position: wide).hasArrived)
+    }
+
     @Test func arrives() {
         var guide = NavigationGuide(route: route(steps: turnSteps))
         let state = guide.update(position: c)
@@ -96,8 +103,15 @@ struct NavigationTests {
 
     @Test func remainingTimeScalesWithDistance() {
         var guide = NavigationGuide(route: route(steps: turnSteps))
-        let state = guide.update(position: b)
-        #expect(state.remainingSeconds > 80 && state.remainingSeconds < 120)
+        let atStart = guide.update(position: a)
+        let atTurn = guide.update(position: b)
+        let nearEnd = guide.update(position: Coordinate(latitude: 40.010, longitude: -73.9955))
+        #expect(atStart.remainingSeconds > 190 && atStart.remainingSeconds <= 200)
+        #expect(atTurn.remainingSeconds > 80 && atTurn.remainingSeconds < 120)
+        #expect(nearEnd.remainingSeconds < atTurn.remainingSeconds)
+        // Proportional to the distance left.
+        #expect(abs(atTurn.remainingSeconds / atStart.remainingSeconds
+                    - atTurn.remainingMeters / atStart.remainingMeters) < 0.01)
     }
 
     // MARK: Providers
@@ -173,7 +187,7 @@ struct NavigationTests {
 
     @Test func pacingKeepsSteps() {
         let r = route(steps: turnSteps)
-        #expect(r.paced(for: .walking).steps.count == 3)
+        #expect(r.paced(for: .walking).steps == r.steps)
     }
 
     @Test func spokenText() {
