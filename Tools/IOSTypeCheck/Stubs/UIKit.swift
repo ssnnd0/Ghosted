@@ -781,6 +781,7 @@ open class UIApplication: UIResponder {
     }
     public static let shared = UIApplication()
     @MainActor open var isIdleTimerDisabled: Bool = false
+    @MainActor open func open(_ url: URL, options: [String: Any] = [:], completionHandler: (@Sendable (Bool) -> Void)? = nil) {}
     @MainActor open var supportsAlternateIcons: Bool { false }
     @MainActor open var alternateIconName: String? { nil }
     @MainActor open func setAlternateIconName(_ alternateIconName: String?) async throws {}
