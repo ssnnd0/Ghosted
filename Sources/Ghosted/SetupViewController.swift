@@ -368,7 +368,7 @@ final class ConnectGuideViewController: UIViewController, UIDocumentPickerDelega
     private var importKind: ImportKind?
     private let stack = UIStackView()
     private var tunnelStatusLabel: UILabel?
-    private var tunnelTimer: Timer?
+    private var tunnelPoll: Task<Void, Never>?
 
     init(model: AppModel) {
         self.model = model
@@ -407,19 +407,20 @@ final class ConnectGuideViewController: UIViewController, UIDocumentPickerDelega
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         // The tunnel handshake happens in another app, so poll the responder's status while visible.
-        tunnelTimer?.invalidate()
-        tunnelTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
+        tunnelPoll?.cancel()
+        tunnelPoll = Task { [weak self] in
+            while !Task.isCancelled {
                 guard let self else { return }
                 self.tunnelStatusLabel?.text = self.model.session.tunnelStatus
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        tunnelTimer?.invalidate()
-        tunnelTimer = nil
+        tunnelPoll?.cancel()
+        tunnelPoll = nil
     }
 
     private func render() {
@@ -591,12 +592,18 @@ extension ConnectGuideViewController {
         // The peer key in this config is the one Ghosted's own responder answers with, so the
         // tunnel can only complete its handshake while Ghosted is open.
         let config: String
+        #if canImport(CryptoKit)
         do {
             config = try WireGuardIdentity.loopbackConfig()
         } catch {
             showConfigError(error)
             return
         }
+        #else
+        // Only the type-check harness lacks CryptoKit; every iOS SDK has it.
+        showConfigError(CocoaError(.featureUnsupported))
+        return
+        #endif
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Ghosted-loopback.conf")
         do {
             try config.write(to: url, atomically: true, encoding: .utf8)
