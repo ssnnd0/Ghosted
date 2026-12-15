@@ -1,5 +1,6 @@
 # Ghosted
-[![Build iOS App (IPA)](https://github.com/ssnnd0/Ghosted/actions/workflows/build-ipa.yml/badge.svg)](https://github.com/ssnnd0/Ghosted/actions/workflows/build-ipa.yml)[![Build iOS App with native backend (experimental)](https://github.com/ssnnd0/Ghosted/actions/workflows/build-ipa-native.yml/badge.svg)](https://github.com/ssnnd0/Ghosted/actions/workflows/build-ipa-native.yml)[![Build Windows setup app](https://github.com/ssnnd0/Ghosted/actions/workflows/windows-setup.yml/badge.svg)](https://github.com/ssnnd0/Ghosted/actions/workflows/windows-setup.yml)
+[![Build iOS App (IPA)](https://github.com/ssnnd0/Ghosted/actions/workflows/build-ipa.yml/badge.svg)](https://github.com/ssnnd0/Ghosted/actions/workflows/build-ipa.yml)        [![Build iOS App with native backend (experimental)](https://github.com/ssnnd0/Ghosted/actions/workflows/build-ipa-native.yml/badge.svg)](https://github.com/ssnnd0/Ghosted/actions/workflows/build-ipa-native.yml)       [![Build Windows setup app](https://github.com/ssnnd0/Ghosted/actions/workflows/windows-setup.yml/badge.svg)](https://github.com/ssnnd0/Ghosted/actions/workflows/windows-setup.yml)
+
 Ghosted is a Swift package and iOS app shell for route-aware, camera-aware location simulation. The project keeps the portable routing and movement logic separate from the device-specific spoofing mechanisms.
 
 > [!WARNING]
