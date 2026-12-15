@@ -32,6 +32,11 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>PreciseLocation</key>
+		<string>Ghosted shows your exact position on the map next to the simulated one.</string>
+	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Ghosted needs access to your location for route simulation and camera awareness.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

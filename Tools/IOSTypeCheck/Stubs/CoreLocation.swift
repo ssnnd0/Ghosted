@@ -19,7 +19,16 @@ public enum CLAuthorizationStatus: Int32, Sendable {
     case authorizedWhenInUse = 4
 }
 
-open class CLLocation: NSObject {}
+public enum CLAccuracyAuthorization: Int, Sendable {
+    case fullAccuracy = 0
+    case reducedAccuracy = 1
+}
+
+open class CLLocation: NSObject {
+    open var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D() }
+    open var horizontalAccuracy: CLLocationAccuracy { 0 }
+    open var timestamp: Date { Date() }
+}
 
 open class CLLocationManager: NSObject {
     weak open var delegate: (any CLLocationManagerDelegate)?
@@ -29,6 +38,8 @@ open class CLLocationManager: NSObject {
     open var allowsBackgroundLocationUpdates: Bool = false
     open var showsBackgroundLocationIndicator: Bool = false
     open var authorizationStatus: CLAuthorizationStatus { .notDetermined }
+    open var accuracyAuthorization: CLAccuracyAuthorization { .fullAccuracy }
+    open func requestTemporaryFullAccuracyAuthorization(withPurposeKey purposeKey: String, completion: (@Sendable (Error?) -> Void)? = nil) {}
     open func requestWhenInUseAuthorization() {}
     open func requestAlwaysAuthorization() {}
     open func startUpdatingLocation() {}

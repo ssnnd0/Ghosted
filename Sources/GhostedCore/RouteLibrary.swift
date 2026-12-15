@@ -26,6 +26,9 @@ public struct SavedRoute: Identifiable, Equatable, Sendable, Codable {
     public var cameraHitIDs: [Int64]
     public var provider: String
     public var notes: String
+    /// `LocationMode` raw value the path was saved for (walk, drive or fly). Optional so routes
+    /// saved before modes existed still load; they replay as `drive`.
+    public var mode: String?
 
     public init(id: UUID = UUID(),
                 name: String,
@@ -37,7 +40,9 @@ public struct SavedRoute: Identifiable, Equatable, Sendable, Codable {
                 durationSeconds: Double,
                 cameraHitIDs: [Int64] = [],
                 provider: String = "",
-                notes: String = "") {
+                notes: String = "",
+                mode: String? = nil) {
+        self.mode = mode
         self.id = id
         self.name = name
         self.createdAt = createdAt

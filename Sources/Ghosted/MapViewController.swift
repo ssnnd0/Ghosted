@@ -38,6 +38,13 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     private var showCameras = true
     private var showBuffers = true
     private var droppedPin: MKPointAnnotation?
+    private var mode: LocationMode
+    /// The map's two position markers, kept so they move instead of being rebuilt every second.
+    private let realMarker = RealLocationAnnotation()
+    private var realMarkerOnMap = false
+    private var realMarkerWasLive = true
+    private var exploreKey = ""
+    private var simMarker: MKPointAnnotation?
     private var planTask: Task<Void, Never>?
     private var driveTask: Task<Void, Never>?
     /// The model's planning generation the current options were computed with.
@@ -45,6 +52,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
 
     init(model: AppModel) {
         self.model = model
+        self.mode = model.mode
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -60,6 +68,22 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         configureFields()
         show(.explore)
 
+        refreshLocationMarkers()
+        refreshPins()
+        model.observeLocation(self) { [weak self] in
+            guard let self else { return }
+            self.refreshLocationMarkers()
+            // Rebuild the sheet only when what it says changed, not on every GPS fix.
+            let key = self.model.presentation.title + self.model.presentation.detail() + "\(self.model.real.access)"
+            if key != self.exploreKey, case .explore = self.stage, self.presentedViewController == nil {
+                self.show(.explore)
+            }
+        }
+        model.observePlaces(self) { [weak self] in
+            guard let self else { return }
+            self.refreshPins()
+            if case .explore = self.stage { self.show(.explore) }
+        }
         model.observeMapStyle(self) { [weak self] in self?.applyMapStyle() }
         model.observeCameras(self) { [weak self] in
             guard let self else { return }
@@ -83,6 +107,12 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 break
             }
         }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // Asks for location permission the first time, then follows the real position.
+        model.real.start()
     }
 
     /// Any change to an endpoint invalidates computed options.
@@ -119,7 +149,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             map.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             map.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
-        let start = model.lastOrigin
+        let start = model.currentOrigin
         map.setRegion(MKCoordinateRegion(center: start.cl, latitudinalMeters: 3000, longitudinalMeters: 3000),
                       animated: false)
 
@@ -216,6 +246,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         }
         let tools: [UIButton] = [
             tool("location.fill", "Recenter") { [weak self] in self?.recenter() },
+            tool("bookmark.fill", "Saved pins and paths") { [weak self] in self?.presentSaved() },
             tool("arrow.triangle.turn.up.right.diamond.fill", "Directions") { [weak self] in
                 guard let self else { return }
                 self.show(.plan)
@@ -296,10 +327,13 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         }
         fromField.returnKeyType = .next
         toField.returnKeyType = .route
-        fromField.text = CoordinateInput.format(model.lastOrigin)
+        fromField.text = Self.currentLocationText
         fromField.accessibilityLabel = "From"
         toField.accessibilityLabel = "To"
     }
+
+    /// What the From field says when it means "wherever the phone is now".
+    private static let currentLocationText = "Current location"
 
     private func applyMapStyle() {
         if model.satelliteMap {
@@ -318,8 +352,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         switch next {
         case .explore:
             content = exploreContent()
+            exploreKey = model.presentation.title + model.presentation.detail() + "\(model.real.access)"
             detent = .collapsed
-            sheet.collapsedHeight = 150
+            sheet.collapsedHeight = model.presentation.isSimulating ? 230 : 190
         case .plan:
             content = planContent(status: nil, busy: false)
             detent = .medium
@@ -342,20 +377,49 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         stack.axis = .vertical
         stack.spacing = 10
 
-        // The search lives in the top bar; the sheet says what the map itself does.
-        let hint = infoRow(symbol: "hand.tap", tint: .secondaryLabel, title: "Tap the map or search",
-                           detail: "Touch and hold to drop a pin, get directions or save Home.")
-        stack.addArrangedSubview(hint)
+        // Real and simulated position, always both visible when both exist.
+        let presentation = model.presentation
+        let simulating = presentation.isSimulating
+        let access = model.real.access
+        var detail = presentation.detail()
+        if access == .denied {
+            detail = "Location is off for Ghosted. Turn it on in iOS Settings → Privacy → Location Services."
+        } else if access == .approximate || presentation.realIsCoarse && !simulating {
+            detail = "Only an approximate position. Turn on Precise Location for Ghosted in iOS Settings."
+        }
+        stack.addArrangedSubview(infoRow(symbol: simulating ? "scope" : "location.fill",
+                                         tint: simulating ? Theme.simulated : Theme.route,
+                                         title: presentation.title, detail: detail))
+        if simulating {
+            stack.addArrangedSubview(Theme.button("Restore real location", symbol: "location.slash",
+                                                  kind: .destructive) { [weak self] in self?.restoreReal() })
+        }
 
-        stack.addArrangedSubview(sectionHeader("Nearby"))
-        for place in model.places.items.prefix(3) {
-            let row = infoRow(symbol: place.name == "Home" ? "house.fill" : "mappin.circle.fill",
-                              tint: Theme.route, title: place.name,
-                              detail: Format.coordinate(place.coordinate))
+        // One tap into each way of moving.
+        let modes = UIStackView(arrangedSubviews: LocationMode.allCases.map { m in
+            Theme.button(m.title, symbol: m.symbol, kind: .tinted) { [weak self] in
+                guard let self else { return }
+                self.setMode(m)
+                self.show(.plan)
+                self.toField.becomeFirstResponder()
+            }
+        })
+        modes.spacing = 6
+        modes.distribution = .fillEqually
+        stack.addArrangedSubview(modes)
+
+        stack.addArrangedSubview(sectionHeader("Saved nearby"))
+        let nearby = model.places.nearest(to: map.region.center.ghosted, limit: 3)
+        if nearby.isEmpty {
+            stack.addArrangedSubview(infoRow(symbol: "hand.tap", tint: .secondaryLabel,
+                                             title: "Touch and hold the map",
+                                             detail: "Drop a pin to teleport, walk, fly or save it."))
+        }
+        for place in nearby {
+            let row = infoRow(symbol: place.resolvedKind.symbol, tint: MapStyle.pinColor(place.resolvedKind),
+                              title: place.name, detail: Format.coordinate(place.coordinate))
             row.accessibilityTraits = .button
-            row.addGestureRecognizer(ClosureTap { [weak self] in
-                self?.directions(to: place.coordinate, label: place.name)
-            })
+            row.addGestureRecognizer(ClosureTap { [weak self] in self?.presentPinMenu(place) })
             stack.addArrangedSubview(row)
         }
         if model.hasCameras {
@@ -380,7 +444,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         return stack
     }
 
-    private func fieldsCard() -> UIView {
+    private func fieldsCard(showFrom: Bool = true) -> UIView {
         let card = UIView()
         card.backgroundColor = .tertiarySystemFill
         card.layer.cornerRadius = 12
@@ -400,7 +464,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         let toRow = UIStackView(arrangedSubviews: [dot("mappin.circle.fill", Theme.danger), toField])
         toRow.spacing = 8
         toRow.alignment = .center
-        let fields = UIStackView(arrangedSubviews: [fromRow, separator(), toRow])
+        let fields = UIStackView(arrangedSubviews: showFrom ? [fromRow, separator(), toRow] : [toRow])
         fields.axis = .vertical
         fields.spacing = 2
 
@@ -410,7 +474,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             (self.origin, self.destination) = (self.destination, self.origin)
             self.endpointsChanged()
         }
-        let row = UIStackView(arrangedSubviews: [fields, swap])
+        let row = UIStackView(arrangedSubviews: showFrom ? [fields, swap] : [fields])
         row.spacing = 4
         row.alignment = .center
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -424,7 +488,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         return card
     }
 
-    private func header(_ title: String) -> UIView {
+    private func header(_ title: String, trailing: [UIView] = []) -> UIView {
         let label = Theme.label(title, .headline, .semibold)
         label.accessibilityTraits = .header
         let close = Theme.roundButton(symbol: "xmark.circle.fill", label: "Close") { [weak self] in
@@ -434,17 +498,43 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             self?.show(.explore)
         }
         close.tintColor = .secondaryLabel
-        let row = UIStackView(arrangedSubviews: [label, close])
+        let row = UIStackView(arrangedSubviews: [label] + trailing + [close])
         row.alignment = .center
         return row
+    }
+
+    /// The four ways of moving, as one segmented control at the top of the planning sheet.
+    private func modePicker() -> UIView {
+        let modes = LocationMode.allCases
+        let picker = UISegmentedControl(items: modes.map(\.title))
+        picker.selectedSegmentIndex = modes.firstIndex(of: mode) ?? 0
+        picker.setTitleTextAttributes([.font: Theme.digits(.caption1, .medium)], for: .normal)
+        picker.accessibilityLabel = "How to move"
+        picker.addAction(UIAction { [weak self, weak picker] _ in
+            guard let self, let picker, picker.selectedSegmentIndex >= 0 else { return }
+            self.setMode(modes[picker.selectedSegmentIndex])
+            self.endpointsChanged()
+            self.show(.plan)
+        }, for: .valueChanged)
+        return picker
+    }
+
+    private func setMode(_ next: LocationMode) {
+        mode = next
+        model.mode = next
+        // A pace chosen for one mode may not exist in another.
+        if !next.multiplierChoices.contains(model.settings.speedMultiplier) {
+            model.update { $0.speedMultiplier = 1 }
+        }
     }
 
     private func planContent(status: String?, busy: Bool) -> UIView {
         let stack = UIStackView()
         stack.axis = .vertical
         stack.spacing = 12
-        stack.addArrangedSubview(header("Directions"))
-        stack.addArrangedSubview(fieldsCard())
+        stack.addArrangedSubview(header(mode == .teleport ? "Teleport" : "Directions"))
+        stack.addArrangedSubview(modePicker())
+        stack.addArrangedSubview(fieldsCard(showFrom: mode != .teleport))
 
         if let status {
             let spinner = UIActivityIndicatorView(style: .medium)
@@ -454,13 +544,28 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             row.alignment = .center
             stack.addArrangedSubview(row)
         } else {
-            stack.addArrangedSubview(Theme.button("Find routes", symbol: "arrow.triangle.turn.up.right.diamond",
-                                                  kind: .primary) { [weak self] in self?.findRoutes() })
-            stack.addArrangedSubview(Theme.label(
-                model.hasCameras
+            let (title, symbol): (String, String) = {
+                switch mode {
+                case .teleport: return ("Teleport", "scope")
+                case .fly: return ("Preview flight", "airplane")
+                case .walk: return ("Find walking route", "figure.walk")
+                case .drive: return ("Find routes", "arrow.triangle.turn.up.right.diamond")
+                }
+            }()
+            stack.addArrangedSubview(Theme.button(title, symbol: symbol, kind: .primary) { [weak self] in
+                self?.findRoutes()
+            })
+            let hint: String
+            switch mode {
+            case .teleport: hint = "Jumps there and stays put until you restore your real location."
+            case .fly: hint = "A straight line at 360 km/h, ignoring roads. Use the speed picker to go faster."
+            case .walk: hint = "Follows the road network at walking pace. Footpaths aren't used, so it can differ from a real walk."
+            case .drive:
+                hint = model.hasCameras
                     ? "Compares the fastest route with ones that pass fewer cameras."
-                    : "Camera avoidance is off until camera data is imported in Settings.",
-                .caption1, color: .secondaryLabel))
+                    : "Camera avoidance is off until camera data is imported in Settings."
+            }
+            stack.addArrangedSubview(Theme.label(hint, .caption1, color: .secondaryLabel))
         }
         return stack
     }
@@ -502,7 +607,11 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         let stack = UIStackView()
         stack.axis = .vertical
         stack.spacing = 10
-        stack.addArrangedSubview(header("Drive"))
+        let save = Theme.roundButton(symbol: "bookmark", label: "Save as favourite path") { [weak self] in
+            self?.promptSavePath()
+        }
+        save.tintColor = Theme.route
+        stack.addArrangedSubview(header(mode.title, trailing: [save]))
         guard let option = selectedOption, let fastest = options.first else { return stack }
 
         if options.count > 1 {
@@ -530,10 +639,11 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         timeBlock.spacing = 2
         stack.addArrangedSubview(timeBlock)
 
-        stack.addArrangedSubview(cameraSummary(for: option, fastest: fastest))
+        if mode != .fly { stack.addArrangedSubview(cameraSummary(for: option, fastest: fastest)) }
         stack.addArrangedSubview(speedPicker())
 
-        let start = Theme.button("Start", symbol: "location.north.fill", kind: .primary) { [weak self] in
+        let start = Theme.button(mode == .fly ? "Fly" : "Start", symbol: mode == .fly ? "airplane" : "location.north.fill",
+                                 kind: .primary) { [weak self] in
             self?.startDrive()
         }
         let preview = Theme.button("Preview", symbol: "eye", kind: .tinted) { [weak self] in
@@ -554,7 +664,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
 
     /// Simulation speed, chosen before Start like a pace. Drive mode can still change it.
     private func speedPicker() -> UIView {
-        let choices: [Double] = [1, 2, 5, 10]
+        let choices = mode.multiplierChoices
         let picker = UISegmentedControl(items: choices.map { $0 == 1 ? "Real time" : Format.multiplier($0) })
         picker.selectedSegmentIndex = choices.firstIndex(of: model.settings.speedMultiplier) ?? 0
         picker.setTitleTextAttributes([.font: Theme.digits(.caption1, .medium)], for: .normal)
@@ -658,8 +768,21 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     }
 
     private func directions(to coordinate: Coordinate, label: String) {
+        go(mode == .teleport ? .drive : mode, to: coordinate, label: label)
+    }
+
+    /// Moves toward `coordinate` the way `how` says: teleport at once, or plan a route from where
+    /// the phone is now.
+    private func go(_ how: LocationMode, to coordinate: Coordinate, label: String) {
+        setMode(how)
         destination = coordinate
         toField.text = label
+        if how == .teleport {
+            teleport(to: coordinate, label: label)
+            return
+        }
+        origin = model.currentOrigin
+        fromField.text = Self.currentLocationText
         show(.plan)
         findRoutes()
     }
@@ -677,22 +800,24 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
 
         let sheetController = UIAlertController(title: "Dropped pin", message: Format.coordinate(coordinate),
                                                 preferredStyle: .actionSheet)
-        sheetController.addAction(UIAlertAction(title: "Directions to here", style: .default) { [weak self] _ in
-            self?.directions(to: coordinate, label: Format.coordinate(coordinate))
-        })
-        sheetController.addAction(UIAlertAction(title: "Start from here", style: .default) { [weak self] _ in
+        for how in LocationMode.allCases {
+            sheetController.addAction(UIAlertAction(title: "\(how.title) here", style: .default) { [weak self] _ in
+                self?.go(how, to: coordinate, label: Format.coordinate(coordinate))
+            })
+        }
+        sheetController.addAction(UIAlertAction(title: "Start a route from here", style: .default) { [weak self] _ in
             guard let self else { return }
             self.endpointsChanged()
             self.origin = coordinate
             self.fromField.text = Format.coordinate(coordinate)
             self.show(.plan)
         })
-        for name in ["Home", "Work"] {
-            sheetController.addAction(UIAlertAction(title: "Save as \(name)", style: .default) { [weak self] _ in
-                guard let self else { return }
-                self.model.savePlace(named: name, at: coordinate)
-                self.refreshRail()
-                if case .explore = self.stage { self.show(.explore) }
+        sheetController.addAction(UIAlertAction(title: "Save pin…", style: .default) { [weak self] _ in
+            self?.promptSavePin(at: coordinate)
+        })
+        for kind in [PinKind.home, .work] {
+            sheetController.addAction(UIAlertAction(title: "Save as \(kind.title)", style: .default) { [weak self] _ in
+                self?.model.savePlace(named: kind.title, at: coordinate, kind: kind)
             })
         }
         sheetController.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in
@@ -711,7 +836,8 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         if let option = selectedOption, case .options = stage {
             fitSelectedRoute(option)
         } else {
-            map.setRegion(MKCoordinateRegion(center: (origin ?? model.lastOrigin).cl,
+            // The simulated position when there is one, else the real one.
+            map.setRegion(MKCoordinateRegion(center: model.currentOrigin.cl,
                                              latitudinalMeters: 3000, longitudinalMeters: 3000), animated: true)
         }
     }
@@ -737,6 +863,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         view.endEditing(true)
         planTask?.cancel()
         show(.loading("Finding the place…"))
+        let how = mode
         let generation = model.planningGeneration
         // Snapshot the endpoints: later edits must not change this request.
         let (knownFrom, fromText) = (origin, fromField.text)
@@ -745,18 +872,37 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             guard let self else { return }
             do {
                 var from = knownFrom
+                // Teleport has no start; the current position stands in.
+                if how == .teleport { from = self.model.currentOrigin }
                 if from == nil { from = try await self.resolve(fromText, label: "From") }
                 try Task.checkCancellation()
                 var to = knownTo
                 if to == nil { to = try await self.resolve(toText, label: "To") }
                 guard let from, let to else { return }
                 try Task.checkCancellation()
+                if how == .teleport {
+                    self.destination = to
+                    self.teleport(to: to, label: toText ?? Format.coordinate(to))
+                    return
+                }
                 self.origin = from
                 self.destination = to
                 self.model.lastOrigin = from
-                self.show(.loading("Comparing routes…"))
-                let options = try await self.model.session.compare(from: from, to: to)
-                guard !Task.isCancelled, generation == self.model.planningGeneration else { return }
+                let options: [ScoredRoute]
+                if how == .fly {
+                    // No network: a flight is a straight line.
+                    guard let flight = self.flightOption(from: from, to: to) else {
+                        self.show(.failed(message: "Couldn't plan that flight.", offerDemo: false, offerSetup: false))
+                        return
+                    }
+                    options = [flight]
+                } else {
+                    self.show(.loading(how == .walk ? "Finding a walking route…" : "Comparing routes…"))
+                    let planned = try await self.model.session.compare(from: from, to: to)
+                    // Providers time routes for driving; re-pace the same roads for walking.
+                    options = how == .walk ? planned.map(Self.paced(for: .walking)) : planned
+                }
+                guard !Task.isCancelled, generation == self.model.planningGeneration, how == self.mode else { return }
                 self.options = options
                 self.optionsGeneration = generation
                 // Default to the most private option, as the design does.
@@ -789,6 +935,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         let trimmed = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw LookupError.empty(label) }
         if let coordinate = CoordinateInput.parseIfValid(trimmed) { return coordinate }
+        if ["current location", "my location", "simulated location"].contains(trimmed.lowercased()) {
+            return model.currentOrigin
+        }
         if let place = model.places.items.first(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
             return place.coordinate
         }
@@ -836,29 +985,226 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 self.show(.failed(message: reason, offerDemo: false, offerSetup: true))
                 return
             }
-            session.drive(option: option)
+            session.drive(option: option, travel: self.mode.travel ?? .driving)
             self.presentDrive(option)
         }
     }
 
     private func driveDemo() {
-        let path = RoutePath(AppModel.demoRoute)
-        let candidate = RouteCandidate(polyline: AppModel.demoRoute, distanceMeters: path.length,
-                                       durationSeconds: path.length / 13.4)
+        setMode(.drive)
+        loadPath(AppModel.demoRoute, as: .drive, start: true)
+    }
+
+    /// Shows `polyline` as the one option, ready to start (or started at once).
+    private func loadPath(_ polyline: [Coordinate], as how: LocationMode, start: Bool) {
+        guard let first = polyline.first, let last = polyline.last, polyline.count > 1 else { return }
+        setMode(how)
+        let path = RoutePath(polyline)
+        let travel = how.travel ?? .driving
+        let candidate = RouteCandidate(polyline: polyline, distanceMeters: path.length,
+                                       durationSeconds: path.length / travel.speed)
+        guard let option = flightLikeOption(candidate, anchors: [first, last]) else { return }
+        origin = first
+        destination = last
+        fromField.text = Format.coordinate(first)
+        toField.text = Format.coordinate(last)
+        options = [option]
+        optionsGeneration = model.planningGeneration
+        selected = option.kind
+        drawRoutes(animated: true)
+        fitSelectedRoute()
+        if start { startDrive() } else { show(.options) }
+    }
+
+    /// Scores one candidate against the camera index, so a fixed path gets the same readouts as
+    /// a planned one.
+    private func flightLikeOption(_ candidate: RouteCandidate, anchors: [Coordinate]) -> ScoredRoute? {
         let analyzer = model.hasCameras
             ? ExposureAnalyzer(index: model.cameras, radius: model.settings.avoidanceRadiusMeters)
             : nil
-        guard let demo = RouteComparison.options(alternatives: [candidate], avoided: nil,
-                                                 analyzer: analyzer, anchors: []).first else { return }
-        options = [demo]
-        optionsGeneration = model.planningGeneration
-        selected = demo.kind
-        drawRoutes(animated: true)
-        startDrive()
+        return RouteComparison.options(alternatives: [candidate], avoided: nil,
+                                       analyzer: analyzer, anchors: anchors).first
+    }
+
+    private func flightOption(from: Coordinate, to: Coordinate) -> ScoredRoute? {
+        flightLikeOption(StraightLine.candidate(from: from, to: to), anchors: [from, to])
+    }
+
+    private static func paced(for travel: TravelMode) -> (ScoredRoute) -> ScoredRoute {
+        { option in
+            ScoredRoute(kind: option.kind, candidate: option.candidate.paced(for: travel), hits: option.hits,
+                        vias: option.vias, sameAs: option.sameAs)
+        }
+    }
+
+    // MARK: - Teleport and saved things
+
+    /// Connects to the device service if it isn't already. Returns false after showing why not.
+    private func connectIfNeeded() async -> Bool {
+        let session = model.session
+        if session.phase != .ready {
+            show(.loading("Connecting to this iPhone's location service…"))
+            await session.start()
+        }
+        guard !Task.isCancelled, view.window != nil else { return false }
+        guard session.phase == .ready else {
+            let reason: String
+            if case .failed(let why) = session.phase { reason = why } else { reason = session.phase.message }
+            show(.failed(message: reason, offerDemo: false, offerSetup: true))
+            return false
+        }
+        return true
+    }
+
+    private func teleport(to coordinate: Coordinate, label: String) {
+        driveTask?.cancel()
+        driveTask = Task { [weak self] in
+            guard let self else { return }
+            guard await self.connectIfNeeded() else { return }
+            do {
+                try await self.model.session.teleport(to: coordinate)
+                self.show(.explore)
+                self.map.setRegion(MKCoordinateRegion(center: coordinate.cl, latitudinalMeters: 1500,
+                                                      longitudinalMeters: 1500), animated: true)
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                Toast.show("Teleported to \(label)", symbol: "scope", in: self.view)
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.show(.failed(message: Self.describe(error), offerDemo: false, offerSetup: true))
+            }
+        }
+    }
+
+    private func restoreReal() {
+        driveTask?.cancel()
+        Task { [weak self] in
+            guard let self else { return }
+            await self.model.session.stop()
+            Toast.show("Real location restored", in: self.view)
+        }
+    }
+
+    private func presentSaved() {
+        let saved = SavedViewController(model: model) { [weak self] action in
+            guard let self else { return }
+            switch action {
+            case .go(let how, let coordinate, let label):
+                self.go(how, to: coordinate, label: label)
+            case .replay(let route, let how):
+                self.loadPath(route.polyline, as: how, start: false)
+            }
+        }
+        let nav = UINavigationController(rootViewController: saved)
+        if let sheetController = nav.sheetPresentationController {
+            sheetController.detents = [.medium(), .large()]
+            sheetController.prefersGrabberVisible = true
+        }
+        present(nav, animated: true)
+    }
+
+    /// The same actions as the Saved list, for a pin tapped on the map or in the sheet.
+    private func presentPinMenu(_ place: SavedLocation) {
+        let sheetController = UIAlertController(title: place.name, message: Format.coordinate(place.coordinate),
+                                                preferredStyle: .actionSheet)
+        for how in LocationMode.allCases {
+            sheetController.addAction(UIAlertAction(title: "\(how.title) here", style: .default) { [weak self] _ in
+                self?.go(how, to: place.coordinate, label: place.name)
+            })
+        }
+        sheetController.addAction(UIAlertAction(title: "Delete pin", style: .destructive) { [weak self] _ in
+            self?.model.deletePlace(id: place.id)
+        })
+        sheetController.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        present(sheetController, animated: true)
+    }
+
+    private func promptSavePin(at coordinate: Coordinate) {
+        let alert = UIAlertController(title: "Save pin", message: Format.coordinate(coordinate),
+                                      preferredStyle: .alert)
+        alert.addTextField { field in
+            field.placeholder = "Name"
+            field.autocapitalizationType = .words
+        }
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Save", style: .default) { [weak self, weak alert] _ in
+            let name = (alert?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            self?.model.savePlace(named: name.isEmpty ? Format.coordinate(coordinate) : name, at: coordinate)
+        })
+        present(alert, animated: true)
+    }
+
+    private func promptSavePath() {
+        guard let option = selectedOption, let from = origin, let to = destination else { return }
+        let alert = UIAlertController(title: "Save as favourite path",
+                                      message: "\(mode.title) · \(Format.distance(option.distanceMeters))",
+                                      preferredStyle: .alert)
+        let suggestion = [fromField.text, toField.text].compactMap { $0 }.joined(separator: " → ")
+        alert.addTextField { field in
+            field.placeholder = "Name"
+            field.text = suggestion
+            field.autocapitalizationType = .sentences
+        }
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Save", style: .default) { [weak self, weak alert] _ in
+            guard let self else { return }
+            let typed = (alert?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            do {
+                let saved = try self.model.savePath(named: typed.isEmpty ? "Path \(Date().formatted(date: .abbreviated, time: .shortened))" : typed,
+                                                    mode: self.mode, option: option, origin: from, destination: to)
+                Toast.show("Saved “\(saved.name)”", symbol: "bookmark.fill", in: self.view)
+            } catch {
+                Toast.show("Couldn't save: \(Self.describe(error))", symbol: "exclamationmark.triangle.fill", in: self.view)
+            }
+        })
+        present(alert, animated: true)
+    }
+
+    // MARK: - Position markers and pins
+
+    /// Real dot and simulated marker, side by side whenever both exist.
+    private func refreshLocationMarkers() {
+        let p = model.presentation
+        if let real = p.real {
+            realMarker.coordinate = real.coordinate.cl
+            if p.realIsLive != realMarkerWasLive, realMarkerOnMap {
+                // The dot changes look (live → last known), so it must be rebuilt.
+                map.removeAnnotation(realMarker)
+                realMarkerOnMap = false
+            }
+            realMarker.isLive = p.realIsLive
+            realMarkerWasLive = p.realIsLive
+            if !realMarkerOnMap {
+                map.addAnnotation(realMarker)
+                realMarkerOnMap = true
+            }
+        } else if realMarkerOnMap {
+            map.removeAnnotation(realMarker)
+            realMarkerOnMap = false
+        }
+
+        if let simulated = p.simulated {
+            if let marker = simMarker {
+                marker.coordinate = simulated.cl
+            } else {
+                let marker = MKPointAnnotation()
+                marker.coordinate = simulated.cl
+                marker.title = MapStyle.positionTitle
+                map.addAnnotation(marker)
+                simMarker = marker
+            }
+        } else if let marker = simMarker {
+            map.removeAnnotation(marker)
+            simMarker = nil
+        }
+    }
+
+    private func refreshPins() {
+        map.removeAnnotations(map.annotations.filter { $0 is PinAnnotation })
+        map.addAnnotations(model.places.items.map(PinAnnotation.init))
     }
 
     private func presentDrive(_ option: ScoredRoute) {
-        let drive = DriveViewController(model: model, option: option)
+        let drive = DriveViewController(model: model, option: option, mode: mode)
         drive.onFinish = { [weak self] restored in
             guard let self else { return }
             self.show(.options)
@@ -964,6 +1310,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         if let camera = annotation as? CameraAnnotation {
             mapView.deselectAnnotation(camera, animated: false)
             inspect(camera.camera)
+        } else if let pin = annotation as? PinAnnotation {
+            mapView.deselectAnnotation(pin, animated: false)
+            presentPinMenu(pin.place)
         } else if let bubble = annotation as? RouteBubbleAnnotation {
             mapView.deselectAnnotation(bubble, animated: false)
             select(bubble.kind)
