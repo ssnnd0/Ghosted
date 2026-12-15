@@ -51,6 +51,9 @@ final class SpoofingSession {
         }
     }
 
+    /// What the loopback tunnel responder is doing, for the Connect screen.
+    var tunnelStatus: String { tunnelEndpoint.statusText }
+
     var onPhaseChange: (@MainActor (Phase) -> Void)?
     var onAlert: (@MainActor (ProximityAlertManager.Alert) -> Void)?
     /// Fired when a route finishes planning, successfully or not.
@@ -78,6 +81,8 @@ final class SpoofingSession {
     static let holdDriftMeters = 1.5
 
     private let manager: LocalSpoofingManager
+    /// Answers the WireGuard app's tunnel on 127.0.0.1:51820 so it loops back to this phone.
+    private let tunnelEndpoint = LoopbackTunnelEndpoint()
     private(set) var planner: RoutePlanner
     private var alerts: ProximityAlertManager?
     private var streamer: RouteStreamer?
@@ -113,6 +118,9 @@ final class SpoofingSession {
         alerts = nil
         // Only safe once every stored property is initialised.
         alerts = makeAlerts(cameras, radius: alertRadius)
+
+        // Listen from launch: the WireGuard app retries its handshake, and the tunnel must find us.
+        tunnelEndpoint.start()
     }
 
     private func makeAlerts(_ cameras: CameraQuadtree, radius: Double) -> ProximityAlertManager? {
