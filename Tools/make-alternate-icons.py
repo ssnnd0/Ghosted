@@ -108,7 +108,96 @@ def route():
     return img
 
 
-ICONS = {"AtlasIcon": atlas, "GridIcon": grid, "RouteIcon": route}
+def conic(cx, cy, stops, size=S):
+    """Angular gradient: stops is [(degrees, (r,g,b)), ...] sorted, wrapping around."""
+    img = Image.new("RGB", (size, size))
+    px = img.load()
+    for y in range(size):
+        for x in range(size):
+            a = (math.degrees(math.atan2(y - cy, x - cx)) + 90) % 360
+            for i in range(len(stops)):
+                a0, c0 = stops[i]
+                a1, c1 = stops[(i + 1) % len(stops)]
+                if i == len(stops) - 1:
+                    a1 += 360
+                aa = a if a >= a0 else a + 360
+                if a0 <= aa <= a1:
+                    px[x, y] = lerp(c0, c1, (aa - a0) / (a1 - a0))
+                    break
+    return img
+
+
+def pin_mask(cx, cy, r):
+    m = Image.new("L", (S, S), 0)
+    d = ImageDraw.Draw(m)
+    pin(d, cx, cy, r, 255, 0)
+    return m
+
+
+def prism():
+    """Our own pin shape filled with a sweep of colours, on a pale tile."""
+    img = Image.new("RGB", (S, S), (244, 246, 250))
+    cx, cy, r = 1024, 860, 520
+    fill = conic(cx, cy, [(0, (236, 64, 122)), (70, (255, 160, 40)), (140, (250, 220, 60)),
+                          (210, (40, 190, 120)), (280, (40, 140, 230)), (330, (150, 90, 230))])
+    img.paste(fill, (0, 0), pin_mask(cx, cy, r))
+    d = ImageDraw.Draw(img)
+    d.ellipse([cx - 190, cy - 190, cx + 190, cy + 190], fill=(244, 246, 250))   # solid centre
+    d.ellipse([cx - 90, cy - 90, cx + 90, cy + 90], fill=(60, 70, 110))
+    return img
+
+
+def roads():
+    """Pastel blocks, a sweeping road and a blue arrow badge in the lower right."""
+    img = Image.new("RGB", (S, S), (246, 241, 226))
+    d = ImageDraw.Draw(img)
+    d.polygon([(0, 0), (1100, 0), (700, 760), (0, 520)], fill=(168, 222, 150))        # green
+    d.polygon([(0, 1250), (640, 1020), (860, S), (0, S)], fill=(248, 178, 206))       # pink
+    d.ellipse([1500, 180, 1980, 640], fill=(168, 222, 150))
+    curve = []
+    for i in range(0, 101):
+        t = i / 100
+        curve.append((60 + 1930 * t, 1750 - 1450 * t - 520 * math.sin(t * math.pi)))
+    thick(d, curve, 230, (255, 255, 255))
+    thick(d, curve, 150, (255, 212, 90))
+    # Blue badge with a white navigation arrow.
+    bx, by, br = 1380, 1380, 330
+    d.ellipse([bx - br - 24, by - br - 24, bx + br + 24, by + br + 24], fill=(255, 255, 255))
+    d.ellipse([bx - br, by - br, bx + br, by + br], fill=(36, 128, 245))
+    d.polygon([(bx, by - 210), (bx + 150, by + 170), (bx, by + 70), (bx - 150, by + 170)], fill=(255, 255, 255))
+    return img
+
+
+def folded():
+    """Three folded panels, each a different tone, with orange roads and a red pin."""
+    img = Image.new("RGB", (S, S), (255, 255, 255))
+    d = ImageDraw.Draw(img)
+    third = S // 3
+    tones = [(70, 150, 235), (118, 188, 90), (36, 120, 215)]
+    for i, tone in enumerate(tones):
+        top = 260 if i % 2 == 0 else 120
+        bottom = S - 120 if i % 2 == 0 else S - 260
+        d.polygon([(i * third, top), ((i + 1) * third, 120 if i % 2 == 0 else 260),
+                   ((i + 1) * third, S - 260 if i % 2 == 0 else S - 120), (i * third, bottom)], fill=tone)
+    d.rectangle([0, 0, S, 120], fill=(236, 240, 246))
+    d.rectangle([0, S - 120, S, S], fill=(236, 240, 246))
+    thick(d, [(120, 1500), (700, 1100), (1200, 1250), (1900, 640)], 110, (255, 176, 36))
+    thick(d, [(500, 300), (560, 1700)], 70, (255, 176, 36))
+    pin(d, 1050, 720, 270, (240, 66, 53), (240, 240, 240))
+    return img
+
+
+def cyan():
+    """A friendly cyan tile: a white pin over a curving road."""
+    img = gradient((70, 215, 250), (20, 160, 235))
+    d = ImageDraw.Draw(img)
+    thick(d, [(160, 1700), (700, 1480), (1300, 1620), (1900, 1380)], 150, (255, 255, 255))
+    pin(d, 1024, 700, 340, (255, 255, 255), (28, 150, 232))
+    return img
+
+
+ICONS = {"AtlasIcon": atlas, "GridIcon": grid, "RouteIcon": route, "PrismIcon": prism,
+         "RoadsIcon": roads, "FoldedIcon": folded, "SkyIcon": cyan}
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
