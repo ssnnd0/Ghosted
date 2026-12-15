@@ -28,6 +28,7 @@ open class CLLocation: NSObject {
     open var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D() }
     open var horizontalAccuracy: CLLocationAccuracy { 0 }
     open var timestamp: Date { Date() }
+    open var course: CLLocationDirection { -1 }
 }
 
 open class CLLocationManager: NSObject {
