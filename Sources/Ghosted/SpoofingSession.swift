@@ -51,6 +51,15 @@ final class SpoofingSession {
         }
     }
 
+    /// Where the disk image files live. The import button on the Connect screen copies into here.
+    static var ddiDirectory: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("DDI", isDirectory: true)
+    }
+
+    /// True once the WireGuard app has completed a handshake with the responder.
+    var tunnelIsUp: Bool { tunnelEndpoint.isUp }
+
     /// What the loopback tunnel responder is doing, for the Connect screen.
     var tunnelStatus: String { tunnelEndpoint.statusText }
 
@@ -96,11 +105,7 @@ final class SpoofingSession {
     ///   planning skips avoidance rather than failing.
     init(cameras: CameraQuadtree, planner: RoutePlanner? = nil,
          alertRadius: Double = AppSettings.defaultAlertRadius) {
-        let ddi = FileManager.default
-            .urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("DDI", isDirectory: true)
-
-        let config = LocalSpoofingManager.Config(ddiDirectory: ddi)
+        let config = LocalSpoofingManager.Config(ddiDirectory: Self.ddiDirectory)
 
         // The real backend exists only once the IDevice XCFramework is linked (see XCODE.md).
         // Without it the app keeps the backend that refuses to start rather than pretending.
