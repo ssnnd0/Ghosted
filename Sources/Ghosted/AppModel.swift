@@ -17,6 +17,9 @@ final class AppModel {
     private(set) var cameras: CameraQuadtree
     /// The subset of `cameras` whose kinds the user chose to avoid.
     private(set) var avoidIndex: CameraQuadtree
+    /// All camera kinds (no toll points): what route exposure and the "N cam" counts read, so a
+    /// camera you chose not to avoid is still reported when a route passes it.
+    private(set) var exposureIndex: CameraQuadtree
     let hazardStore = HazardStore.makeDefault()
     let session: SpoofingSession
     private(set) var settings: AppSettings
@@ -81,6 +84,7 @@ final class AppModel {
         cameras = index
         let built = Self.makePlanner(all: index, settings: loaded)
         avoidIndex = built.avoid
+        exposureIndex = built.alerts
         session = SpoofingSession(cameras: built.alerts, planner: built.planner, alertRadius: loaded.alertRadiusMeters)
         session.beforePlan = { [weak self] origin, destination in
             await self?.ensureHazards(from: origin, to: destination)
@@ -508,6 +512,7 @@ final class AppModel {
         let built = Self.makePlanner(all: cameras, settings: settings)
         if session.replaceCameras(built.alerts, planner: built.planner, alertRadius: settings.alertRadiusMeters) {
             avoidIndex = built.avoid
+            exposureIndex = built.alerts
             pendingRebuild = false
         } else {
             pendingRebuild = true
@@ -534,9 +539,11 @@ final class AppModel {
     private static func makePlanner(all: CameraQuadtree, settings: AppSettings)
         -> (planner: RoutePlanner, avoid: CameraQuadtree, alerts: CameraQuadtree) {
         let avoid = all.filtered(kinds: settings.avoidedKinds)
-        var planner = RoutePlanner.makeDefault(cameras: avoid, hazards: all, avoiding: settings.roadAvoidance)
+        let cameraKinds = all.filtered(kinds: Set(HazardKind.allCases.filter(\.isCamera)))
+        var planner = RoutePlanner.makeDefault(cameras: avoid, hazards: all, exposure: cameraKinds,
+                                               avoiding: settings.roadAvoidance)
         planner.config.radius = settings.avoidanceRadiusMeters
-        return (planner, avoid, all.filtered(kinds: Set(HazardKind.allCases.filter(\.isCamera))))
+        return (planner, avoid, cameraKinds)
     }
 
     /// The user's own import and reports, plus everything downloaded from OpenStreetMap.

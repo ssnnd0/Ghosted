@@ -32,6 +32,7 @@ extension HazardKind {
         case .speedCamera: return "speedometer"
         case .redLightCamera: return "light.beacon.max.fill"
         case .tollBooth: return "dollarsign"
+        @unknown default: return "video.fill"
         }
     }
 
@@ -41,6 +42,7 @@ extension HazardKind {
         case .speedCamera: return .systemOrange
         case .redLightCamera: return .systemRed
         case .tollBooth: return .systemGreen
+        @unknown default: return Theme.camera
         }
     }
 }

@@ -26,6 +26,10 @@ struct RoutePlanner: Sendable {
     /// booth or speed camera on the route adds its delay to the estimate.
     var hazards: CameraQuadtree
 
+    /// Every camera kind, avoided or not: what the "N cam" counts and exposure warnings read.
+    /// Avoidance settings decide which cameras the route detours around, not which exist.
+    var exposure: CameraQuadtree
+
     var config: AvoidanceConfig
 
     /// Live congestion for a trip. Defaults to Apple's ETA; tests and other platforms may pass nil.
@@ -36,10 +40,12 @@ struct RoutePlanner: Sendable {
     init(provider: any RouteProvider,
          cameras: CameraQuadtree,
          hazards: CameraQuadtree? = nil,
+         exposure: CameraQuadtree? = nil,
          config: AvoidanceConfig = .init()) {
         self.provider = provider
         self.cameras = cameras
         self.hazards = hazards ?? cameras
+        self.exposure = exposure ?? cameras
         self.config = config
     }
 
@@ -50,7 +56,7 @@ struct RoutePlanner: Sendable {
     /// `GhostedRoutingAPIKey` in Info.plist at your own Valhalla or GraphHopper to change that
     /// without touching code.
     static func makeDefault(cameras: CameraQuadtree, hazards: CameraQuadtree? = nil,
-                            avoiding: RoadAvoidance = .none) -> RoutePlanner {
+                            exposure: CameraQuadtree? = nil, avoiding: RoadAvoidance = .none) -> RoutePlanner {
         let transport = URLSessionTransport.makeDefault()
         let info = Bundle.main.infoDictionary ?? [:]
         let baseURL = (info["GhostedRoutingBaseURL"] as? String) ?? "https://router.project-osrm.org"
@@ -64,7 +70,7 @@ struct RoutePlanner: Sendable {
         } else {
             provider = OSRMRouteProvider(baseURL: baseURL, avoiding: avoiding, transport: transport)
         }
-        return RoutePlanner(provider: provider, cameras: cameras, hazards: hazards)
+        return RoutePlanner(provider: provider, cameras: cameras, hazards: hazards, exposure: exposure)
     }
 
     /// Plans a route and avoids what it can.
@@ -137,7 +143,7 @@ struct RoutePlanner: Sendable {
                 avoided = (outcome.route.applying(traffic: condition).applying(hazards: hazards), outcome.vias)
             }
         }
-        let analyzer = cameras.count > 0 ? ExposureAnalyzer(index: cameras, radius: config.radius) : nil
+        let analyzer = exposure.count > 0 ? ExposureAnalyzer(index: exposure, radius: config.radius) : nil
         let options = RouteComparison.options(alternatives: alternatives.map { $0.applying(traffic: condition).applying(hazards: hazards) },
                                               avoided: avoided,
                                               analyzer: analyzer, anchors: [origin, destination])
@@ -149,7 +155,7 @@ struct RoutePlanner: Sendable {
     /// user what a straight route would cost before they commit to streaming it.
     func previewExposure(of polyline: [Coordinate]) -> RouteExposureStatus {
         let path = RoutePath(polyline)
-        let analyzer = ExposureAnalyzer(index: cameras, radius: config.radius)
+        let analyzer = ExposureAnalyzer(index: exposure, radius: config.radius)
         return RouteExposureStatus.summary(
             totalDistanceMeters: path.length,
             remainingDistanceMeters: path.length,

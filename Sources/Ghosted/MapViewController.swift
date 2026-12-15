@@ -1179,7 +1179,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     /// a planned one.
     private func flightLikeOption(_ candidate: RouteCandidate, anchors: [Coordinate]) -> ScoredRoute? {
         let analyzer = model.hasCameras
-            ? ExposureAnalyzer(index: model.avoidIndex, radius: model.settings.avoidanceRadiusMeters)
+            ? ExposureAnalyzer(index: model.exposureIndex, radius: model.settings.avoidanceRadiusMeters)
             : nil
         return RouteComparison.options(alternatives: [candidate], avoided: nil,
                                        analyzer: analyzer, anchors: anchors).first
