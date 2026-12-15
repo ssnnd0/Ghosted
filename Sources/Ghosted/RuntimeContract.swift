@@ -61,7 +61,7 @@ public enum RuntimeContractAudit {
                 title: "Developer Disk Image",
                 requirement: "Mount the DDI matching the installed iOS version.",
                 status: .pending,
-                detail: "The DDI must include BuildManifest.plist, Image.dmg, and Image.dmg.trustcache. Bad manifests or mismatches are terminal."
+                detail: "Ghosted downloads the image itself and checks it before mounting. A mismatch is terminal."
             ),
             RuntimeContractCheck(
                 id: "location-channel",

@@ -224,10 +224,6 @@ final class OnboardingViewController: UIViewController {
                     self?.actions.downloadDiskImage()
                 })
             }
-            content.addArrangedSubview(Theme.button(missing.isEmpty ? "Choose a different folder…" : "Or choose a folder yourself…",
-                                                    symbol: "externaldrive.fill", kind: .tinted) { [weak self] in
-                self?.actions.pickDiskImage()
-            })
 
         case .wireGuard:
             content.addArrangedSubview(Theme.button("Get WireGuard from the App Store", symbol: "arrow.down.app.fill",

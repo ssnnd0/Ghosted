@@ -82,10 +82,7 @@ actor IdeviceBackend: DeveloperServicesBackend {
         // LocalizedError, so the caller would render "Error Domain=NSCocoaErrorDomain Code=260
         // …" — technically accurate and useless. Name the exact folder instead.
         guard FileManager.default.fileExists(atPath: directory.path) else {
-            throw SpoofError.ddiMountFailed("No DDI folder at \(directory.path). Create it and copy "
-                + "BuildManifest.plist, Image.dmg and Image.dmg.trustcache into it. "
-                + "(The app's Documents folder is visible via Finder / the Files app because "
-                + "UIFileSharingEnabled is set.)")
+            throw SpoofError.ddiMountFailed("The disk image files have not been downloaded yet.")
         }
 
         let requiredFiles = ["BuildManifest.plist", "Image.dmg", "Image.dmg.trustcache"]
@@ -98,8 +95,7 @@ actor IdeviceBackend: DeveloperServicesBackend {
         let present = Set(existing.map(\.lastPathComponent))
         let missing = requiredFiles.filter { !present.contains($0) }
         guard missing.isEmpty else {
-            throw SpoofError.ddiMountFailed("Missing DDI components in \(directory.lastPathComponent): "
-                + "\(missing.joined(separator: ", ")). The DDI must match the iOS build on this device.")
+            throw SpoofError.ddiMountFailed("The disk image is incomplete (missing \(missing.joined(separator: ", "))).")
         }
 
         // The folder is valid — but there is still no native layer to mount it with, so the
