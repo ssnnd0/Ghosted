@@ -1,6 +1,6 @@
 # Ghosted — architecture notes
 
-**Status:** the portable library compiles and its 136 tests pass; the iOS app layer is type-checked on every push against stub SDK modules (`Tools/IOSTypeCheck/`). The native `idevice` layer is still a skeleton with no FFI behind it. Swift 6 language mode, iOS 17.4+.
+**Status:** the portable library compiles and has 157 tests (static count; last verified full run predates the current suite); the iOS app layer is type-checked on every push against stub SDK modules (`Tools/IOSTypeCheck/`). The native `idevice` layer is still a skeleton with no FFI behind it. Swift 6 language mode, iOS 17.4+.
 
 ## Where the original prompt's premises were wrong
 
@@ -50,7 +50,7 @@ Ghosted/
 │       └── ProximityAlertManager.swift
 ├── Ghosted/                            Info.plist, LaunchScreen.storyboard, Assets.xcassets
 ├── ExportOptions.plist                 for a *signed* local archive (xcodebuild -exportArchive)
-├── Tests/GhostedTests/                 87 tests, GhostedCore only
+├── Tests/GhostedTests/                 157 tests, GhostedCore only
 └── Tools/
     ├── IOSTypeCheck/                   stub-SDK type-check harness for the iOS-only layer
     └── validate-pbxproj.py             structural check of the Xcode project file
@@ -70,9 +70,9 @@ the iOS implementation against stub SDK modules on every push.
 The Xcode app compiles `Ghosted/LaunchScreen.storyboard` and the full asset catalog.
 xtool uses the 1024px icon directly and does not compile storyboards, so its plist
 overlay intentionally omits `UILaunchStoryboardName`; the app window and UI are created
-programmatically by `AppDelegate`.
+programmatically: `SceneDelegate` creates the phone window and `CarPlaySceneDelegate` the car display.
 
-On iOS the entry point is `@main` on `AppDelegate`; off-iOS it is a `@main` stub
+On iOS the entry point is `@main` on `AppDelegate` (windows come from the scenes in Info.plist); off-iOS it is a `@main` stub
 struct. The same file, one logical entry point per platform.
 
 Two earlier locations were superseded and removed:

@@ -11,7 +11,7 @@ import GhostedCore
 final class SetupViewController: UITableViewController, UIDocumentPickerDelegate {
 
     private enum Section: Int, CaseIterable {
-        case device, requirements, cameras, driving, privacy, about
+        case device, requirements, cameras, driving, appIcon, privacy, about
 
         var title: String? {
             switch self {
@@ -19,6 +19,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
             case .requirements: return "Requirements"
             case .cameras: return "Camera data"
             case .driving: return "Driving"
+            case .appIcon: return "Appearance"
             case .privacy: return "Privacy & data"
             case .about: return "About"
             }
@@ -102,7 +103,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
                 "Camera data is crowdsourced and incomplete."
         case .driving:
             return "A wider buffer avoids more cameras but can add detours. " + (model.routingWarning ?? "")
-        case .privacy, .about, .none:
+        case .appIcon, .privacy, .about, .none:
             return nil
         }
     }
@@ -113,6 +114,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         case .requirements: return 1 + (showRequirements ? checks.count : 0)
         case .cameras: return 2
         case .driving: return DrivingRow.allCases.count
+        case .appIcon: return 1
         case .privacy: return privacyLines.count
         case .about: return AboutRow.allCases.count
         case .none: return 0
@@ -174,6 +176,13 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
             }
         case .driving:
             configureDriving(cell, &content, row: DrivingRow(rawValue: indexPath.row))
+        case .appIcon:
+            content.text = "App icon"
+            content.secondaryText = AppIconViewController.currentTitle
+            content.image = Tile.image("app.badge.fill", Theme.route)
+            cell.accessoryType = .disclosureIndicator
+            cell.selectionStyle = .default
+            cell.accessibilityTraits = .button
         case .privacy:
             let line = privacyLines[indexPath.row]
             content.text = line.title
@@ -322,6 +331,8 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         case .requirements where indexPath.row == 0:
             showRequirements.toggle()
             tableView.reloadSections(IndexSet(integer: Section.requirements.rawValue), with: .automatic)
+        case .appIcon:
+            navigationController?.pushViewController(AppIconViewController(), animated: true)
         case .cameras where indexPath.row == 1:
             let types: [UTType] = [UTType(filenameExtension: "geojson") ?? .json, .json]
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)

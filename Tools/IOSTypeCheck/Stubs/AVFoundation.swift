@@ -57,11 +57,13 @@ open class AVAudioPCMBuffer: NSObject {
 
 open class AVAudioSession: NSObject {
     public enum Category: String, Sendable { case playback, record, playAndRecord, ambient }
-    public enum Mode: String, Sendable { case `default`, spokenAudio }
+    public enum Mode: String, Sendable { case `default`, spokenAudio, voicePrompt }
     public struct CategoryOptions: OptionSet, Sendable {
         public let rawValue: UInt
         public init(rawValue: UInt) { self.rawValue = rawValue }
         public static let mixWithOthers = CategoryOptions(rawValue: 1)
+        public static let duckOthers = CategoryOptions(rawValue: 2)
+        public static let interruptSpokenAudioAndMixWithOthers = CategoryOptions(rawValue: 4)
     }
     public struct SetActiveOptions: OptionSet, Sendable {
         public let rawValue: UInt
@@ -78,10 +80,25 @@ open class AVAudioSession: NSObject {
 
 public nonisolated(unsafe) let AVAudioSessionInterruptionTypeKey = "AVAudioSessionInterruptionTypeKey"
 
+open class AVSpeechSynthesisVoice: NSObject {
+    public init?(language languageCode: String?) {}
+}
 open class AVSpeechUtterance: NSObject {
     public init(string: String) {}
+    open var voice: AVSpeechSynthesisVoice?
+}
+public enum AVSpeechBoundary: Int, Sendable { case immediate, word }
+public protocol AVSpeechSynthesizerDelegate: NSObjectProtocol {
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance)
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance)
+}
+extension AVSpeechSynthesizerDelegate {
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {}
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {}
 }
 open class AVSpeechSynthesizer: NSObject {
     public override init() {}
+    open weak var delegate: (any AVSpeechSynthesizerDelegate)?
     open func speak(_ utterance: AVSpeechUtterance) {}
+    @discardableResult open func stopSpeaking(at boundary: AVSpeechBoundary) -> Bool { true }
 }
