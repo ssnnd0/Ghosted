@@ -24,6 +24,8 @@ final class SetupFlowActions: NSObject, UIDocumentPickerDelegate {
 
     // MARK: Status
 
+    private var importingDiskImage = false
+
     var pairingSaved: Bool { (try? PairingStore.load()) != nil }
 
     var diskImageMissing: [String] {
@@ -58,6 +60,10 @@ final class SetupFlowActions: NSObject, UIDocumentPickerDelegate {
         do {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let size = (try url.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0
+            if size > 1_000_000 {
+                throw ImportFailure(errorDescription: "That file is too large to be a pairing file. Choose the .plist (or .mobiledevicepairing) file made by idevice_pair.")
+            }
             let data = try Data(contentsOf: url)
             try PairingFileCheck.validate(data)
             try PairingStore.save(data)
@@ -73,6 +79,8 @@ final class SetupFlowActions: NSObject, UIDocumentPickerDelegate {
     }
 
     private func importDiskImage(from folder: URL) {
+        guard !importingDiskImage else { return }
+        importingDiskImage = true
         let destination = SpoofingSession.ddiDirectory
         // Image.dmg is large, so copy off the main thread.
         Task { [weak self] in
@@ -86,14 +94,25 @@ final class SetupFlowActions: NSObject, UIDocumentPickerDelegate {
                         throw ImportFailure(errorDescription: message)
                     }
                     try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+                    // Copy everything to a staging folder first, so a failed copy never leaves a mix of
+                    // old and new files in the real folder.
+                    let staging = destination.deletingLastPathComponent().appendingPathComponent("ddi-staging")
+                    if fm.fileExists(atPath: staging.path) { try fm.removeItem(at: staging) }
+                    try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+                    defer { try? fm.removeItem(at: staging) }
+                    for name in DiskImageFolderCheck.requiredFiles {
+                        try fm.copyItem(at: folder.appendingPathComponent(name),
+                                        to: staging.appendingPathComponent(name))
+                    }
                     for name in DiskImageFolderCheck.requiredFiles {
                         let target = destination.appendingPathComponent(name)
                         if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
-                        try fm.copyItem(at: folder.appendingPathComponent(name), to: target)
+                        try fm.moveItem(at: staging.appendingPathComponent(name), to: target)
                     }
                 }
             }.value
             guard let self else { return }
+            self.importingDiskImage = false
             switch outcome {
             case .success:
                 if let view = self.presenter?.view { Toast.show("Disk image files imported", in: view) }

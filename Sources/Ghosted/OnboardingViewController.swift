@@ -116,6 +116,7 @@ final class OnboardingViewController: UIViewController {
     // MARK: Navigation
 
     private func go(to newStep: OnboardingStep) {
+        if step == .wireGuard && newStep != .wireGuard { model.session.releaseTunnelHold() }
         step = newStep
         if step == .wireGuard { holdForTunnel() }
         render()
@@ -249,7 +250,7 @@ final class OnboardingViewController: UIViewController {
                 self.render()
             })
             content.addArrangedSubview(Theme.label("iOS will ask for location access. Choose Always so Ghosted can keep " +
-                                                   "running. Ghosted does not read your real location.",
+                                                   "running. The background keep-alive ignores the location updates it receives.",
                                                    .caption1, color: .secondaryLabel))
 
         case .connect:
