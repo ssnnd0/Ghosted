@@ -40,9 +40,9 @@ enum SpoofError: Error, LocalizedError, Equatable {
                    "you're online and tap Try again. If it keeps failing, restart the iPhone and try once more."
         case .tunnelDropped(let why): return "Developer tunnel dropped: \(why)"
         case .backendNotLinked:
-            return "No native device backend is linked into this build, so nothing has been pushed to the "
-                 + "device. The IDevice framework is not linked into this build, so the real backend "
-                 + "(IdeviceNativeBackend) is not compiled in. See XCODE.md."
+            return "This is the wrong build of Ghosted: it has no device backend, so it can never connect. "
+                 + "Delete it and install \"Ghosted native build (latest)\" from the project's GitHub releases "
+                 + "(the Ghosted Setup app for Windows installs the right one)."
         }
     }
 }
