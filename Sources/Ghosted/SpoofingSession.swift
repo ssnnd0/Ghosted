@@ -87,6 +87,8 @@ final class SpoofingSession {
 
     /// Keeps the position alive after a teleport or an arrival.
     private var holdTask: Task<Void, Never>?
+    /// The `operation` value that belongs to the joystick, if it is the current owner.
+    private var manualOperation: Int?
     /// Bumped by every operation that moves the position. A write that was already in flight when
     /// a newer operation began must not claim the position afterwards.
     private var operation = 0
@@ -258,6 +260,45 @@ final class SpoofingSession {
                 }
             }
         }
+    }
+
+    // MARK: Manual movement (joystick)
+
+    /// Takes over the position from any drive or hold, so the joystick is the only writer.
+    /// Returns false when the location service is not connected.
+    @discardableResult
+    func beginManual(at start: Coordinate) -> Bool {
+        guard phase == .ready else { return false }
+        cancelHold()
+        streamer?.stop()
+        streamer = nil
+        activeRoute = nil
+        operation &+= 1
+        manualOperation = operation
+        if simulatedPosition == nil { simulatedPosition = start }
+        return true
+    }
+
+    /// Sends one joystick position. Throws if the device refuses it; the caller decides whether
+    /// to keep trying. Ignored once something else (a drive, a teleport, a restore) took over.
+    func moveManual(to coordinate: Coordinate, heading: Double?) async throws {
+        guard phase == .ready, manualOperation == operation else { return }
+        let previous = simulatedPosition
+        simulatedPosition = coordinate
+        do {
+            try await manager.setLocation(coordinate)
+        } catch {
+            simulatedPosition = previous
+            throw error
+        }
+        alerts?.update(position: coordinate, heading: heading)
+    }
+
+    /// Leaves the phone parked where the stick stopped.
+    func endManual() {
+        guard manualOperation == operation, let here = simulatedPosition else { return }
+        manualOperation = nil
+        startHold(at: here)
     }
 
     /// True while Ghosted holds its background privileges (silent audio and background location).

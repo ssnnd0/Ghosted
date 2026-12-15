@@ -28,6 +28,14 @@ final class AppModel {
         .urls(for: .documentDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("cameras.geojson")
 
+    static let reportsURL: URL = FileManager.default
+        .urls(for: .documentDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("reported-cameras.json")
+
+    /// Cameras the user marked from the map. Kept apart from `cameras.geojson`, so importing a
+    /// new export never loses them.
+    private(set) var cameraReports: CameraReports
+
     private static let settingsKey = "GhostedSettings"
     private static let placesKey = "GhostedPlaces"
     private static let lastOriginKey = "GhostedLastOrigin"
@@ -58,9 +66,13 @@ final class AppModel {
         loaded.normalize()
         settings = loaded
         places = defaults.data(forKey: Self.placesKey).map(LocationBook.decodeOrEmpty) ?? LocationBook()
+        schedule = defaults.data(forKey: Self.scheduleKey).map(TripSchedule.decodeOrEmpty) ?? TripSchedule()
 
         // A missing cameras.geojson must not stop the app; avoidance and alerts go inert.
         let index = (try? CameraLoader.loadGeoJSON(Self.camerasURL)) ?? CameraQuadtree()
+        let reports = (try? Data(contentsOf: Self.reportsURL)).map(CameraReports.decode) ?? CameraReports()
+        reports.merge(into: index)
+        cameraReports = reports
         cameras = index
         var planner = RoutePlanner.makeDefault(cameras: index)
         planner.config.radius = loaded.avoidanceRadiusMeters
@@ -203,7 +215,7 @@ final class AppModel {
         var errorDescription: String? {
             switch self {
             case .empty: return "That file has no camera points in it."
-            case .busy: return "End the current drive before importing cameras."
+            case .busy: return "End the current drive before changing cameras."
             }
         }
     }
@@ -221,11 +233,46 @@ final class AppModel {
         let index = try CameraLoader.loadGeoJSON(data: data)
         guard index.count > 0 else { throw ImportError.empty }
         try data.write(to: Self.camerasURL, options: .atomic)
+        let imported = index.count
+        cameraReports.merge(into: index)
         cameras = index
         rebuild()
         cameraObservers.values.forEach { $0() }
         planningChangedNow()
-        return index.count
+        return imported
+    }
+
+    // MARK: Reported cameras
+
+    /// Marks a camera the map doesn't show. Takes effect for avoidance and alerts straight away.
+    @discardableResult
+    func reportCamera(at coordinate: Coordinate, direction: Double?, note: String) throws -> ReportedCamera {
+        guard !session.isStreaming else { throw ImportError.busy }
+        var next = cameraReports
+        let report = try next.add(at: coordinate, direction: direction, note: note, existing: cameras)
+        try next.encoded().write(to: Self.reportsURL, options: .atomic)
+        cameraReports = next
+        cameras.insert(report.node)
+        rebuild()
+        cameraObservers.values.forEach { $0() }
+        planningChangedNow()
+        return report
+    }
+
+    /// Removes one of the user's own reports (imported cameras cannot be removed here).
+    func removeReportedCamera(id: Int64) throws {
+        guard !session.isStreaming else { throw ImportError.busy }
+        var next = cameraReports
+        next.remove(id: id)
+        try next.encoded().write(to: Self.reportsURL, options: .atomic)
+        cameraReports = next
+        // The index has no delete, so rebuild it from the import plus the remaining reports.
+        let index = (try? CameraLoader.loadGeoJSON(Self.camerasURL)) ?? CameraQuadtree()
+        next.merge(into: index)
+        cameras = index
+        rebuild()
+        cameraObservers.values.forEach { $0() }
+        planningChangedNow()
     }
 
     func update(_ change: (inout AppSettings) -> Void) {
@@ -281,6 +328,52 @@ final class AppModel {
 
     func observePlaces(_ owner: AnyObject, _ handler: @escaping @MainActor () -> Void) {
         placesObservers[ObjectIdentifier(owner)] = handler
+    }
+
+    // MARK: Scheduled trips
+
+    private static let scheduleKey = "GhostedSchedule"
+    private(set) var schedule: TripSchedule = .init()
+    private var scheduleObservers: [ObjectIdentifier: @MainActor () -> Void] = [:]
+
+    func observeSchedule(_ owner: AnyObject, _ handler: @escaping @MainActor () -> Void) {
+        scheduleObservers[ObjectIdentifier(owner)] = handler
+    }
+
+    @discardableResult
+    func scheduleTrip(name: String, mode: LocationMode, destination: Coordinate, at start: Date) throws -> ScheduledTrip {
+        var next = schedule
+        let trip = try next.add(name: name, mode: mode, destination: destination, at: start)
+        UserDefaults.standard.set(try next.encoded(), forKey: Self.scheduleKey)
+        schedule = next
+        TripNotifier.schedule(trip)
+        scheduleObservers.values.forEach { $0() }
+        return trip
+    }
+
+    func cancelTrip(id: UUID) {
+        var next = schedule
+        next.remove(id: id)
+        schedule = next
+        TripNotifier.cancel(id)
+        persistSchedule()
+    }
+
+    /// Trips whose time has come, and those that were missed. Both are removed from the list.
+    func takeDueTrips() -> (due: [ScheduledTrip], missed: [ScheduledTrip]) {
+        guard !schedule.items.isEmpty else { return ([], []) }
+        var next = schedule
+        let result = next.take()
+        guard !result.due.isEmpty || !result.missed.isEmpty else { return result }
+        schedule = next
+        (result.due + result.missed).forEach { TripNotifier.cancel($0.id) }
+        persistSchedule()
+        return result
+    }
+
+    private func persistSchedule() {
+        if let data = try? schedule.encoded() { UserDefaults.standard.set(data, forKey: Self.scheduleKey) }
+        scheduleObservers.values.forEach { $0() }
     }
 
     // MARK: Favourite paths
