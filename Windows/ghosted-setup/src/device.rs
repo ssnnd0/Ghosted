@@ -1,0 +1,110 @@
+//! Talking to the iPhone over USB through usbmuxd (Apple Mobile Device Service on Windows).
+
+use anyhow::{Context, Result, anyhow, bail};
+use idevice::{
+    IdeviceService,
+    afc::opcode::AfcFopenMode,
+    house_arrest::HouseArrestClient,
+    lockdown::LockdownClient,
+    provider::IdeviceProvider,
+    usbmuxd::{UsbmuxdAddr, UsbmuxdConnection, UsbmuxdDevice},
+};
+
+/// File name the iPhone app looks for in its Documents folder.
+pub const PAIRING_FILE_NAME: &str = "pairing.plist";
+
+pub struct Phone {
+    pub addr: UsbmuxdAddr,
+    pub device: UsbmuxdDevice,
+}
+
+impl Phone {
+    pub fn provider(&self) -> impl IdeviceProvider + use<> {
+        self.device.to_provider(self.addr.clone(), "ghosted-setup")
+    }
+}
+
+async fn mux(addr: &UsbmuxdAddr) -> Result<UsbmuxdConnection> {
+    addr.connect(1).await.map_err(|e| {
+        anyhow!(
+            "Can't reach Apple Mobile Device Service ({e}).\n\
+             Install iTunes or the \"Apple Devices\" app from the Microsoft Store, \
+             open it once, then run this again."
+        )
+    })
+}
+
+/// Waits for the first USB-connected iPhone.
+pub async fn find_phone() -> Result<Phone> {
+    let addr = UsbmuxdAddr::default();
+    let mut conn = mux(&addr).await?;
+    let devices = conn.get_devices().await.map_err(|e| anyhow!("{e}"))?;
+    let device = devices
+        .into_iter()
+        .next()
+        .context("No iPhone found. Plug it in with a cable, unlock it, and tap Trust This Computer.")?;
+    Ok(Phone { addr, device })
+}
+
+/// The lockdown pairing record for this phone: the one iTunes already made, or a fresh one.
+pub async fn pairing_record(phone: &Phone) -> Result<Vec<u8>> {
+    let mut conn = mux(&phone.addr).await?;
+    if let Ok(existing) = conn.get_pair_record(&phone.device.udid).await {
+        return existing.serialize().map_err(|e| anyhow!("{e}"));
+    }
+
+    println!("  No pairing record on this PC yet. Unlock the iPhone and tap Trust.");
+    let provider = phone.provider();
+    let mut lockdown = LockdownClient::connect(&provider)
+        .await
+        .map_err(|e| anyhow!("can't open lockdown on the phone: {e}"))?;
+    let buid = conn.get_buid().await.map_err(|e| anyhow!("{e}"))?;
+    let record = lockdown
+        .pair(uuid::Uuid::new_v4().to_string().to_uppercase(), buid, Some("Ghosted Setup"))
+        .await
+        .map_err(|e| anyhow!("pairing failed (did you tap Trust?): {e}"))?;
+    let bytes = record.serialize().map_err(|e| anyhow!("{e}"))?;
+    // Keep it so iTunes/other tools see the same pairing.
+    if let Err(e) = conn.save_pair_record(&phone.device.udid, bytes.clone()).await {
+        eprintln!("  (could not cache the pairing record in usbmuxd: {e})");
+    }
+    Ok(bytes)
+}
+
+/// Writes the pairing record to `Documents/pairing.plist` inside the installed app (house arrest).
+pub async fn push_pairing(phone: &Phone, bundle_id: &str, record: &[u8]) -> Result<()> {
+    let provider = phone.provider();
+    let house = HouseArrestClient::connect(&provider)
+        .await
+        .map_err(|e| anyhow!("house_arrest unavailable: {e}"))?;
+    let mut afc = house.vend_documents(bundle_id).await.map_err(|e| {
+        anyhow!(
+            "Couldn't open the Ghosted app's Documents folder ({e}).\n\
+             On the iPhone: Settings > General > VPN & Device Management > trust your Apple ID, \
+             then run this again."
+        )
+    })?;
+    let path = format!("/{PAIRING_FILE_NAME}");
+    let mut file = afc
+        .open(path, AfcFopenMode::WrOnly)
+        .await
+        .map_err(|e| anyhow!("can't create {PAIRING_FILE_NAME}: {e}"))?;
+    file.write_entire(record).await.map_err(|e| anyhow!("{e}"))?;
+    file.close().await.map_err(|e| anyhow!("{e}"))?;
+    Ok(())
+}
+
+/// Reads back the file size so the wizard can confirm the push.
+pub async fn pairing_pushed(phone: &Phone, bundle_id: &str) -> Result<bool> {
+    let provider = phone.provider();
+    let house = HouseArrestClient::connect(&provider).await.map_err(|e| anyhow!("{e}"))?;
+    let mut afc = house.vend_documents(bundle_id).await.map_err(|e| anyhow!("{e}"))?;
+    let names = afc.list_dir("/").await.map_err(|e| anyhow!("{e}"))?;
+    if names.iter().any(|n| n == PAIRING_FILE_NAME) {
+        Ok(true)
+    } else if names.is_empty() {
+        bail!("Documents folder looked empty")
+    } else {
+        Ok(false)
+    }
+}

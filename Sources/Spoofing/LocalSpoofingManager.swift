@@ -82,7 +82,24 @@ enum PairingStore {
         guard SecItemAdd(add as CFDictionary, nil) == errSecSuccess else { throw SpoofError.pairingFileMissing }
     }
 
+    /// Name of the file the Windows "Ghosted Setup" companion drops into Documents over USB.
+    static let inboxFileName = "pairing.plist"
+
+    /// If a pairing file was dropped into Documents (by Ghosted Setup, Finder or the Files app),
+    /// validate it, move it into the Keychain and delete the plain copy. Returns true if one was imported.
+    @discardableResult
+    static func importFromDocuments(_ documents: URL? = nil) -> Bool {
+        let dir = documents ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        guard let file = dir?.appendingPathComponent(inboxFileName),
+              let data = try? Data(contentsOf: file),
+              (try? PairingFileCheck.validate(data)) != nil,
+              (try? save(data)) != nil else { return false }
+        try? FileManager.default.removeItem(at: file)
+        return true
+    }
+
     static func load() throws -> Data {
+        importFromDocuments()
         var q = base
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
