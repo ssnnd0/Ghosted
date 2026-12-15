@@ -669,6 +669,15 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         buttons.distribution = .fillProportionally
         stack.addArrangedSubview(buttons)
 
+        // Ordinary directions: guidance from the real GPS, nothing simulated.
+        if mode == .drive || mode == .walk {
+            let navigate = Theme.button("Navigate with real GPS", symbol: "arrow.triangle.turn.up.right.diamond.fill",
+                                        kind: .tinted) { [weak self] in
+                self?.startNavigation()
+            }
+            stack.addArrangedSubview(navigate)
+        }
+
         stack.addArrangedSubview(detailsSection(for: option, fastest: fastest))
         return stack
     }
@@ -1002,6 +1011,26 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             session.drive(option: option, travel: self.mode.travel ?? .driving)
             self.presentDrive(option)
         }
+    }
+
+    /// Turn-by-turn directions on the phone's real location. Spoofing is not involved: no
+    /// device connection is made and the position shown is the real one.
+    private func startNavigation() {
+        guard let option = selectedOption else { return }
+        guard optionsGeneration == model.planningGeneration else {
+            findRoutes()
+            return
+        }
+        guard !model.session.isStreaming else {
+            Toast.show("End the simulation first — it replaces your real location.", in: view)
+            return
+        }
+        let nav = DriveViewController(model: model, option: option, mode: mode, source: .real)
+        nav.onFinish = { [weak self] _ in self?.show(.options) }
+        nav.modalPresentationStyle = .fullScreen
+        nav.modalTransitionStyle = .crossDissolve
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        present(nav, animated: true)
     }
 
     private func driveDemo() {

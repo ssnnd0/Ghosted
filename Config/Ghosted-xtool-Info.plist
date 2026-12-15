@@ -50,5 +50,35 @@
 			<false/>
 		</dict>
 	</dict>
+	<!-- Scene lifecycle. The phone window and the CarPlay display are separate scenes that share
+	     AppModel.shared. CarPlay only ever connects when the build carries the
+	     com.apple.developer.carplay-maps entitlement (docs/CARPLAY.md); without it the CarPlay
+	     entry below is simply unused. -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<true/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default</string>
+					<key>UISceneDelegateClassName</key>
+					<string>GhostedSceneDelegate</string>
+				</dict>
+			</array>
+			<key>CPTemplateApplicationSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>CarPlay</string>
+					<key>UISceneDelegateClassName</key>
+					<string>GhostedCarPlaySceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 </dict>
 </plist>

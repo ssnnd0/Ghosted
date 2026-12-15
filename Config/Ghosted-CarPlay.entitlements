@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- CarPlay navigation. NOT used by default.
+
+         `com.apple.developer.carplay-maps` is a restricted entitlement: Apple must approve the
+         developer account for it (https://developer.apple.com/carplay/), and the approval
+         appears as a capability on a paid-program App ID. A free Apple ID (Sideloadly, AltStore)
+         cannot get it, and signing with it anyway makes the install fail.
+
+         To use it with an approved account, set CODE_SIGN_ENTITLEMENTS to this file in the Xcode
+         project and sign with a profile that carries the capability. See docs/CARPLAY.md. -->
+    <key>com.apple.developer.carplay-maps</key>
+    <true/>
+</dict>
+</plist>
