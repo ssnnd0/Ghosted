@@ -114,6 +114,15 @@ Done:
 - **Alert distance and voice.** `alertRadiusMeters` and `speakAlerts` reach `ProximityAlertManager`.
 - **Start gating.** `SpoofingSession.canDrive`.
 - **Camera import.** Setup imports a GeoJSON file and rebuilds the planner and alerts.
+- **Drive cars.** A shaded top-down car lies flat on the tilted Drive map (`CarMarker.swift`):
+  red for the simulated position, blue for the real one. During a simulated drive the last real
+  fix shows as a dimmed blue car, with a small legend; real-GPS navigation shows only the blue car.
+- **Map styles and places.** The rail's map button opens one menu: Muted, Standard, Dark,
+  Satellite, Hybrid, and which places to pin (all, food and drink, fuel and charging, parking,
+  shopping, parks and outdoors, transit, none). Tapping a place offers the dropped-pin actions.
+- **Search as you type.** From and To suggest Apple's completions plus saved pins matched with
+  spelling tolerance (`PlaceMatcher`, GhostedCore, tested); typed names resolve to saved pins
+  the same way before Apple search.
 
 Still open:
 - **Turn-by-turn.** Provider step data is not parsed, so the Drive banner shows the next camera,

@@ -29,6 +29,11 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     // Route fields live for the whole flow so their text survives stage changes.
     private let fromField = UITextField()
     private let toField = UITextField()
+    private let suggester = PlaceSuggester()
+    private let suggestionsView = SuggestionsView(frame: .zero)
+    /// The field the suggestions are for.
+    private weak var suggestingFor: UITextField?
+    private var suggestionTask: Task<Void, Never>?
 
     private var stage: Stage = .explore
     private var options: [ScoredRoute] = []
@@ -144,8 +149,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     private func buildMap() {
         map.translatesAutoresizingMaskIntoConstraints = false
         map.delegate = self
-        MapStyle.configure(map, driving: false)
-        if model.satelliteMap { applyMapStyle() }
+        applyMapStyle()
         view.addSubview(map)
         NSLayoutConstraint.activate([
             map.topAnchor.constraint(equalTo: view.topAnchor),
@@ -256,12 +260,13 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 self.show(.plan)
                 self.toField.becomeFirstResponder()
             },
-            tool(model.satelliteMap ? "globe.americas.fill" : "globe.americas", "Satellite map",
-                 on: model.satelliteMap) { [weak self] in
-                guard let self else { return }
-                self.model.satelliteMap.toggle()
-                self.refreshRail()
-            },
+            {
+                let b = tool(model.mapLook.symbol, "Map style and places") {}
+                b.menu = mapStyleMenu()
+                b.showsMenuAsPrimaryAction = true
+                b.accessibilityValue = "\(model.mapLook.title), \(model.placeFilter.title)"
+                return b
+            }(),
             tool(showCameras ? "video.fill" : "video.slash", "Camera pins", on: showCameras) { [weak self] in
                 guard let self else { return }
                 self.showCameras.toggle()
@@ -334,6 +339,53 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         fromField.text = Self.currentLocationText
         fromField.accessibilityLabel = "From"
         toField.accessibilityLabel = "To"
+        for field in [fromField, toField] {
+            field.addAction(UIAction { [weak self, weak field] _ in
+                guard let self, let field else { return }
+                self.updateSuggestions(for: field)
+            }, for: .editingChanged)
+        }
+        suggestionsView.isHidden = true
+        suggestionsView.onChoose = { [weak self] suggestion in self?.choose(suggestion) }
+        suggester.onUpdate = { [weak self] rows in
+            guard let self, self.suggestingFor != nil else { return }
+            self.suggestionsView.show(rows)
+        }
+    }
+
+    // MARK: - Suggestions
+
+    private func updateSuggestions(for field: UITextField) {
+        suggestingFor = field
+        // Picking "Current location" only makes sense as a start.
+        suggester.update(field.text ?? "", near: map.region, places: model.places.items,
+                         offerCurrent: field === fromField)
+    }
+
+    private func hideSuggestions() {
+        suggestingFor = nil
+        suggester.clear()
+        suggestionsView.show([])
+    }
+
+    private func choose(_ suggestion: PlaceSuggestion) {
+        guard let field = suggestingFor else { return }
+        let isFrom = field === fromField
+        field.text = suggestion.title
+        hideSuggestions()
+        suggestionTask?.cancel()
+        suggestionTask = Task { [weak self] in
+            guard let self else { return }
+            let coordinate = try? await self.suggester.resolve(suggestion, current: self.model.currentOrigin)
+            guard !Task.isCancelled, field.text == suggestion.title else { return }
+            if isFrom { self.origin = coordinate } else { self.destination = coordinate }
+            // A place that can't be looked up stays as text; Find routes searches for it again.
+            if isFrom, self.mode != .teleport {
+                self.toField.becomeFirstResponder()
+            } else if !(self.toField.text ?? "").isEmpty {
+                self.findRoutes()
+            }
+        }
     }
 
     /// What the From field says when it means "wherever the phone is now".
@@ -345,11 +397,29 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     }
 
     private func applyMapStyle() {
-        if model.satelliteMap {
-            map.preferredConfiguration = MKHybridMapConfiguration(elevationStyle: .flat)
-        } else {
-            MapStyle.configure(map, driving: false)
+        MapStyle.configure(map, look: model.mapLook, places: model.placeFilter)
+    }
+
+    /// Map look and which places to pin, in one menu on the rail.
+    private func mapStyleMenu() -> UIMenu {
+        let looks = MapLook.allCases.map { look in
+            UIAction(title: look.title, image: UIImage(systemName: look.symbol),
+                     state: model.mapLook == look ? .on : .off) { [weak self] _ in
+                self?.model.mapLook = look
+                self?.refreshRail()
+            }
         }
+        let places = PlaceFilter.allCases.map { filter in
+            UIAction(title: filter.title, image: UIImage(systemName: filter.symbol),
+                     state: model.placeFilter == filter ? .on : .off) { [weak self] _ in
+                self?.model.placeFilter = filter
+                self?.refreshRail()
+            }
+        }
+        return UIMenu(title: "", children: [
+            UIMenu(title: "Map style", options: .displayInline, children: looks),
+            UIMenu(title: "Places on the map", options: .displayInline, children: places),
+        ])
     }
 
     // MARK: - Stages
@@ -544,6 +614,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         stack.addArrangedSubview(header(mode == .teleport ? "Teleport" : "Directions"))
         stack.addArrangedSubview(modePicker())
         stack.addArrangedSubview(fieldsCard(showFrom: mode != .teleport))
+        stack.addArrangedSubview(suggestionsView)
 
         if let status {
             let spinner = UIActivityIndicatorView(style: .medium)
@@ -820,18 +891,28 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         map.addAnnotation(pin)
         droppedPin = pin
 
-        let sheetController = UIAlertController(title: "Dropped pin", message: Format.coordinate(coordinate),
+        presentPlaceMenu(at: coordinate, title: "Dropped pin", label: Format.coordinate(coordinate), point: point) { [weak self] in
+            guard let self, let pin = self.droppedPin else { return }
+            self.map.removeAnnotation(pin)
+            self.droppedPin = nil
+        }
+    }
+
+    /// What to do with a spot on the map: a dropped pin or a tapped place.
+    private func presentPlaceMenu(at coordinate: Coordinate, title: String, label: String, point: CGPoint,
+                                  onCancel: @escaping @MainActor () -> Void = {}) {
+        let sheetController = UIAlertController(title: title, message: Format.coordinate(coordinate),
                                                 preferredStyle: .actionSheet)
         for how in LocationMode.allCases {
             sheetController.addAction(UIAlertAction(title: "\(how.title) here", style: .default) { [weak self] _ in
-                self?.go(how, to: coordinate, label: Format.coordinate(coordinate))
+                self?.go(how, to: coordinate, label: label)
             })
         }
         sheetController.addAction(UIAlertAction(title: "Start a route from here", style: .default) { [weak self] _ in
             guard let self else { return }
             self.endpointsChanged()
             self.origin = coordinate
-            self.fromField.text = Format.coordinate(coordinate)
+            self.fromField.text = label
             self.show(.plan)
         })
         sheetController.addAction(UIAlertAction(title: "Save pin…", style: .default) { [weak self] _ in
@@ -842,11 +923,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 self?.model.savePlace(named: kind.title, at: coordinate, kind: kind)
             })
         }
-        sheetController.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in
-            guard let self, let pin = self.droppedPin else { return }
-            self.map.removeAnnotation(pin)
-            self.droppedPin = nil
-        })
+        sheetController.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in onCancel() })
         sheetController.popoverPresentationController?.sourceView = map
         sheetController.popoverPresentationController?.sourceRect = CGRect(origin: point, size: .zero)
         present(sheetController, animated: true)
@@ -878,6 +955,11 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         textField.becomeFirstResponder()
         if textField === fromField { origin = nil } else { destination = nil }
         sheet.move(to: .expanded)
+        updateSuggestions(for: textField)
+    }
+
+    func textFieldDidEndEditing(_ textField: UITextField) {
+        if suggestingFor === textField { hideSuggestions() }
     }
 
     /// Resolve both fields (coordinates, or a place name through Apple's search), then plan.
@@ -963,8 +1045,10 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         if ["current location", "my location", "simulated location"].contains(trimmed.lowercased()) {
             return model.currentOrigin
         }
-        if let place = model.places.items.first(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
-            return place.coordinate
+        // Saved pins first, forgiving of typos ("hme" finds Home).
+        let saved = model.places.items
+        if let best = PlaceMatcher.rank(query: trimmed, candidates: saved.map(\.name)).first, best.score >= 0.6 {
+            return saved[best.index].coordinate
         }
         // Place names go to Apple's search service; coordinates and saved places never leave
         // the device for this step. Settings → Privacy & data says so.
@@ -1383,6 +1467,11 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         } else if let bubble = annotation as? RouteBubbleAnnotation {
             mapView.deselectAnnotation(bubble, animated: false)
             select(bubble.kind)
+        } else if let place = annotation as? MKMapFeatureAnnotation {
+            mapView.deselectAnnotation(place, animated: false)
+            let name = place.title ?? "Place"
+            presentPlaceMenu(at: place.coordinate.ghosted, title: name, label: name,
+                             point: mapView.convert(place.coordinate, toPointTo: mapView))
         } else if let cluster = annotation as? MKClusterAnnotation {
             mapView.deselectAnnotation(cluster, animated: false)
             mapView.showAnnotations(cluster.memberAnnotations, animated: true)

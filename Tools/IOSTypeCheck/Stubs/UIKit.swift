@@ -193,6 +193,7 @@ open class UIPanGestureRecognizer: UIGestureRecognizer {
 
 @MainActor
 open class UIView: UIResponder {
+    open var isUserInteractionEnabled: Bool = true
     open var window: UIWindow? { nil }
     public struct AnimationOptions: OptionSet, Sendable {
         public let rawValue: UInt
@@ -366,7 +367,12 @@ open class UIImageView: UIView {
 }
 
 @MainActor open class UIMenu: UIMenuElement {
-    public init(title: String = "", children: [UIMenuElement] = []) { super.init() }
+    public struct Options: OptionSet, Sendable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static let displayInline = Options(rawValue: 1)
+    }
+    public init(title: String = "", options: Options = [], children: [UIMenuElement] = []) { super.init() }
 }
 
 open class UIControl: UIView {
@@ -446,7 +452,7 @@ extension UITextFieldDelegate {
 /// Modelled as its own subclass rather than folded into `UILabel`: on Apple platforms
 /// `UITextField` is a `UIView` and does *not* have a `text`/`font` pair inherited from anywhere.
 /// Code that sets `.text` on a text field must compile because the subclass declares it.
-open class UITextField: UIView {
+open class UITextField: UIControl {
     // These are `NS_REQUIRES_SUPER`-style NS_ENUM wrapper types on Apple platforms (subclasses of
     // NSInteger, initialised by raw value), not bare `Int` enums. Modelling them as Swift enums
     // keeps leading-dot syntax working, which is the part callers depend on.
@@ -502,7 +508,6 @@ open class UITextField: UIView {
     open var keyboardType: KeyboardType = .default
     open var returnKeyType: UIReturnKeyType = .default
     open var clearButtonMode: ClearButtonMode = .never
-    open var isEnabled: Bool = true
     open var adjustsFontForContentSizeCategory: Bool = false
     weak open var delegate: (any UITextFieldDelegate)?
 }
