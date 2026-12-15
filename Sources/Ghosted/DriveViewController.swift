@@ -93,6 +93,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         buildSignAndProgress()
         buildRightControls()
         buildBottomBar()
+        if source == .simulated, model.real.fix != nil { buildLegend() }
         voice.enabled = model.settings.speakAlerts
         switch source {
         case .simulated:
@@ -163,6 +164,43 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
             realCar.isLive = false
             map.addAnnotation(realCar)
         }
+    }
+
+    /// Which car is which, while both can be on screen.
+    private func buildLegend() {
+        func item(_ color: UIColor, _ text: String) -> UIView {
+            let dot = UIView()
+            dot.backgroundColor = color
+            dot.layer.cornerRadius = 4
+            dot.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                dot.widthAnchor.constraint(equalToConstant: 8),
+                dot.heightAnchor.constraint(equalToConstant: 8),
+            ])
+            let row = UIStackView(arrangedSubviews: [dot, Theme.label(text, .caption2, .semibold, color: .white, lines: 1)])
+            row.spacing = 5
+            row.alignment = .center
+            return row
+        }
+        let legend = UIStackView(arrangedSubviews: [item(Theme.simulated, "Simulated"), item(Theme.realPosition, "You")])
+        legend.spacing = 12
+        let pill = UIView()
+        pill.backgroundColor = UIColor(white: 0.08, alpha: 0.85)
+        pill.layer.cornerRadius = 12
+        pill.translatesAutoresizingMaskIntoConstraints = false
+        legend.translatesAutoresizingMaskIntoConstraints = false
+        pill.addSubview(legend)
+        view.addSubview(pill)
+        NSLayoutConstraint.activate([
+            legend.topAnchor.constraint(equalTo: pill.topAnchor, constant: 5),
+            legend.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -5),
+            legend.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 10),
+            legend.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -10),
+            pill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            pill.bottomAnchor.constraint(equalTo: bottomBar.topAnchor, constant: -10),
+        ])
+        legend.isAccessibilityElement = true
+        legend.accessibilityLabel = "Red car: simulated position. Blue car: your real position."
     }
 
     private func buildBanner() {
