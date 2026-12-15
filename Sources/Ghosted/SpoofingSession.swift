@@ -185,7 +185,12 @@ final class SpoofingSession {
 
     /// Stream a route the user picked from the comparison, at the pace of `travel`.
     func drive(option: ScoredRoute, travel: TravelMode = .driving) {
-        drive(route: option.candidate.polyline, profile: travel.profile)
+        var profile = travel.profile
+        if travel == .driving {
+            // Follow this road's speeds and today's traffic instead of one flat pace.
+            profile = option.candidate.drivingProfile(multiplier: profile.multiplier)
+        }
+        drive(route: option.candidate.polyline, profile: profile)
         activeRoute = PlannedRoute(option: option)
     }
 

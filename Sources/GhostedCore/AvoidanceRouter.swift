@@ -9,9 +9,16 @@ public struct RouteCandidate: Sendable {
     /// Turn-by-turn maneuvers, in order. Empty when the provider gave none (or was not asked);
     /// `NavigationGuide` then has nothing to announce and callers must say so rather than invent turns.
     public var steps: [RouteStep]
+    /// Typical speed along the route from the routing engine; empty when it gave none.
+    public var speedSamples: [SpeedSample]
+    /// Live congestion. `durationSeconds` already includes it when `traffic.isKnown`.
+    public var traffic: TrafficCondition
 
     public init(polyline: [Coordinate], distanceMeters: Double, durationSeconds: Double,
-                steps: [RouteStep] = []) {
+                steps: [RouteStep] = [], speedSamples: [SpeedSample] = [],
+                traffic: TrafficCondition = .unknown) {
+        self.speedSamples = speedSamples
+        self.traffic = traffic
         self.polyline = polyline
         self.distanceMeters = distanceMeters
         self.durationSeconds = durationSeconds

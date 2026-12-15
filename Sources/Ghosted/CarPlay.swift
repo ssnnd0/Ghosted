@@ -51,7 +51,7 @@ final class CarMapViewController: UIViewController, MKMapViewDelegate {
         super.viewDidLoad()
         map.translatesAutoresizingMaskIntoConstraints = false
         map.delegate = self
-        MapStyle.configure(map, driving: true)
+        MapStyle.configure(map, driving: true, traffic: AppModel.shared.showsTraffic)
         view.addSubview(map)
         NSLayoutConstraint.activate([
             map.topAnchor.constraint(equalTo: view.topAnchor),
