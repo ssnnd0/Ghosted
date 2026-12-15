@@ -362,7 +362,8 @@ actor IdeviceNativeBackend: DeveloperServicesBackend {
         case .deviceLocked:     return SpoofError.tunnelDropped("The device is locked. Unlock it and try again.")
         case .unreachable:
             return phase == .query || phase == .mount
-                ? SpoofError.loopbackVPNDown
+                ? SpoofError.loopbackVPNDown("\(host) answered the probe but the device library could not reach it: "
+                                            + "\(native.description) (while \(phase))")
                 : SpoofError.tunnelDropped(native.description)
         case .other:
             return phase == .mount
