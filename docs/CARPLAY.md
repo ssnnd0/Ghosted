@@ -44,12 +44,10 @@ CarPlay Simulator.
 
 ## Alternate app icons
 
-Settings → Appearance → App icon offers the default plus seven original icons in a generic maps
-style: **Atlas** (folded paper map with a pin), **Grid** (street grid with a pin), **Route**
-(winding route), **Prism** (colour-sweep pin), **Roads** (pastel blocks with a blue arrow badge),
-**Folded** (three-panel map with a red pin) and **Sky** (white pin on cyan). They are not the Google
-Maps, Apple Maps or Waze logos and are not copied from them; those are the companies' trademarks.
-They are inspired by the general look of map apps only: no "G", no highway shield, no mascot face.
+Settings → Appearance → App icon offers the original Ghosted icon (the default) plus four
+alternates: **Atlas** (folded paper map with a pin), **Grid** (street grid with a pin), **Prism**
+(colour-sweep pin) and **Sky** (white pin on cyan). None is a Google Maps, Apple Maps or Waze
+logo; those are the companies' trademarks and are not bundled.
 
 * iOS keeps the name "Ghosted" under the icon and shows a notice when the icon changes. Neither can
   be changed by an app.
