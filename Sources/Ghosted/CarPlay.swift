@@ -286,7 +286,7 @@ final class CarPlayNavigator: NSObject, CPMapTemplateDelegate, CPSearchTemplateD
     private func publish(_ state: GuidanceState, session: CPNavigationSession, route: RouteCandidate) {
         let remaining = CPTravelEstimates(distanceRemaining: Measurement(value: state.remainingMeters, unit: .meters),
                                           timeRemaining: state.remainingSeconds)
-        if let trip { template.updateTravelEstimates(remaining, for: trip) }
+        if let trip { template.updateTravelEstimates(remaining, forTrip: trip) }
 
         let toNext = CPTravelEstimates(distanceRemaining: Measurement(value: state.distanceToNextMeters, unit: .meters),
                                        timeRemaining: route.durationSeconds * state.distanceToNextMeters / max(route.distanceMeters, 1))
