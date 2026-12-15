@@ -8,6 +8,10 @@ import GhostedCore
 /// and Setup tabs work on the same objects. Before this, the single shell screen built its own.
 @MainActor
 final class AppModel {
+    /// One model for everything that can be on screen: the phone's window and the CarPlay scene
+    /// share it, and either may be created first (CarPlay can launch the app with no phone UI).
+    static let shared = AppModel()
+
     private(set) var cameras: CameraQuadtree
     let session: SpoofingSession
     private(set) var settings: AppSettings

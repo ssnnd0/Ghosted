@@ -8,17 +8,30 @@ import GhostedCore
 
 /// Follows the simulated position on a tilted, heading-up dark map.
 ///
-/// The top banner shows the next camera, because the routing providers' maneuver steps are not
-/// parsed yet (docs/UI-DESIGN.md, "Dependencies"). It never shows invented turn instructions.
+/// The top banner shows the next turn when the routing provider returned maneuver steps, and
+/// otherwise the next camera. It never shows invented turn instructions.
+///
+/// Two sources drive it. `.simulated` follows the position Ghosted streams to the phone;
+/// `.real` follows the phone's own GPS, so it works as ordinary navigation with nothing spoofed.
 @MainActor
 final class DriveViewController: UIViewController, MKMapViewDelegate {
 
     /// Called after the drive screen closes. `true` when the real location was restored.
     var onFinish: ((Bool) -> Void)?
 
+    enum Source { case simulated, real }
+
     private let model: AppModel
-    private let option: ScoredRoute
-    private let total: Double
+    private var option: ScoredRoute
+    private var total: Double
+    private let source: Source
+    private var guide: NavigationGuide
+    private var guideState: GuidanceState?
+    private let voice = NavigationVoice()
+    private var rerouting = false
+    private var lastRerouteAt = Date.distantPast
+    private var lastReal: Coordinate?
+    private var routeOverlay: MKOverlay?
 
     private let map = MKMapView()
     private let position = MKPointAnnotation()
@@ -51,10 +64,12 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
 
     private let mode: LocationMode
 
-    init(model: AppModel, option: ScoredRoute, mode: LocationMode = .drive) {
+    init(model: AppModel, option: ScoredRoute, mode: LocationMode = .drive, source: Source = .simulated) {
         self.model = model
         self.option = option
         self.mode = mode
+        self.source = source
+        self.guide = NavigationGuide(route: option.candidate)
         self.total = max(RoutePath(option.candidate.polyline).length, 1)
         self.multiplier = model.settings.speedMultiplier
         super.init(nibName: nil, bundle: nil)
@@ -75,10 +90,21 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         buildSignAndProgress()
         buildRightControls()
         buildBottomBar()
-        bindSession()
-        model.session.setMultiplier(multiplier)
+        voice.enabled = model.settings.speakAlerts
+        switch source {
+        case .simulated:
+            bindSession()
+            model.session.setMultiplier(multiplier)
+        case .real:
+            pauseButton.isHidden = true
+            speedButton.isHidden = true
+            endButton.configuration?.title = "End"
+            model.real.start()
+            model.observeLocation(self) { [weak self] in self?.realFixChanged() }
+        }
         render(remaining: total)
         UIApplication.shared.isIdleTimerDisabled = true
+        if source == .real, let fix = model.real.fix { handleReal(fix.coordinate) }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -103,7 +129,9 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
             map.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             map.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
-        map.addOverlay(MapStyle.line(option.candidate.polyline, tag: "drive"), level: .aboveRoads)
+        let line = MapStyle.line(option.candidate.polyline, tag: "drive")
+        routeOverlay = line
+        map.addOverlay(line, level: .aboveRoads)
         map.addAnnotations(option.hits.map { CameraAnnotation($0.camera) })
         if let first = option.candidate.polyline.first {
             position.coordinate = first.cl
@@ -290,7 +318,96 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         position.coordinate = update.coordinate.cl
         follow(update.coordinate, heading: update.bearing, animated: !firstFix)
         firstFix = false
+        guideState = guide.update(position: update.coordinate)
+        speakIfDue()
         render(remaining: update.distanceRemaining)
+    }
+
+    // MARK: Real GPS
+
+    private func realFixChanged() {
+        guard source == .real, !ended, let fix = model.real.fix else { return }
+        // A stale or very rough fix would drag the arrow around; wait for a usable one.
+        guard fix.horizontalAccuracy >= 0, fix.horizontalAccuracy <= 80,
+              abs(fix.timestamp.timeIntervalSinceNow) < 15 else { return }
+        handleReal(fix.coordinate)
+    }
+
+    private func handleReal(_ coordinate: Coordinate) {
+        var heading = 0.0
+        if let last = lastReal, Geo.haversine(last, coordinate) > 4 {
+            heading = Geo.bearing(last, coordinate)
+        } else if lastReal != nil {
+            return
+        } else if option.candidate.polyline.count > 1 {
+            heading = Geo.bearing(option.candidate.polyline[0], option.candidate.polyline[1])
+        }
+        lastReal = coordinate
+        position.coordinate = coordinate.cl
+        follow(coordinate, heading: heading, animated: !firstFix)
+        firstFix = false
+        let state = guide.update(position: coordinate)
+        guideState = state
+        along = max(0, total - state.remainingMeters)
+        speakIfDue()
+        if state.hasArrived {
+            realArrived()
+            return
+        }
+        if state.isOffRoute { rerouteFromCurrentPosition(coordinate) }
+        render(remaining: state.remainingMeters)
+    }
+
+    private func realArrived() {
+        guard !ended else { return }
+        driveEnded(.finished)
+        voice.speak("You have arrived")
+    }
+
+    /// Plans a new route from where the phone is now to the same destination.
+    private func rerouteFromCurrentPosition(_ from: Coordinate) {
+        guard !rerouting, Date().timeIntervalSince(lastRerouteAt) > 10,
+              let destination = option.candidate.polyline.last else { return }
+        rerouting = true
+        lastRerouteAt = Date()
+        bannerIcon.image = UIImage(systemName: "arrow.triangle.2.circlepath")
+        bannerIcon.tintColor = .white
+        bannerTitle.text = "Rerouting…"
+        bannerDetail.text = "You left the planned route."
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.rerouting = false }
+            guard let planned = try? await self.model.session.planner.plan(from: from, to: destination),
+                  !self.ended else { return }
+            self.adopt(planned)
+        }
+    }
+
+    private func adopt(_ planned: PlannedRoute) {
+        let candidate = RouteCandidate(polyline: planned.polyline, distanceMeters: planned.distanceMeters,
+                                       durationSeconds: planned.durationSeconds, steps: planned.steps)
+        let path = RoutePath(planned.polyline)
+        let analyzer = ExposureAnalyzer(index: model.cameras, radius: model.settings.avoidanceRadiusMeters)
+        let hits = model.hasCameras ? analyzer.hits(along: path, ignoringNear: []) : []
+        option = ScoredRoute(kind: option.kind, candidate: candidate, hits: hits, vias: planned.viaWaypoints)
+        guide = NavigationGuide(route: candidate)
+        total = max(path.length, 1)
+        progressBar.configure(total: total, hits: hits)
+        along = 0
+        if let old = routeOverlay { map.removeOverlay(old) }
+        let line = MapStyle.line(planned.polyline, tag: "drive")
+        routeOverlay = line
+        map.addOverlay(line, level: .aboveRoads)
+        guideState = nil
+        voice.speak("Route updated")
+        if let here = lastReal { handleReal(here) }
+    }
+
+    private func speakIfDue() {
+        guard let prompt = guideState?.prompt,
+              option.candidate.steps.indices.contains(prompt.stepIndex) else { return }
+        voice.enabled = model.settings.speakAlerts
+        voice.speak(NavigationSpeech.text(for: prompt, step: option.candidate.steps[prompt.stepIndex]))
     }
 
     /// Heading-up, tilted camera that follows the simulated position.
@@ -314,7 +431,19 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
 
     private func render(remaining: Double) {
         let ahead = option.hits.filter { $0.along > along + 5 }
-        if let next = ahead.first {
+        if rerouting, source == .real {
+            // The rerouting message stays until the new route arrives.
+        } else if let state = guideState, let step = state.next, !ended {
+            bannerIcon.image = UIImage(systemName: step.symbolName)
+            bannerIcon.tintColor = .white
+            bannerTitle.text = step.kind == .arrive && state.distanceToNextMeters < 30
+                ? "Arrive" : Format.distance(state.distanceToNextMeters)
+            var detail = step.instruction
+            if let then = state.following, then.kind != .arrive, state.distanceToNextMeters < 250 {
+                detail += " · then \(then.instruction.prefix(1).lowercased() + then.instruction.dropFirst())"
+            }
+            bannerDetail.text = detail
+        } else if let next = ahead.first {
             bannerIcon.image = UIImage(systemName: "video.fill")
             bannerIcon.tintColor = Theme.camera
             bannerTitle.text = "Camera in \(Format.distance(next.along - along))"
@@ -333,12 +462,13 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         progressBar.setProgress(CGFloat(along / total))
 
         // Remaining time scales with the route's own estimate and the simulation speed.
-        let seconds = option.durationSeconds * (remaining / total) / max(multiplier, 0.1)
+        let speed = source == .simulated ? max(multiplier, 0.1) : 1
+        let seconds = option.durationSeconds * (remaining / total) / speed
         let arrival = Date().addingTimeInterval(seconds)
         arrivalLabel.text = arrival.formatted(date: .omitted, time: .shortened)
         metaLabel.text = [Format.duration(seconds), Format.distance(remaining),
-                          Format.count(ahead.count, "camera"), Format.multiplier(multiplier)]
-            .joined(separator: " · ")
+                          Format.count(ahead.count, "camera")]
+            .joined(separator: " · ") + (source == .simulated ? " · \(Format.multiplier(multiplier))" : "")
         arrivalLabel.accessibilityLabel = "Arrival \(arrivalLabel.text ?? "")"
     }
 
@@ -370,7 +500,9 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
             bannerIcon.image = UIImage(systemName: "flag.checkered")
             bannerIcon.tintColor = .systemGreen
             bannerTitle.text = "Arrived"
-            bannerDetail.text = "The simulated position is holding at the destination."
+            bannerDetail.text = source == .real
+                ? "You have reached your destination."
+                : "The simulated position is holding at the destination."
             render(remaining: 0)
         case .failed(let reason):
             // Say what failed instead of freezing the map.
@@ -406,10 +538,12 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     }
 
     private func confirmEnd() {
-        let sheet = UIAlertController(title: "End \(mode.title.lowercased())?",
-                                      message: "Ghosted stops simulating and your real location comes back.",
+        let sheet = UIAlertController(title: source == .real ? "End navigation?" : "End \(mode.title.lowercased())?",
+                                      message: source == .real ? "Directions stop. Nothing was simulated."
+                                                               : "Ghosted stops simulating and your real location comes back.",
                                       preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "End \(mode.title)", style: .destructive) { [weak self] _ in self?.end() })
+        sheet.addAction(UIAlertAction(title: source == .real ? "End navigation" : "End \(mode.title)",
+                                      style: .destructive) { [weak self] _ in self?.end() })
         sheet.addAction(UIAlertAction(title: "Keep going", style: .cancel))
         sheet.popoverPresentationController?.sourceView = endButton
         sheet.popoverPresentationController?.sourceRect = endButton.bounds
@@ -417,6 +551,13 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     }
 
     private func end() {
+        voice.stop()
+        if source == .real {
+            alertHideTask?.cancel()
+            let finish = onFinish
+            dismiss(animated: true) { finish?(false) }
+            return
+        }
         unbindSession()
         alertHideTask?.cancel()
         Task { [weak self] in
