@@ -152,7 +152,8 @@ public struct OSRMRouteProvider: RouteProvider {
         let path = stops.map(ProviderSupport.lonLat).joined(separator: ";")
         let url = ProviderSupport.addingQuery(
             [("overview", "full"), ("geometries", "polyline6"),
-             ("alternatives", alternatives ? "true" : nil), ("steps", "true")],
+             ("alternatives", alternatives ? "true" : nil), ("steps", "true"),
+             ("annotations", "distance,speed")],
             to: "\(baseURL)/route/v1/\(profile)/\(path)"
         )
 
@@ -170,7 +171,11 @@ public struct OSRMRouteProvider: RouteProvider {
                 let name: String?
                 let maneuver: Maneuver
             }
-            struct Leg: Decodable { let steps: [Step]? }
+            struct Annotation: Decodable {
+                let distance: [Double]?
+                let speed: [Double]?
+            }
+            struct Leg: Decodable { let steps: [Step]?; let annotation: Annotation? }
             let distance: Double
             let duration: Double
             let geometry: String
@@ -208,10 +213,20 @@ public struct OSRMRouteProvider: RouteProvider {
                     steps.append(mapped)
                 }
             }
+            // Per-edge distance and speed, in route order across all legs. A leg whose two
+            // arrays disagree in length is skipped rather than mis-paired.
+            var samples: [SpeedSample] = []
+            for leg in legs {
+                guard let d = leg.annotation?.distance, let v = leg.annotation?.speed, d.count == v.count
+                else { continue }
+                for (dist, speed) in zip(d, v) where dist > 0 && speed.isFinite {
+                    samples.append(SpeedSample(distance: dist, speed: speed))
+                }
+            }
             return RouteCandidate(polyline: Geo.decodePolyline(route.geometry, precision: .p1e6),
                                   distanceMeters: route.distance,
                                   durationSeconds: route.duration,
-                                  steps: steps)
+                                  steps: steps, speedSamples: samples)
         }
     }
 }

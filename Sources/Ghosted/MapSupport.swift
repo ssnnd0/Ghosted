@@ -104,20 +104,21 @@ enum MapStyle {
     }
 
     @MainActor
-    static func configure(_ map: MKMapView, look: MapLook, places: PlaceFilter) {
+    static func configure(_ map: MKMapView, look: MapLook, places: PlaceFilter, traffic: Bool = false) {
         registerViews(on: map)
         switch look {
         case .standard, .muted, .dark:
             let config = MKStandardMapConfiguration(elevationStyle: .realistic,
                                                     emphasisStyle: look == .muted ? .muted : .default)
             config.pointOfInterestFilter = places.filter
-            config.showsTraffic = false
+            config.showsTraffic = traffic
             map.preferredConfiguration = config
         case .satellite:
             map.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .realistic)
         case .hybrid:
             let config = MKHybridMapConfiguration(elevationStyle: .realistic)
             config.pointOfInterestFilter = places.filter
+            config.showsTraffic = traffic
             map.preferredConfiguration = config
         }
         map.overrideUserInterfaceStyle = look == .dark ? .dark : .unspecified
@@ -129,11 +130,11 @@ enum MapStyle {
 
     /// Desaturated base so routes and pins stand out (docs/UI-DESIGN.md, "Visual system").
     @MainActor
-    static func configure(_ map: MKMapView, driving: Bool) {
+    static func configure(_ map: MKMapView, driving: Bool, traffic: Bool = false) {
         let config = MKStandardMapConfiguration(elevationStyle: driving ? .realistic : .flat,
                                                 emphasisStyle: .muted)
         config.pointOfInterestFilter = driving ? .excludingAll : .includingAll
-        config.showsTraffic = false
+        config.showsTraffic = traffic
         map.preferredConfiguration = config
         map.showsBuildings = true
         map.showsCompass = !driving

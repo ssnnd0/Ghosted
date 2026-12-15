@@ -131,7 +131,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     private func buildMap() {
         map.translatesAutoresizingMaskIntoConstraints = false
         map.delegate = self
-        MapStyle.configure(map, driving: true)
+        MapStyle.configure(map, driving: true, traffic: model.showsTraffic)
         if model.satelliteMap {
             map.preferredConfiguration = MKHybridMapConfiguration(elevationStyle: .realistic)
         }

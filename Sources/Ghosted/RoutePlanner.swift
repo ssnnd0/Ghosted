@@ -24,6 +24,11 @@ struct RoutePlanner: Sendable {
 
     var config: AvoidanceConfig
 
+    /// Live congestion for a trip. Defaults to Apple's ETA; tests and other platforms may pass nil.
+    var traffic: (@Sendable (Coordinate, Coordinate) async -> TrafficCondition)? = { origin, destination in
+        await TrafficEstimator.condition(from: origin, to: destination)
+    }
+
     init(provider: any RouteProvider,
          cameras: CameraQuadtree,
          config: AvoidanceConfig = .init()) {
@@ -62,12 +67,14 @@ struct RoutePlanner: Sendable {
     ///   outcome when detours do not help, and the caller needs to warn about it.
     func plan(from origin: Coordinate,
               to destination: Coordinate) async throws -> PlannedRoute {
+        let condition = await traffic?(origin, destination) ?? .unknown
         guard cameras.count > 0 else {
             // No index, so nothing to avoid. Still a real routing call — the demo route is not
             // a fallback, it is a separate thing.
             let candidates = try await provider.routes(from: origin, to: destination,
                                                        via: [], alternatives: true)
-            guard let best = candidates.min(by: { $0.durationSeconds < $1.durationSeconds }) else {
+            guard let best = candidates.min(by: { $0.durationSeconds < $1.durationSeconds })?
+                .applying(traffic: condition) else {
                 throw RouterError.noRoute
             }
             return PlannedRoute(polyline: best.polyline,
@@ -83,10 +90,11 @@ struct RoutePlanner: Sendable {
 
         let router = AvoidanceRouter(provider: provider, cameras: cameras, config: config)
         let outcome = try await router.route(from: origin, to: destination)
+        let route = outcome.route.applying(traffic: condition)
         return PlannedRoute(
             polyline: outcome.route.polyline,
             distanceMeters: outcome.route.distanceMeters,
-            durationSeconds: outcome.route.durationSeconds,
+            durationSeconds: route.durationSeconds,
             cameraHits: outcome.remainingCameras,
             viaWaypoints: outcome.vias,
             routeCalls: outcome.routeCalls,
@@ -103,17 +111,20 @@ struct RoutePlanner: Sendable {
     /// alternatives are still worth showing, and they are scored the same way.
     func compare(from origin: Coordinate,
                  to destination: Coordinate) async throws -> [ScoredRoute] {
+        async let congestion = traffic?(origin, destination) ?? .unknown
         let alternatives = try await provider.routes(from: origin, to: destination,
                                                      via: [], alternatives: true)
+        let condition = await congestion
         var avoided: (route: RouteCandidate, vias: [Coordinate])?
         if cameras.count > 0 {
             let router = AvoidanceRouter(provider: provider, cameras: cameras, config: config)
             if let outcome = try? await router.route(from: origin, to: destination) {
-                avoided = (outcome.route, outcome.vias)
+                avoided = (outcome.route.applying(traffic: condition), outcome.vias)
             }
         }
         let analyzer = cameras.count > 0 ? ExposureAnalyzer(index: cameras, radius: config.radius) : nil
-        let options = RouteComparison.options(alternatives: alternatives, avoided: avoided,
+        let options = RouteComparison.options(alternatives: alternatives.map { $0.applying(traffic: condition) },
+                                              avoided: avoided,
                                               analyzer: analyzer, anchors: [origin, destination])
         guard !options.isEmpty else { throw RouterError.noRoute }
         return options
