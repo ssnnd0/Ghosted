@@ -923,10 +923,10 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         rows.append(Modal.Row(title: "Save pin…", symbol: "mappin.and.ellipse", tint: .systemIndigo) { [weak self] in
             self?.promptSavePin(at: coordinate)
         })
-        sheetController.addAction(UIAlertAction(title: "Schedule a trip here…", style: .default) { [weak self] _ in
+        rows.append(Modal.Row(title: "Schedule a trip here…", symbol: "calendar.badge.clock", tint: .systemOrange) { [weak self] in
             self?.presentSchedule(name: label, destination: coordinate)
         })
-        sheetController.addAction(UIAlertAction(title: "Report a camera here…", style: .default) { [weak self] _ in
+        rows.append(Modal.Row(title: "Report a camera here…", symbol: "video.badge.plus", tint: Theme.camera) { [weak self] in
             self?.promptReportCamera(at: coordinate)
         })
         for kind in [PinKind.home, .work] {
@@ -1353,20 +1353,13 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
 
     /// Marks a camera the map is missing. It stays on this iPhone: nothing is uploaded.
     private func promptReportCamera(at coordinate: Coordinate) {
-        let alert = UIAlertController(
-            title: "Report a camera",
-            message: "\(Format.coordinate(coordinate))\nIt is added to your map and used for avoidance and alerts. Nothing is sent anywhere.",
-            preferredStyle: .alert)
-        alert.addTextField { field in
-            field.placeholder = "Note (optional), e.g. on the signal pole"
-            field.autocapitalizationType = .sentences
-        }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Report", style: .default) { [weak self, weak alert] _ in
+        Modal.prompt(from: self, symbol: "video.badge.plus", tint: Theme.camera, title: "Report a camera",
+                     message: "\(Format.coordinate(coordinate))\nIt is added to your map and used for avoidance and alerts. Nothing is sent anywhere.",
+                     placeholder: "Note (optional), e.g. on the signal pole", sentences: true,
+                     confirmTitle: "Report") { [weak self] note in
             guard let self else { return }
             do {
-                try self.model.reportCamera(at: coordinate, direction: nil,
-                                            note: alert?.textFields?.first?.text ?? "")
+                try self.model.reportCamera(at: coordinate, direction: nil, note: note)
                 self.showCameras = true
                 self.refreshCameraPins()
                 self.refreshRail()
@@ -1374,8 +1367,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             } catch {
                 Toast.show(Self.describe(error), symbol: "exclamationmark.triangle.fill", in: self.view)
             }
-        })
-        present(alert, animated: true)
+        }
     }
 
     private func promptSavePin(at coordinate: Coordinate) {
