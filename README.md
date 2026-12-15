@@ -23,6 +23,10 @@ Everything in this repo compiles and the test suite passes, but **it is still no
 
 See COMPARISON.md for how Ghosted lines up against Vanish and similar location changers.
 
+## Modes
+
+Teleport, walk, fly and drive, with the real and simulated positions shown together, saved pins and favourite paths. See [docs/LOCATION-MODES.md](docs/LOCATION-MODES.md).
+
 ## Architecture
 
 The repo is intentionally split:

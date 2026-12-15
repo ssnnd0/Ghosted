@@ -12,6 +12,9 @@ final class AppModel {
     let session: SpoofingSession
     private(set) var settings: AppSettings
     private(set) var places: LocationBook
+    /// Saved paths (favourite routes), one JSON file each in Documents.
+    let paths = RouteLibrary.documentsDefault()
+    let real = RealLocationTracker()
 
     /// Observers are plain closures keyed by owner, so a screen that goes away stops listening.
     private var cameraObservers: [ObjectIdentifier: @MainActor () -> Void] = [:]
@@ -25,6 +28,7 @@ final class AppModel {
     private static let placesKey = "GhostedPlaces"
     private static let lastOriginKey = "GhostedLastOrigin"
     private static let satelliteKey = "GhostedSatelliteMap"
+    private static let modeKey = "GhostedLocationMode"
 
     /// Default start point while nothing better is known: the demo route's origin (Lower
     /// Manhattan), as the old shell screen used.
@@ -58,6 +62,40 @@ final class AppModel {
         session.onPhaseChange = { [weak self] phase in
             self?.phaseObservers.values.forEach { $0(phase) }
         }
+        session.onSimulatedChange = { [weak self] position in
+            guard let self else { return }
+            // The real tracker must stop listening before the first simulated fix reaches it.
+            self.real.setSimulating(position != nil)
+            self.notifyLocation()
+        }
+        real.onChange = { [weak self] in self?.notifyLocation() }
+    }
+
+    // MARK: Real and simulated position
+
+    private var locationObservers: [ObjectIdentifier: @MainActor () -> Void] = [:]
+
+    func observeLocation(_ owner: AnyObject, _ handler: @escaping @MainActor () -> Void) {
+        locationObservers[ObjectIdentifier(owner)] = handler
+    }
+
+    private func notifyLocation() { locationObservers.values.forEach { $0() } }
+
+    /// Real and simulated positions together, for the markers and the status card.
+    var presentation: LocationPresentation {
+        LocationPresentation(real: real.fix, simulated: session.simulatedPosition)
+    }
+
+    /// Where a new trip starts: the simulated position while simulating, else the real one,
+    /// else wherever the last plan started.
+    var currentOrigin: Coordinate {
+        session.simulatedPosition ?? LocationPresentation.freshCoordinate(real.fix) ?? lastOrigin
+    }
+
+    /// The mode last used, so the app opens on it.
+    var mode: LocationMode {
+        get { UserDefaults.standard.string(forKey: Self.modeKey).flatMap(LocationMode.init(rawValue:)) ?? .drive }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: Self.modeKey) }
     }
 
     var hasCameras: Bool { cameras.count > 0 }
@@ -152,11 +190,124 @@ final class AppModel {
         if planningChanged { planningChangedNow() }
     }
 
-    func savePlace(named name: String, at coordinate: Coordinate) {
-        places.upsert(SavedLocation(name: name, coordinate: coordinate))
+    func savePlace(named name: String, at coordinate: Coordinate, kind: PinKind = .pin) {
+        // Home and Work are single slots: saving a new one replaces the old.
+        if kind == .home || kind == .work, let old = places.first(of: kind), old.name != name {
+            places.remove(id: old.id)
+        }
+        places.upsert(SavedLocation(name: name, coordinate: coordinate, kind: kind))
+        persistPlaces()
+    }
+
+    func deletePlace(id: UUID) {
+        guard places.remove(id: id) else { return }
+        persistPlaces()
+    }
+
+    func setKind(_ kind: PinKind, forPlace id: UUID) {
+        guard var place = places.items.first(where: { $0.id == id }) else { return }
+        // Home and Work are single slots: taking one over frees it from the previous pin.
+        if kind == .home || kind == .work, let old = places.first(of: kind), old.id != id {
+            places.remove(id: old.id)
+        }
+        place.kind = kind
+        places.upsert(place)
+        persistPlaces()
+    }
+
+    private func persistPlaces() {
         if let data = try? places.encoded() {
             UserDefaults.standard.set(data, forKey: Self.placesKey)
         }
+        placesObservers.values.forEach { $0() }
+    }
+
+    private var placesObservers: [ObjectIdentifier: @MainActor () -> Void] = [:]
+
+    func observePlaces(_ owner: AnyObject, _ handler: @escaping @MainActor () -> Void) {
+        placesObservers[ObjectIdentifier(owner)] = handler
+    }
+
+    // MARK: Favourite paths
+
+    /// Saves the route about to be driven under `name`, replacing a path with the same name.
+    @discardableResult
+    func savePath(named name: String, mode: LocationMode, option: ScoredRoute,
+                  origin: Coordinate, destination: Coordinate) throws -> SavedRoute {
+        let route = SavedRoute(name: name, origin: origin, destination: destination,
+                               polyline: option.candidate.polyline,
+                               distanceMeters: option.distanceMeters,
+                               durationSeconds: option.durationSeconds,
+                               cameraHitIDs: option.hits.map(\.camera.id),
+                               provider: "", mode: mode.rawValue)
+        let saved = try paths.save(route)
+        placesObservers.values.forEach { $0() }
+        return saved
+    }
+
+    func deletePath(named name: String) throws {
+        _ = try paths.delete(named: name)
+        placesObservers.values.forEach { $0() }
+    }
+
+    enum GPXImportError: LocalizedError {
+        case tooLarge
+        case tooManyPoints
+        var errorDescription: String? {
+            switch self {
+            case .tooLarge: return "That GPX file is larger than 5 MB."
+            case .tooManyPoints: return "That GPX file has more than 50,000 points."
+            }
+        }
+    }
+
+    nonisolated static let gpxMaxBytes = 5_000_000
+    nonisolated static let gpxMaxPoints = 50_000
+
+    /// Saves a GPX file as a path, or as a pin when it holds a single point. The mode is the
+    /// caller's choice: a GPX file does not say how it was travelled. Reading and parsing happen
+    /// off the main thread; the result is the saved name, for the confirmation toast.
+    func importGPX(from url: URL, mode: LocationMode) async throws -> String {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let points = try await Task.detached { () -> [Coordinate] in
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            guard size <= Self.gpxMaxBytes else { throw GPXImportError.tooLarge }
+            let text = try String(contentsOf: url, encoding: .utf8)
+            let parsed = try GPX.parse(text)
+            guard parsed.count <= Self.gpxMaxPoints else { throw GPXImportError.tooManyPoints }
+            return parsed
+        }.value
+        guard let first = points.first, let last = points.last else { throw GPXError.noPoints }
+        let base = url.deletingPathExtension().lastPathComponent
+        let trimmed = base.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = trimmed.isEmpty ? "Imported" : trimmed
+
+        if points.count == 1 {
+            // One waypoint is a place, not a path.
+            let name = uniqueName(title, taken: places.items.map(\.name))
+            places.upsert(SavedLocation(name: name, coordinate: first))
+            persistPlaces()
+            return name
+        }
+        let length = RoutePath(points).length
+        // Never replace an existing path just because the file has the same name.
+        let name = uniqueName(title, taken: paths.allOrEmpty().map(\.name))
+        let route = SavedRoute(name: name, origin: first, destination: last,
+                               polyline: points, distanceMeters: length,
+                               durationSeconds: length / (mode.travel ?? .driving).speed,
+                               provider: "GPX", mode: mode.rawValue)
+        let saved = try paths.save(route)
+        placesObservers.values.forEach { $0() }
+        return saved.name
+    }
+
+    private func uniqueName(_ wanted: String, taken: [String]) -> String {
+        let lowered = Set(taken.map { $0.lowercased() })
+        guard lowered.contains(wanted.lowercased()) else { return wanted }
+        var n = 2
+        while lowered.contains("\(wanted) \(n)".lowercased()) { n += 1 }
+        return "\(wanted) \(n)"
     }
 
     /// Bumped whenever the camera data or the avoidance buffer changes. Route options record the
