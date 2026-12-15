@@ -923,6 +923,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         sheetController.addAction(UIAlertAction(title: "Save pin…", style: .default) { [weak self] _ in
             self?.promptSavePin(at: coordinate)
         })
+        sheetController.addAction(UIAlertAction(title: "Report a camera here…", style: .default) { [weak self] _ in
+            self?.promptReportCamera(at: coordinate)
+        })
         for kind in [PinKind.home, .work] {
             sheetController.addAction(UIAlertAction(title: "Save as \(kind.title)", style: .default) { [weak self] _ in
                 self?.model.savePlace(named: kind.title, at: coordinate, kind: kind)
@@ -1312,6 +1315,33 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         present(sheetController, animated: true)
     }
 
+    /// Marks a camera the map is missing. It stays on this iPhone: nothing is uploaded.
+    private func promptReportCamera(at coordinate: Coordinate) {
+        let alert = UIAlertController(
+            title: "Report a camera",
+            message: "\(Format.coordinate(coordinate))\nIt is added to your map and used for avoidance and alerts. Nothing is sent anywhere.",
+            preferredStyle: .alert)
+        alert.addTextField { field in
+            field.placeholder = "Note (optional), e.g. on the signal pole"
+            field.autocapitalizationType = .sentences
+        }
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Report", style: .default) { [weak self, weak alert] _ in
+            guard let self else { return }
+            do {
+                try self.model.reportCamera(at: coordinate, direction: nil,
+                                            note: alert?.textFields?.first?.text ?? "")
+                self.showCameras = true
+                self.refreshCameraPins()
+                self.refreshRail()
+                Toast.show("Camera added to your map", symbol: "video.fill", in: self.view)
+            } catch {
+                Toast.show(Self.describe(error), symbol: "exclamationmark.triangle.fill", in: self.view)
+            }
+        })
+        present(alert, animated: true)
+    }
+
     private func promptSavePin(at coordinate: Coordinate) {
         let alert = UIAlertController(title: "Save pin", message: Format.coordinate(coordinate),
                                       preferredStyle: .alert)
@@ -1424,7 +1454,17 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         } else {
             status = .noRoute
         }
-        let inspector = CameraInspectorViewController(camera: camera, status: status)
+        let inspector = CameraInspectorViewController(camera: camera, status: status,
+                                                      reported: model.cameraReports.items.first { $0.id == camera.id }) { [weak self] id in
+            guard let self else { return }
+            do {
+                try self.model.removeReportedCamera(id: id)
+                self.refreshCameraPins()
+                Toast.show("Report removed", in: self.view)
+            } catch {
+                Toast.show(Self.describe(error), symbol: "exclamationmark.triangle.fill", in: self.view)
+            }
+        }
         if let sheetController = inspector.sheetPresentationController {
             sheetController.detents = [.medium(), .large()]
             sheetController.prefersGrabberVisible = true
