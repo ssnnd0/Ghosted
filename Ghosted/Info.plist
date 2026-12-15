@@ -125,6 +125,34 @@
 				<key>UIPrerenderedIcon</key>
 				<false/>
 			</dict>
+			<key>Prism</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array><string>PrismIcon</string></array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>Roads</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array><string>RoadsIcon</string></array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>Folded</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array><string>FoldedIcon</string></array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+			<key>Sky</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array><string>SkyIcon</string></array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
 		</dict>
 	</dict>
 </dict>

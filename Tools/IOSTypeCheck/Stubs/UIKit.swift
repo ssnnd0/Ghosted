@@ -546,7 +546,7 @@ open class UIActivityIndicatorView: UIView {
 
 open class UIStackView: UIView {
     public enum Axis: Int, Sendable { case horizontal, vertical }
-    public enum Alignment: Int, Sendable { case center, fill, leading, trailing, top, bottom }
+    public enum Alignment: Int, Sendable { case center, fill, leading, trailing, top, bottom, firstBaseline, lastBaseline }
     public enum Distribution: Int, Sendable { case fill, fillEqually, fillProportionally, equalSpacing }
     public init(arrangedSubviews views: [UIView]) { super.init(frame: .zero) }
     public override init(frame: CGRect) { super.init(frame: frame) }
@@ -557,6 +557,13 @@ open class UIStackView: UIView {
     open var distribution: Distribution = .fill
     open var arrangedSubviews: [UIView] { [] }
     open func addArrangedSubview(_ v: UIView) {}
+}
+
+open class UIProgressView: UIView {
+    public enum Style: Int, Sendable { case `default`, bar }
+    public init(progressViewStyle style: Style) { super.init(frame: .zero) }
+    open var progress: Float = 0
+    open var progressTintColor: UIColor?
 }
 
 open class UIScrollView: UIView {
@@ -668,6 +675,7 @@ open class UINavigationBar: UIView {
 
 @MainActor
 open class UIViewController: UIResponder {
+    open var isModalInPresentation: Bool = false
     open var isBeingDismissed: Bool { false }
     open var presentedViewController: UIViewController? { nil }
     open var view: UIView = UIView()
@@ -786,6 +794,7 @@ open class UIApplication: UIResponder {
     }
     public static let shared = UIApplication()
     @MainActor open var isIdleTimerDisabled: Bool = false
+    @MainActor open func open(_ url: URL, options: [String: Any] = [:], completionHandler: (@Sendable (Bool) -> Void)? = nil) {}
     @MainActor open var supportsAlternateIcons: Bool { false }
     @MainActor open var alternateIconName: String? { nil }
     @MainActor open func setAlternateIconName(_ alternateIconName: String?) async throws {}

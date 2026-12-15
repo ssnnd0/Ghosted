@@ -104,6 +104,9 @@ final class SpoofingSession {
     private var alerts: ProximityAlertManager?
     private var streamer: RouteStreamer?
     private var keepAlive: BackgroundKeepAlive?
+    /// Set while the user is switching to the WireGuard app, so a failed start does not drop the
+    /// background privileges the tunnel's responder needs.
+    private var holdForTunnel = false
 
     /// The route currently streaming, so the UI can show exposure progress against it.
     private(set) var activeRoute: PlannedRoute?
@@ -243,6 +246,36 @@ final class SpoofingSession {
         }
     }
 
+    /// True while Ghosted holds its background privileges (silent audio and background location).
+    var isKeepAliveArmed: Bool { keepAlive != nil }
+
+    /// Arms the background privileges. Idempotent. Throws if the audio session cannot start.
+    func armBackgroundKeepAlive() throws {
+        guard keepAlive == nil else { return }
+        let keep = BackgroundKeepAlive()
+        try keep.start()
+        keepAlive = keep
+    }
+
+    /// Keeps Ghosted running while the user goes to the WireGuard app and back. Without this iOS
+    /// would suspend Ghosted the moment it left the screen, and the tunnel's handshake would never
+    /// reach the responder.
+    func holdForTunnelSetup() throws {
+        holdForTunnel = true
+        try armBackgroundKeepAlive()
+    }
+
+    /// Drops the hold. The privileges stay only if a session is starting or running.
+    func releaseTunnelHold() {
+        holdForTunnel = false
+        switch phase {
+        case .ready, .starting: break
+        case .idle, .failed:
+            keepAlive?.stop()
+            keepAlive = nil
+        }
+    }
+
     /// Bring the device session up, then arm the background privileges.
     /// Every failure surfaces as `phase = .failed` with an actionable message —
     /// `SpoofError` distinguishes "retry" from "the user must fix something".
@@ -254,9 +287,7 @@ final class SpoofingSession {
 
             // Must come after the channel opens, and only works because Info.plist
             // declares both background modes — see BackgroundKeepAlive's doc comment.
-            let keep = BackgroundKeepAlive()
-            try keep.start()
-            keepAlive = keep
+            try armBackgroundKeepAlive()
 
             phase = .ready
             // A position retained from before a reconnect is held again.
@@ -264,6 +295,10 @@ final class SpoofingSession {
         } catch {
             // Don't leave a heartbeat running behind a failed start.
             await manager.stop()
+            if !holdForTunnel {
+                keepAlive?.stop()
+                keepAlive = nil
+            }
             phase = .failed(Self.describe(error))
         }
     }
@@ -357,6 +392,7 @@ final class SpoofingSession {
         streamer = nil
         activeRoute = nil
         simulatedPosition = nil
+        holdForTunnel = false
         keepAlive?.stop()
         keepAlive = nil
         // Leave `.ready` before the slow shutdown so a teleport tapped meanwhile is refused
