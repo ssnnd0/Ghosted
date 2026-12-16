@@ -120,6 +120,10 @@ actor IdeviceBackend: DeveloperServicesBackend {
         lastKnownPosition = nil
     }
 
+    func openHeartbeat() async throws {
+        guard pairingData != nil else { throw SpoofError.pairingFileMissing }
+    }
+
     func runHeartbeat() async throws {
         guard pairingData != nil else { throw SpoofError.pairingFileMissing }
         guard locationChannelOpen else { throw SpoofError.tunnelDropped("heartbeat started without open channel") }

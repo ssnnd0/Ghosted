@@ -61,6 +61,9 @@ protocol DeveloperServicesBackend: Sendable {
     func openLocationChannel() async throws
     func setLocation(lat: Double, lon: Double) async throws
     func clearLocation() async throws
+    /// Opens the heartbeat service. A device that is reached over the network (as it is through the
+    /// loopback tunnel) expects a live heartbeat before it will serve other services.
+    func openHeartbeat() async throws
     /// Answers the device's heartbeat. Blocks until it fails or the task is cancelled.
     func runHeartbeat() async throws
     func close() async
@@ -163,6 +166,11 @@ actor LocalSpoofingManager {
             try await backend.loadPairing(PairingStore.load())
             try await waitForLoopback(timeout: 10)
 
+            // Heartbeat first, and keep answering it while the rest comes up: the device drops other
+            // service connections from a network peer that is not beating.
+            try await backend.openHeartbeat()
+            beginHeartbeat()
+
             state = .preparingDevice
             guard try await backend.isDeveloperModeEnabled() else { throw SpoofError.developerModeOff }
             let mounted = try await backend.isDDIMounted()
@@ -178,10 +186,10 @@ actor LocalSpoofingManager {
 
             state = .connecting
             try await backend.openLocationChannel()
-            beginHeartbeat()
             beginPathMonitor()
             state = .ready
         } catch {
+            heartbeat?.cancel(); heartbeat = nil
             state = .failed((error as? LocalizedError)?.errorDescription ?? "\(error)")
             throw error
         }
@@ -238,6 +246,7 @@ actor LocalSpoofingManager {
             state = .recovering(attempt: attempt)
             do {
                 try await waitForLoopback(timeout: 5)
+                try await backend.openHeartbeat()
                 try await backend.openLocationChannel()
                 if let c = lastPushed { try await backend.setLocation(lat: c.latitude, lon: c.longitude) }
                 beginHeartbeat()
@@ -267,7 +276,8 @@ actor LocalSpoofingManager {
     }
 
     private func heartbeatFailed() async {
-        guard state != .idle else { return }
+        // Before the session is ready, start() reports the failure itself; recovering here would race it.
+        guard state == .ready else { return }
         try? await recover()
     }
 
