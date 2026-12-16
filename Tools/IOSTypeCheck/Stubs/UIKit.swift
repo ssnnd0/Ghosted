@@ -594,6 +594,7 @@ open class UIScrollView: UIView {
     open var contentOffset: CGPoint = .zero
     open var alwaysBounceVertical: Bool = false
     open var showsVerticalScrollIndicator: Bool = true
+    open var showsHorizontalScrollIndicator: Bool = true
     open var keyboardDismissMode: KeyboardDismissMode = .none
     open var contentLayoutGuide: UILayoutGuide { UILayoutGuide() }
     open var frameLayoutGuide: UILayoutGuide { UILayoutGuide() }
