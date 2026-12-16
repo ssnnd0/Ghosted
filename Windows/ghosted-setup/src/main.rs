@@ -93,7 +93,13 @@ async fn run() -> Result<()> {
     println!("[4/4] Pairing file...");
     let record = device::pairing_record(&phone).await?;
     println!("  Made the pairing file.");
-    match device::enable_wifi_connections(&phone, &record).await {
+    let wifi = tokio::time::timeout(
+        std::time::Duration::from_secs(15),
+        device::enable_wifi_connections(&phone, &record),
+    )
+    .await
+    .unwrap_or_else(|_| Err(anyhow::anyhow!("the phone didn't answer in 15 seconds")));
+    match wifi {
         Ok(()) => println!("  Turned on Wi-Fi connections to the phone (Ghosted needs them)."),
         Err(e) => println!("  Couldn't turn on Wi-Fi connections ({e}). Ghosted may fail to connect."),
     }
