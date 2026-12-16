@@ -168,11 +168,15 @@ actor LocalSpoofingManager {
 
             // Heartbeat first, and keep answering it while the rest comes up: the device drops other
             // service connections from a network peer that is not beating.
-            try await backend.openHeartbeat()
+            do { try await backend.openHeartbeat() } catch let e as SpoofError {
+                // Say what the tunnel carried, so a screenshot shows whether the service port was reached.
+                throw SpoofError.tunnelDropped("\(e.errorDescription ?? "\(e)") [\(config.tunnelDiagnostics?() ?? "no tunnel info")]")
+            }
             beginHeartbeat()
 
+            // Developer Mode is a system setting that a sideloaded app already needs, so it is not
+            // checked here; if it were off, opening the location channel fails with its own error.
             state = .preparingDevice
-            guard try await backend.isDeveloperModeEnabled() else { throw SpoofError.developerModeOff }
             let mounted = try await backend.isDDIMounted()
             if !mounted {
                 state = .mountingDDI

@@ -9,7 +9,7 @@ struct OnboardingTests {
     func order() {
         #expect(OnboardingStep.allCases.first == .welcome)
         #expect(OnboardingStep.allCases.last == .connect)
-        #expect(OnboardingStep.count == 7)
+        #expect(OnboardingStep.count == 5)
         for step in OnboardingStep.allCases {
             #expect(!step.title.isEmpty && !step.summary.isEmpty && !step.symbol.isEmpty)
             #expect(!step.instructions.isEmpty)
@@ -24,8 +24,8 @@ struct OnboardingTests {
         #expect(seen == OnboardingStep.allCases)
         #expect(OnboardingStep.welcome.previous == nil)
         #expect(OnboardingStep.connect.next == nil)
-        #expect(OnboardingStep.diskImage.previous == .pairingFile)
-        #expect(OnboardingStep.welcome.position == 1 && OnboardingStep.connect.position == 7)
+        #expect(OnboardingStep.wireGuard.previous == .pairingFile)
+        #expect(OnboardingStep.welcome.position == 1 && OnboardingStep.connect.position == 5)
     }
 
     @Test("The background step states the limits instead of promising more")
