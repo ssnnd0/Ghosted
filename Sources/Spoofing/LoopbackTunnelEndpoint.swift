@@ -46,7 +46,7 @@ final class LoopbackTunnelEndpoint: @unchecked Sendable {
         statusLock.lock(); defer { statusLock.unlock() }
         guard handshakeSeen else { return "WireGuard has not connected to Ghosted yet" }
         let kinds = seenCounts.sorted { $0.key < $1.key }.map { "\($0.key) ×\($0.value)" }.joined(separator: ", ")
-        let last = recentPackets.suffix(4).joined(separator: " | ")
+        let last = recentPackets.suffix(6).joined(separator: " | ")
         return "tunnel carried: \(kinds.isEmpty ? "nothing" : kinds); last: \(last.isEmpty ? "none" : last)"
     }
 
