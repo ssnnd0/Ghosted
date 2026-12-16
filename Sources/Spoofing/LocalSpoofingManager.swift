@@ -168,9 +168,10 @@ actor LocalSpoofingManager {
 
             // Heartbeat first, and keep answering it while the rest comes up: the device drops other
             // service connections from a network peer that is not beating.
-            do { try await backend.openHeartbeat() } catch let e as SpoofError {
+            do { try await backend.openHeartbeat() } catch SpoofError.tunnelDropped(let why) {
                 // Say what the tunnel carried, so a screenshot shows whether the service port was reached.
-                throw SpoofError.tunnelDropped("\(e.errorDescription ?? "\(e)") [\(config.tunnelDiagnostics?() ?? "no tunnel info")]")
+                // Other errors (a rejected pairing file, say) keep their own, more specific message.
+                throw SpoofError.tunnelDropped("\(why) [\(config.tunnelDiagnostics?() ?? "no tunnel info")]")
             }
             beginHeartbeat()
 
