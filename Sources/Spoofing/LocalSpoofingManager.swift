@@ -13,7 +13,7 @@ import GhostedCore
 enum SpoofError: Error, LocalizedError, Equatable {
     case unsupportedOS(String)
     case pairingFileMissing
-    case pairingRejected            // device was reset / re-trusted; the pairing file is stale
+    case pairingRejected(String?)  // device was reset / re-trusted; the pairing file is stale
     case loopbackVPNDown(String)    // the String says which step failed and what the tunnel carried
     case developerModeOff
     case ddiMountFailed(String)     // includes "BadBuildManifest"-style mismatches
@@ -32,7 +32,9 @@ enum SpoofError: Error, LocalizedError, Equatable {
         switch self {
         case .unsupportedOS(let v): return v
         case .pairingFileMissing: return "No pairing file. Import one generated on a trusted computer."
-        case .pairingRejected: return "The device rejected the pairing file (reset or re-trusted?). Generate a fresh one."
+        case .pairingRejected(let detail):
+            return "The device rejected the pairing file (reset or re-trusted?). Generate a fresh one."
+                + (detail.map { " [\($0)]" } ?? "")
         case .loopbackVPNDown(let detail):
             return "Can't reach the device's own services. Turn the loopback VPN on and stay on Wi-Fi. [\(detail)]"
         case .developerModeOff: return "Developer Mode is off (Settings → Privacy & Security → Developer Mode)."

@@ -15,7 +15,15 @@ public enum PacketSummary {
             guard packet.count >= headerLength + 14 else { return "\(source)>\(destination) TCP (truncated)" }
             let sport = Int(packet[headerLength]) << 8 | Int(packet[headerLength + 1])
             let dport = Int(packet[headerLength + 2]) << 8 | Int(packet[headerLength + 3])
-            return "\(source):\(sport)>\(destination):\(dport) TCP \(flags(packet[headerLength + 13]))"
+            // Only the first fragment starts with a TCP header.
+            let fragmentOffset = (Int(packet[6] & 0x1F) << 8) | Int(packet[7])
+            guard fragmentOffset == 0 else {
+                return "\(source)>\(destination) TCP fragment"
+            }
+            let dataOffset = max(20, Int(packet[headerLength + 12] >> 4) * 4)
+            let payload = max(0, packet.count - headerLength - dataOffset)
+            let size = payload > 0 ? " \(payload)B" : ""
+            return "\(source):\(sport)>\(destination):\(dport) TCP \(flags(packet[headerLength + 13]))\(size)"
         case 17:
             return "\(source)>\(destination) UDP"
         case 1:
