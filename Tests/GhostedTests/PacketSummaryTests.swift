@@ -30,6 +30,12 @@ struct PacketSummaryTests {
         #expect(PacketSummary.describe(packet).hasSuffix("TCP ACK+PSH 24B"))
     }
 
+    @Test func doesNotReadTCPFromLaterFragments() {
+        var packet = tcp(flags: 0x18)
+        packet[7] = 0x08                       // fragment offset 8
+        #expect(PacketSummary.describe(packet).hasSuffix("TCP fragment"))
+    }
+
     @Test func handlesOddInput() {
         #expect(PacketSummary.describe([]) == "empty")
         #expect(PacketSummary.describe([0x60, 0, 0]) == "IPv6")

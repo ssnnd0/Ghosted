@@ -382,7 +382,7 @@ actor IdeviceNativeBackend: DeveloperServicesBackend {
     private func translate(_ error: Error, _ phase: Phase) -> Error {
         guard let native = error as? NativeCallError else { return error }
         switch NativeFailure.classify(code: native.code) {
-        case .pairingRejected:  return SpoofError.pairingRejected
+        case .pairingRejected:  return SpoofError.pairingRejected(native.description)
         case .developerModeOff: return SpoofError.developerModeOff
         case .deviceLocked:     return SpoofError.tunnelDropped("The device is locked. Unlock it and try again.")
         case .unreachable:
@@ -425,7 +425,7 @@ actor IdeviceNativeBackend: DeveloperServicesBackend {
             try await perform(.query) { try $0.validatePairing() }
         } catch {
             session = nil
-            throw SpoofError.pairingRejected
+            throw SpoofError.pairingRejected(nil)
         }
     }
 
