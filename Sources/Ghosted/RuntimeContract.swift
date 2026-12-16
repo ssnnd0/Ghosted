@@ -36,13 +36,6 @@ public enum RuntimeContractAudit {
                 detail: "The runtime is only supported on iOS 17.4+ because the developer-service path and DDI flow differ below this floor."
             ),
             RuntimeContractCheck(
-                id: "developer-mode",
-                title: "Developer Mode",
-                requirement: "Enable Developer Mode in Settings → Privacy & Security.",
-                status: .pending,
-                detail: "If off, the device blocks the pairing and tunnel flow required by the local spoofing backend."
-            ),
-            RuntimeContractCheck(
                 id: "pairing-file",
                 title: "Pairing file",
                 requirement: "Import a valid pairing file generated on a trusted computer.",

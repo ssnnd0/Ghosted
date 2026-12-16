@@ -1,7 +1,8 @@
 // First-launch setup walkthrough. iOS only.
 //
-// Seven steps (OnboardingStep in GhostedCore): welcome, Developer Mode, pairing file, disk image,
-// WireGuard, background running, connect. Each shows what to do and, where the app can do it, a
+// Five steps (OnboardingStep in GhostedCore): welcome, pairing file, WireGuard, background running,
+// connect. Developer Mode is a system setting and the disk image downloads by itself, so neither is a step.
+// Each shows what to do and, where the app can do it, a
 // button for it. Every step can be skipped, and Settings can run the walkthrough again.
 
 #if os(iOS)
@@ -96,6 +97,8 @@ final class OnboardingViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // The disk image needs no help from the user, so fetch it quietly from the first screen on.
+        if !actions.diskImageMissing.isEmpty { actions.downloadDiskImage() }
         // The WireGuard handshake happens in another app, so keep the status line current.
         poll?.cancel()
         poll = Task { [weak self] in
@@ -118,7 +121,6 @@ final class OnboardingViewController: UIViewController {
     private func go(to newStep: OnboardingStep) {
         if step == .wireGuard && newStep != .wireGuard { model.session.releaseTunnelHold() }
         step = newStep
-        if step == .diskImage, !actions.diskImageMissing.isEmpty { actions.downloadDiskImage() }
         if step == .wireGuard { holdForTunnel() }
         render()
         scroll.setContentOffset(.zero, animated: false)
@@ -192,7 +194,7 @@ final class OnboardingViewController: UIViewController {
 
     private func addStepControls() {
         switch step {
-        case .welcome, .developerMode:
+        case .welcome:
             break
 
         case .pairingFile:
@@ -202,25 +204,6 @@ final class OnboardingViewController: UIViewController {
                                                     symbol: "key.fill", kind: saved ? .tinted : .primary) { [weak self] in
                 self?.actions.pickPairingFile()
             })
-
-        case .diskImage:
-            let missing = actions.diskImageMissing
-            content.addArrangedSubview(status(missing.isEmpty ? "All 3 files are on this iPhone"
-                                                              : "\(3 - missing.count) of 3 files added",
-                                              good: missing.isEmpty))
-            if let progress = actions.diskImageProgress {
-                let bar = UIProgressView(progressViewStyle: .default)
-                bar.progress = Float(progress)
-                bar.progressTintColor = Theme.route
-                content.addArrangedSubview(bar)
-                content.addArrangedSubview(Theme.label(actions.diskImageStatus ?? "Downloading…", .caption1,
-                                                       color: .secondaryLabel))
-            } else if !missing.isEmpty {
-                content.addArrangedSubview(Theme.button("Download automatically (about 17 MB)", symbol: "arrow.down.circle.fill",
-                                                        kind: .primary) { [weak self] in
-                    self?.actions.downloadDiskImage()
-                })
-            }
 
         case .wireGuard:
             content.addArrangedSubview(Theme.button("Get WireGuard from the App Store", symbol: "arrow.down.app.fill",
@@ -260,7 +243,9 @@ final class OnboardingViewController: UIViewController {
             let checks = RuntimeContractAudit.checklist(overrides: model.contractOverrides)
             for check in checks {
                 let done = check.status == .ready
-                content.addArrangedSubview(status(check.title + (done ? "" : " · pending"), good: done))
+                var text = check.title + (done ? "" : " · pending")
+                if check.id == "ddi-mount", !done, let note = actions.diskImageStatus { text = check.title + " · " + note }
+                content.addArrangedSubview(status(text, good: done))
             }
             switch model.session.phase {
             case .starting:
@@ -295,9 +280,7 @@ final class OnboardingViewController: UIViewController {
         let title: String
         switch step {
         case .welcome: title = "Start"
-        case .developerMode: title = "I turned it on"
         case .pairingFile: title = actions.pairingSaved ? "Continue" : "Skip for now"
-        case .diskImage: title = actions.diskImageMissing.isEmpty ? "Continue" : "Skip for now"
         case .wireGuard: title = model.session.tunnelIsUp ? "Continue" : "Skip for now"
         case .background: title = "Continue"
         case .connect: title = model.session.phase == .ready ? "Finish" : "Finish later"

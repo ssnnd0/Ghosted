@@ -630,6 +630,9 @@ final class AppModel {
     /// stays `.pending` rather than being marked ready optimistically.
     var contractOverrides: [String: RuntimeContractStatus] {
         var overrides: [String: RuntimeContractStatus] = [:]
+        // Checked on its own, with no tap: the OS version is known the moment the app opens.
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        overrides["ios-version"] = (os.majorVersion > 17 || (os.majorVersion == 17 && os.minorVersion >= 4)) ? .ready : .blocked
         if session.phase == .ready {
             overrides["background-mode"] = .ready
             // The session only reaches .ready after the loopback probe, the pairing file and the DDI mount passed.

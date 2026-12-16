@@ -3,14 +3,12 @@ import Foundation
 /// The first-launch setup walkthrough, as data. The screen that shows it lives in the app layer;
 /// keeping the wording and order here means they are tested and cannot drift from the checklist.
 public enum OnboardingStep: Int, CaseIterable, Sendable {
-    case welcome, developerMode, pairingFile, diskImage, wireGuard, background, connect
+    case welcome, pairingFile, wireGuard, background, connect
 
     public var title: String {
         switch self {
         case .welcome:       return "Set up Ghosted"
-        case .developerMode: return "Turn on Developer Mode"
         case .pairingFile:   return "Add your pairing file"
-        case .diskImage:     return "Get the disk image"
         case .wireGuard:     return "Set up WireGuard"
         case .background:    return "Keep running in the background"
         case .connect:       return "Connect"
@@ -20,9 +18,7 @@ public enum OnboardingStep: Int, CaseIterable, Sendable {
     public var symbol: String {
         switch self {
         case .welcome:       return "hand.wave.fill"
-        case .developerMode: return "hammer.fill"
         case .pairingFile:   return "key.fill"
-        case .diskImage:     return "externaldrive.fill"
         case .wireGuard:     return "network"
         case .background:    return "moon.zzz.fill"
         case .connect:       return "bolt.horizontal.circle.fill"
@@ -34,13 +30,9 @@ public enum OnboardingStep: Int, CaseIterable, Sendable {
         case .welcome:
             return "Ghosted moves this iPhone's location by itself, with no computer attached. That needs a few "
                 + "things from you once. This takes about ten minutes, and you can leave and come back."
-        case .developerMode:
-            return "iOS only lets apps use developer services when Developer Mode is on."
         case .pairingFile:
             return "A pairing file is what lets Ghosted prove to this iPhone that it is trusted. It is made on a "
                 + "computer you have already trusted."
-        case .diskImage:
-            return "Ghosted needs Apple's developer disk image to talk to the phone's developer services."
         case .wireGuard:
             return "Ghosted cannot create a VPN itself, so it borrows the WireGuard app to reach this iPhone's own "
                 + "developer services."
@@ -57,21 +49,17 @@ public enum OnboardingStep: Int, CaseIterable, Sendable {
         case .welcome:
             return ["You will need: this iPhone on iOS 17.4 or newer, a computer once (for the pairing file), "
                     + "and the WireGuard app from the App Store.",
+                    "Ghosted sets up the rest itself: it checks your iOS version and downloads Apple's developer disk "
+                    + "image (about 17 MB) in the background, so stay online for the first minute. Developer Mode is a "
+                    + "system setting that a sideloaded app already needs, so it should already be on.",
                     "Ghosted has no account and no analytics. Your pairing file, disk image and settings stay on this iPhone. "
                     + "Looking up places and planning routes sends those searches and coordinates to the map and routing "
                     + "services Ghosted uses."]
-        case .developerMode:
-            return ["Open Settings, then Privacy & Security.",
-                    "Scroll to Developer Mode, turn it on, and restart the iPhone when asked.",
-                    "After the restart, confirm Developer Mode when the prompt appears."]
         case .pairingFile:
             return ["On a computer that you have connected to this iPhone and trusted, make a pairing file "
                     + "(for example with the idevice_pair tool).",
                     "Send it to this iPhone (AirDrop, Files or iCloud Drive).",
                     "Tap the button below and choose it."]
-        case .diskImage:
-            return ["Ghosted downloads Apple's developer disk image by itself (about 17 MB). Nothing to find or copy.",
-                    "Stay online. The download starts when you open this step; if it fails, tap the button to try again."]
         case .wireGuard:
             return ["Install WireGuard from the App Store.",
                     "Tap Share config below and open it in WireGuard to add the Ghosted tunnel.",
