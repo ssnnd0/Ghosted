@@ -41,6 +41,10 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     private var options: [ScoredRoute] = []
     private var selected: RouteOptionKind = .lowExposure
     private var origin: Coordinate?
+    private let nearbyProvider = NearbyPlacesProvider()
+    private var nearbyCategory: PlaceCategory = .food
+    /// True once the map has jumped to the phone's real position at launch.
+    private var centredOnUser = false
     private var destination: Coordinate?
     private var showCameras = true
     private var showBuffers = true
@@ -80,6 +84,12 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         model.observeLocation(self) { [weak self] in
             guard let self else { return }
             self.refreshLocationMarkers()
+            // First real fix of this launch: jump straight to it.
+            if !self.centredOnUser, let here = LocationPresentation.freshCoordinate(self.model.real.fix) {
+                self.centredOnUser = true
+                self.map.setRegion(MKCoordinateRegion(center: here.cl, latitudinalMeters: 1500,
+                                                      longitudinalMeters: 1500), animated: true)
+            }
             // Rebuild the sheet only when what it says changed, not on every GPS fix.
             let key = self.model.presentation.title + self.model.presentation.detail() + "\(self.model.real.access)"
             if key != self.exploreKey, case .explore = self.stage, self.presentedViewController == nil {
@@ -160,8 +170,11 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             map.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             map.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
-        let start = model.currentOrigin
-        map.setRegion(MKCoordinateRegion(center: start.cl, latitudinalMeters: 3000, longitudinalMeters: 3000),
+        // Open on the phone's real position, not a default city: the last real fix is stored, so
+        // there is one even before this launch's first GPS fix arrives.
+        let start = model.real.fix?.coordinate ?? model.currentOrigin
+        centredOnUser = LocationPresentation.freshCoordinate(model.real.fix) != nil
+        map.setRegion(MKCoordinateRegion(center: start.cl, latitudinalMeters: 1500, longitudinalMeters: 1500),
                       animated: false)
 
         let press = UILongPressGestureRecognizer(target: self, action: #selector(mapLongPressed(_:)))
@@ -453,7 +466,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             content = exploreContent()
             exploreKey = model.presentation.title + model.presentation.detail() + "\(model.real.access)"
             detent = .collapsed
-            sheet.collapsedHeight = model.presentation.isSimulating ? 230 : 190
+            sheet.collapsedHeight = model.presentation.isSimulating ? 300 : 260
         case .plan:
             content = planContent(status: nil, busy: false)
             detent = .medium
@@ -495,20 +508,26 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         }
 
         // One tap into each way of moving.
-        let modes = UIStackView(arrangedSubviews: LocationMode.allCases.map { m in
-            Theme.button(m.title, symbol: m.symbol, kind: .tinted) { [weak self] in
-                guard let self else { return }
-                self.setMode(m)
-                self.show(.plan)
-                self.toField.becomeFirstResponder()
-            }
+        stack.addArrangedSubview(ModeTiles.make(selected: nil) { [weak self] m in
+            guard let self else { return }
+            self.setMode(m)
+            self.show(.plan)
+            self.toField.becomeFirstResponder()
         })
-        modes.spacing = 6
-        modes.distribution = .fillEqually
-        stack.addArrangedSubview(modes)
 
-        stack.addArrangedSubview(sectionHeader("Saved nearby"))
+        // Suggested places, like the chips under Google Maps' search bar.
+        stack.addArrangedSubview(NearbyPlacesView(
+            provider: nearbyProvider, selected: nearbyCategory,
+            centre: { [weak self] in
+                guard let self else { return Coordinate(latitude: 0, longitude: 0) }
+                return self.model.guidanceFix ?? self.map.region.center.ghosted
+            },
+            onSelect: { [weak self] in self?.nearbyCategory = $0 },
+            onDirections: { [weak self] place in self?.directions(to: place.coordinate, label: place.name) },
+            onTeleport: { [weak self] place in self?.go(.teleport, to: place.coordinate, label: place.name) }))
+
         let nearby = model.places.nearest(to: map.region.center.ghosted, limit: 3)
+        stack.addArrangedSubview(sectionHeader(nearby.isEmpty ? "Tip" : "Saved nearby"))
         if nearby.isEmpty {
             stack.addArrangedSubview(infoRow(symbol: "hand.tap", tint: .secondaryLabel,
                                              title: "Touch and hold the map",
@@ -604,18 +623,12 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
 
     /// The four ways of moving, as one segmented control at the top of the planning sheet.
     private func modePicker() -> UIView {
-        let modes = LocationMode.allCases
-        let picker = UISegmentedControl(items: modes.map(\.title))
-        picker.selectedSegmentIndex = modes.firstIndex(of: mode) ?? 0
-        picker.setTitleTextAttributes([.font: Theme.digits(.caption1, .medium)], for: .normal)
-        picker.accessibilityLabel = "How to move"
-        picker.addAction(UIAction { [weak self, weak picker] _ in
-            guard let self, let picker, picker.selectedSegmentIndex >= 0 else { return }
-            self.setMode(modes[picker.selectedSegmentIndex])
+        ModeTiles.make(selected: mode) { [weak self] next in
+            guard let self, next != self.mode else { return }
+            self.setMode(next)
             self.endpointsChanged()
             self.show(.plan)
-        }, for: .valueChanged)
-        return picker
+        }
     }
 
     private func setMode(_ next: LocationMode) {
