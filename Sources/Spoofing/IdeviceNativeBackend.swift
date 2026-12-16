@@ -439,11 +439,12 @@ actor IdeviceNativeBackend: DeveloperServicesBackend {
         try await perform(.stream) { try $0.clearLocation() }
     }
 
-    func runHeartbeat() async throws {
-        guard channelOpen else {
-            throw SpoofError.tunnelDropped("heartbeat started without open channel")
-        }
+    func openHeartbeat() async throws {
         try await perform(.heartbeat, on: heartbeatExecutor) { try $0.openHeartbeat() }
+    }
+
+    func runHeartbeat() async throws {
+        // `start()` opens the heartbeat before anything else, so this only answers it.
         while !Task.isCancelled {
             try await perform(.heartbeat, on: heartbeatExecutor) { try $0.beat() }
         }
