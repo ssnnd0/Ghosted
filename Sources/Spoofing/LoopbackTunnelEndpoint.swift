@@ -54,7 +54,7 @@ final class LoopbackTunnelEndpoint: @unchecked Sendable {
         let summary = PacketSummary.describe(packet)
         // Group by protocol and flags, e.g. "TCP SYN" or "UDP".
         let parts = summary.split(separator: " ")
-        let kind = parts.count >= 2 ? parts.dropFirst().joined(separator: " ") : summary
+        let kind = parts.count >= 2 ? parts.dropFirst().prefix(2).joined(separator: " ") : summary
         statusLock.lock()
         seenCounts[kind, default: 0] += 1
         recentPackets.append(summary)

@@ -301,13 +301,38 @@ final class NativeSession: @unchecked Sendable {
 
     // MARK: Heartbeat
 
+    /// Connects to lockdownd, starts a session with the pairing record and reads the iOS version.
+    /// Each stage has its own error text.
+    private func verifyLockdownSession() throws {
+        let provider = try makeProvider(label: "GhostedLockdown")
+        defer { idevice_provider_free(provider) }
+
+        var lockdown: OpaquePointer?
+        try Self.check(lockdownd_connect(provider, &lockdown), "Connect to lockdownd (stage 1 of 3)")
+        defer { lockdownd_client_free(lockdown) }
+
+        let pairingHandle = try parsePairing()
+        defer { idevice_pairing_file_free(pairingHandle) }
+        try Self.check(lockdownd_start_session(lockdown, pairingHandle),
+                       "Start secure session with the pairing file (stage 2 of 3)")
+
+        var node: UnsafeMutableRawPointer?
+        try Self.check(lockdownd_get_value(lockdown, "ProductVersion", nil, &node),
+                       "Read iOS version over the session (stage 3 of 3)")
+        plist_free(node)
+    }
+
     func openHeartbeat() throws {
         closeHeartbeat()
+        // Check the pairing record against the phone first, one stage at a time, so a failure
+        // says whether the connection, the secure session or the heartbeat service is the problem.
+        try verifyLockdownSession()
+
         let provider = try makeProvider(label: "GhostedHeartbeat")
         defer { idevice_provider_free(provider) }
 
         var client: OpaquePointer?
-        try Self.check(heartbeat_connect(provider, &client), "Connect heartbeat")
+        try Self.check(heartbeat_connect(provider, &client), "Start heartbeat service")
         heartbeatClient = client
         heartbeatInterval = 15
     }
