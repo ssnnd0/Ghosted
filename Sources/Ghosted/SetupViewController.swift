@@ -36,17 +36,24 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
     private var checks: [RuntimeContractCheck] = []
     private var showRequirements = false
 
-    /// The full text of the last connection failure, if the device session is currently failed.
+    /// The full text of the last connection failure, when it was shortened on screen.
     private var failureText: String? {
-        if case .failed(let why) = model.session.phase { return why }
-        return nil
+        switch model.session.phase {
+        case .failed(let why): return why
+        // A retry loop's latest error, when it was long enough to be shortened on screen.
+        case .starting:
+            if let raw = model.session.lastAttemptError, ErrorSummary.isTruncated(raw) { return raw }
+            return nil
+        default: return nil
+        }
     }
 
     private var privacyLines: [(symbol: String, title: String, detail: String)] {
         [
             ("person.crop.circle.badge.xmark", "No account", "\(AppName.current) has no sign-in and no analytics."),
             ("arrow.triangle.turn.up.right.diamond", "Routing requests",
-             "Start and end points, and any detour waypoints, go to \(model.routingHost) to plan routes."),
+             "Start and end points, and any detour waypoints, go to \(model.routingHost) to plan routes." +
+             (model.walkingHost.map { " Walking routes also go to \($0), which knows footpaths." } ?? "")),
             ("magnifyingglass", "Place search",
              "Typed place names go to Apple's search. Coordinates and saved places don't."),
             ("internaldrive", "Stored on this iPhone",
@@ -212,7 +219,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
             switch AboutRow(rawValue: indexPath.row) {
             case .version: content.text = "Version"; content.secondaryText = model.appVersion
             case .ios: content.text = "iOS"; content.secondaryText = UIDevice.current.systemVersion
-            case .routing: content.text = "Routing service"; content.secondaryText = model.routingHost
+            case .routing: content.text = "Routing service"; content.secondaryText = model.routingHost + (model.walkingHost.map { " · walking: \($0)" } ?? "")
             case .none: break
             }
         case .none:
@@ -232,10 +239,10 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
                                                      "checkmark", .systemGreen, "Ready")
         case .starting:
             (title, detail, symbol, color, badge) = ("Connecting…", "Trying every second (attempt \(model.session.connectAttempt))."
-                                                     + (model.session.lastAttemptError.map { " Last failure: \($0)" } ?? ""),
+                                                     + (model.session.lastAttemptError.map { " Last failure: \(ErrorSummary.short($0))" } ?? ""),
                                                      "arrow.triangle.2.circlepath", .systemBlue, "Wait")
         case .failed(let why):
-            (title, detail, symbol, color, badge) = ("Can't connect", why, "exclamationmark", .systemRed, "Fix")
+            (title, detail, symbol, color, badge) = ("Can't connect", ErrorSummary.short(why), "exclamationmark", .systemRed, "Fix")
         case .idle:
             (title, detail, symbol, color, badge) = ("This iPhone", "Connects when you start a drive. Tap to check now.",
                                                      "iphone", .systemOrange, "Set up")

@@ -568,7 +568,8 @@ final class AppModel {
     func ensureHazards(from origin: Coordinate, to destination: Coordinate) async {
         applyPending()
         guard settings.autoImportHazards else { return }
-        await refreshHazards(HazardTile.corridor(from: origin, to: destination), within: 12)
+        // 12 s is shorter than one retry pause, so planning asks once per tile and moves on.
+        await refreshHazards(HazardTile.corridor(from: origin, to: destination), within: 12, retryBusy: false)
     }
 
     /// Fetches the tiles around where the phone is (or last was), in the background.
@@ -577,7 +578,7 @@ final class AppModel {
         let centre = HazardTile(containing: currentOrigin)
         let tiles = (-1...1).flatMap { dr in (-1...1).map { HazardTile(row: centre.row + dr, col: centre.col + $0) } }
         hazardRefresh = Task { [weak self] in
-            await self?.refreshHazards(tiles, within: 90, force: force)
+            await self?.refreshHazards(tiles, within: 240, force: force)
             self?.hazardRefresh = nil
             self?.planningChangedNow()
         }
@@ -585,17 +586,18 @@ final class AppModel {
 
     /// `force` fetches even fresh tiles (the Download again button); the old files stay until a
     /// replacement arrives, because a tile is only overwritten on success.
-    private func refreshHazards(_ tiles: [HazardTile], within seconds: TimeInterval, force: Bool = false) async {
+    private func refreshHazards(_ tiles: [HazardTile], within seconds: TimeInterval, force: Bool = false,
+                                retryBusy: Bool = true) async {
         let now = Date()
         let wanted = tiles.filter { tile in
             (force || hazardStore.needsFetch(tile)) && (failedTiles[tile].map { now.timeIntervalSince($0) > 300 } ?? true)
         }
         guard !wanted.isEmpty else { return }
-        let outcome = await hazardStore.fetch(wanted, within: seconds)
+        let outcome = await hazardStore.fetch(wanted, within: seconds, retryBusy: retryBusy)
         for tile in outcome.failed { failedTiles[tile] = now }
         // Tiles cut off by the timeout are neither fetched nor failed; they are tried again next time.
         if outcome.fetched.isEmpty {
-            if let error = outcome.firstError { hazardStatus = "Download failed: \(error)" }
+            if let error = outcome.firstError { hazardStatus = error }
             return
         }
         for tile in outcome.fetched { failedTiles[tile] = nil }
@@ -607,6 +609,9 @@ final class AppModel {
         reloadIndex()
         let total = cameras.count
         hazardStatus = "\(total) cameras and toll points loaded, updated \(Date().formatted(date: .omitted, time: .shortened))."
+        if !outcome.failed.isEmpty {
+            hazardStatus += " \(Format.count(outcome.failed.count, "area")) couldn't be downloaded yet; Download again retries them."
+        }
     }
 
     /// Counts for Settings.
@@ -649,6 +654,14 @@ final class AppModel {
         case .idle, .starting: break
         }
         return overrides
+    }
+
+    /// The foot-routing host Walk also contacts, only when the default routing server is in use
+    /// (see `RoutePlanner.makeDefault`). Nil with a custom server, which handles walking itself.
+    var walkingHost: String? {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let base = (info["GhostedRoutingBaseURL"] as? String) ?? "https://router.project-osrm.org"
+        return base == "https://router.project-osrm.org" ? "routing.openstreetmap.de" : nil
     }
 
     /// The routing service's host, for the privacy section.
