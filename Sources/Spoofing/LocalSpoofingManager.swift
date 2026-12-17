@@ -321,6 +321,11 @@ actor LocalSpoofingManager {
         }
     }
 
+    /// Forgets the cached probe, so a new Connect session measures the connection as it is now.
+    func resetDiagnostics() {
+        rawProbeResult = nil
+    }
+
     /// Talks to lockdownd without the device library, once, in the two ways the library might: the
     /// 4-byte length and the message in one write, and in two writes. If the phone answers one and not
     /// the other, the library's framing is the problem; if it closes both, the phone is refusing the connection.
@@ -329,7 +334,7 @@ actor LocalSpoofingManager {
         let host = config.loopbackHost, port = config.loopbackProbePort
         let one = await LockdownRawProbe.run(host: host, port: port, split: false)
         let two = await LockdownRawProbe.run(host: host, port: port, split: true)
-        let text = "one write: \(one); two writes: \(two)"
+        let text = "one write: \(one); two writes: \(two) (measured at the first failure of this Connect)"
         rawProbeResult = text
         return text
     }
@@ -431,20 +436,34 @@ enum LockdownRawProbe {
                             if let error { finish("send failed: \(error)") }
                         })
                     }
-                    conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, isComplete, error in
-                        if let data, !data.isEmpty {
-                            let reply = (try? PropertyListSerialization.propertyList(
-                                from: data.dropFirst(4), options: [], format: nil)) as? [String: Any]
-                            let type = (reply?["Type"] as? String) ?? (reply?["Error"] as? String) ?? "unreadable"
-                            finish("answered \(data.count)B (\(type))")
-                        } else if let error {
-                            finish("reset or failed while waiting: \(error)")
-                        } else if isComplete {
-                            finish("closed by the phone with no reply")
-                        } else {
-                            finish("empty reply")
+                    // A reply is a 4-byte length and then that many bytes, and TCP may deliver it in
+                    // pieces, so keep reading until the whole frame has arrived.
+                    let received = ProbeBuffer()
+                    @Sendable func readMore() {
+                        conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, isComplete, error in
+                            if let data, !data.isEmpty { received.append(data) }
+                            let have = received.data
+                            if have.count >= 4 {
+                                let want = have.prefix(4).reduce(0) { ($0 << 8) | Int($1) }
+                                if have.count >= 4 + want {
+                                    let reply = (try? PropertyListSerialization.propertyList(
+                                        from: have.dropFirst(4).prefix(want), options: [], format: nil)) as? [String: Any]
+                                    let type = (reply?["Type"] as? String) ?? (reply?["Error"] as? String) ?? "unreadable"
+                                    finish("answered with a full \(have.count)B reply (\(type))")
+                                    return
+                                }
+                            }
+                            if let error {
+                                finish("reset or failed after \(have.count)B: \(error)")
+                            } else if isComplete {
+                                finish(have.isEmpty ? "closed by the phone with no reply"
+                                                    : "closed by the phone after a partial reply of \(have.count)B")
+                            } else {
+                                readMore()
+                            }
                         }
                     }
+                    readMore()
                 case .failed(let error):
                     finish("connection failed: \(error)")
                 case .waiting:
@@ -460,6 +479,14 @@ enum LockdownRawProbe {
             }
         }
     }
+}
+
+/// Bytes a probe has read so far.
+private final class ProbeBuffer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var bytes = Data()
+    func append(_ more: Data) { lock.lock(); bytes.append(more); lock.unlock() }
+    var data: Data { lock.lock(); defer { lock.unlock() }; return bytes }
 }
 
 /// Notes a probe collects, joined with commas.

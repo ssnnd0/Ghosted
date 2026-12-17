@@ -358,6 +358,7 @@ final class SpoofingSession {
     func start() async {
         guard canStart else { return }
         connectCancelled = false
+        await manager.resetDiagnostics()
         connectAttempt = 0
         lastAttemptError = nil
         while true {
