@@ -32,19 +32,19 @@ enum Modal {
     // MARK: Presenters
 
     /// A card with a message and stacked buttons.
-    static func confirm(from host: UIViewController, symbol: String, tint: UIColor = Theme.route,
+    static func confirm(from host: UIViewController, symbol: String, tint: UIColor? = nil,
                         title: String, message: String?, actions: [Action]) {
-        host.present(ModalViewController(symbol: symbol, tint: tint, title: title, message: message,
+        host.present(ModalViewController(symbol: symbol, tint: tint ?? Theme.route, title: title, message: message,
                                          field: nil, actions: actions, rows: []), animated: true)
     }
 
     /// A card with one text field. `onSubmit` gets the trimmed text, empty when left blank.
-    static func prompt(from host: UIViewController, symbol: String, tint: UIColor = Theme.route,
+    static func prompt(from host: UIViewController, symbol: String, tint: UIColor? = nil,
                        title: String, message: String?, placeholder: String, text: String = "",
                        sentences: Bool = false,
                        confirmTitle: String = "Save", onSubmit: @escaping @MainActor (String) -> Void) {
         let field = ModalViewController.Field(placeholder: placeholder, text: text, sentences: sentences)
-        let controller = ModalViewController(symbol: symbol, tint: tint, title: title, message: message,
+        let controller = ModalViewController(symbol: symbol, tint: tint ?? Theme.route, title: title, message: message,
                                              field: field, actions: [], rows: [])
         controller.submitTitle = confirmTitle
         controller.onSubmit = onSubmit
@@ -52,10 +52,10 @@ enum Modal {
     }
 
     /// A card listing choices as rows, with a Cancel button.
-    static func menu(from host: UIViewController, symbol: String, tint: UIColor = Theme.route,
+    static func menu(from host: UIViewController, symbol: String, tint: UIColor? = nil,
                      title: String, message: String?, rows: [Row], onCancel: @escaping @MainActor () -> Void = {}) {
         let cancel = Action(title: "Cancel", style: .cancel, handler: onCancel)
-        host.present(ModalViewController(symbol: symbol, tint: tint, title: title, message: message,
+        host.present(ModalViewController(symbol: symbol, tint: tint ?? Theme.route, title: title, message: message,
                                          field: nil, actions: [cancel], rows: rows), animated: true)
     }
 

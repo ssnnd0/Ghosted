@@ -218,7 +218,8 @@ enum MapStyle {
                      selectedKind: RouteOptionKind?) -> MKAnnotationView? {
         if let camera = annotation as? CameraAnnotation {
             let v = reuse(cameraReuse, for: camera, on: map) { MKMarkerAnnotationView(annotation: $0, reuseIdentifier: $1) }
-            if let marker = v as? MKMarkerAnnotationView {
+            do {
+                let marker = v
                 marker.markerTintColor = camera.camera.kind.tint
                 marker.glyphImage = UIImage(systemName: camera.camera.kind.symbol)
                 marker.clusteringIdentifier = camera.camera.kind.rawValue
@@ -238,12 +239,13 @@ enum MapStyle {
         }
         if let bubble = annotation as? RouteBubbleAnnotation {
             let v = reuse(bubbleReuse, for: bubble, on: map) { RouteBubbleView(annotation: $0, reuseIdentifier: $1) }
-            (v as? RouteBubbleView)?.configure(bubble, selected: bubble.kind == selectedKind)
+            v.configure(bubble, selected: bubble.kind == selectedKind)
             return v
         }
         if let point = annotation as? MKPointAnnotation, point.title == positionTitle {
             let v = reuse(positionReuse, for: annotation, on: map) { MKMarkerAnnotationView(annotation: $0, reuseIdentifier: $1) }
-            if let marker = v as? MKMarkerAnnotationView {
+            do {
+                let marker = v
                 marker.markerTintColor = Theme.simulated
                 marker.glyphImage = UIImage(systemName: "location.north.fill")
                 marker.displayPriority = .required
@@ -254,7 +256,8 @@ enum MapStyle {
         }
         if let pin = annotation as? PinAnnotation {
             let v = reuse(pinReuse, for: pin, on: map) { MKMarkerAnnotationView(annotation: $0, reuseIdentifier: $1) }
-            if let marker = v as? MKMarkerAnnotationView {
+            do {
+                let marker = v
                 marker.markerTintColor = pinColor(pin.place.resolvedKind)
                 marker.glyphImage = UIImage(systemName: pin.place.resolvedKind.symbol)
                 marker.displayPriority = .defaultHigh
@@ -266,7 +269,7 @@ enum MapStyle {
         }
         if let real = annotation as? RealLocationAnnotation {
             let v = reuse(realReuse, for: real, on: map) { RealLocationView(annotation: $0, reuseIdentifier: $1) }
-            (v as? RealLocationView)?.configure(live: real.isLive)
+            v.configure(live: real.isLive)
             return v
         }
         return nil
