@@ -314,8 +314,10 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         let settings = SetupViewController(model: model)
         let nav = UINavigationController(rootViewController: settings)
         if let sheet = nav.sheetPresentationController {
-            sheet.detents = [.large()]
+            // Half height first, like iOS Settings from a widget; Privacy opens full height.
+            sheet.detents = privacy ? [.large()] : [.medium(), .large()]
             sheet.prefersGrabberVisible = true
+            sheet.preferredCornerRadius = 24
         }
         present(nav, animated: true) {
             if privacy { settings.scrollToPrivacy() }
