@@ -77,7 +77,7 @@ public enum WireGuardLoopbackConfig {
         PublicKey = \(peerPublicKey)
         AllowedIPs = \(host)/32
         Endpoint = 127.0.0.1:\(listenPort)
-        PersistentKeepalive = 25
+        PersistentKeepalive = 1
 
         """
     }
