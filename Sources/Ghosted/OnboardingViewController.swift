@@ -252,6 +252,14 @@ final class OnboardingViewController: UIViewController {
                 let spinner = UIActivityIndicatorView(style: .medium)
                 spinner.startAnimating()
                 content.addArrangedSubview(spinner)
+                let session = model.session
+                content.addArrangedSubview(Theme.label(
+                    "Trying every second (attempt \(session.connectAttempt))."
+                        + (session.lastAttemptError.map { " Last failure: \($0)" } ?? ""),
+                    .footnote, color: session.lastAttemptError == nil ? .secondaryLabel : Theme.danger))
+                content.addArrangedSubview(Theme.button("Stop trying", symbol: "xmark.circle", kind: .tinted) { [weak self] in
+                    self?.model.session.cancelConnecting()
+                })
             case .failed(let why):
                 content.addArrangedSubview(Theme.label("Last try failed: \(why)", .footnote, color: Theme.danger))
             case .ready:

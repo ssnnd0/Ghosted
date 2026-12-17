@@ -34,7 +34,7 @@ final class SpoofingSession {
         var message: String {
             switch self {
             case .idle: return "Idle — no route streaming"
-            case .starting: return "Starting: checking loopback, pairing, DDI…"
+            case .starting: return "Starting: checking loopback, pairing, DDI… (retrying every second)"
             case .ready: return "Ready — location channel open, heartbeat live"
             case .failed(let why): return "Blocked: \(why)"
             }
@@ -335,30 +335,64 @@ final class SpoofingSession {
         }
     }
 
+    /// How many connection attempts this start has made, and why the last one failed. The setup
+    /// screens show these while the session keeps trying.
+    private(set) var connectAttempt = 0
+    private(set) var lastAttemptError: String?
+    private var connectCancelled = false
+
+    /// Seconds between connection attempts.
+    static let retryInterval: Duration = .seconds(1)
+
+    /// Stops retrying after the current attempt. A running session is left alone; use `stop()` for that.
+    func cancelConnecting() {
+        connectCancelled = true
+    }
+
     /// Bring the device session up, then arm the background privileges.
-    /// Every failure surfaces as `phase = .failed` with an actionable message —
-    /// `SpoofError` distinguishes "retry" from "the user must fix something".
+    ///
+    /// Keeps trying once a second until it connects. Errors that retrying cannot fix (no pairing
+    /// file, a rejected pairing file, an unsupported iOS) stop the loop and show their message;
+    /// everything else (the tunnel not up yet, the phone closing a connection) is retried, with the
+    /// last failure kept in `lastAttemptError` so the screen can say what is going wrong.
     func start() async {
         guard canStart else { return }
-        phase = .starting
-        do {
-            try await manager.start()
+        connectCancelled = false
+        connectAttempt = 0
+        lastAttemptError = nil
+        while true {
+            connectAttempt += 1
+            phase = .starting
+            do {
+                try await manager.start()
 
-            // Must come after the channel opens, and only works because Info.plist
-            // declares both background modes — see BackgroundKeepAlive's doc comment.
-            try armBackgroundKeepAlive()
+                // Must come after the channel opens, and only works because Info.plist
+                // declares both background modes — see BackgroundKeepAlive's doc comment.
+                try armBackgroundKeepAlive()
 
-            phase = .ready
-            // A position retained from before a reconnect is held again.
-            if let held = simulatedPosition, streamer == nil { startHold(at: held) }
-        } catch {
-            // Don't leave a heartbeat running behind a failed start.
-            await manager.stop()
-            if !holdForTunnel {
-                keepAlive?.stop()
-                keepAlive = nil
+                lastAttemptError = nil
+                phase = .ready
+                // A position retained from before a reconnect is held again.
+                if let held = simulatedPosition, streamer == nil { startHold(at: held) }
+                return
+            } catch {
+                // Don't leave a heartbeat running behind a failed start.
+                await manager.stop()
+                let message = Self.describe(error)
+                let terminal = (error as? SpoofError)?.isTerminal ?? false
+                if terminal || connectCancelled {
+                    if !holdForTunnel {
+                        keepAlive?.stop()
+                        keepAlive = nil
+                    }
+                    phase = .failed(connectCancelled && !terminal ? "Stopped. Last error: \(message)" : message)
+                    return
+                }
+                lastAttemptError = message
+                // Tell observers the attempt count and error changed; the phase itself stays `.starting`.
+                onPhaseChange?(phase)
+                try? await Task.sleep(for: Self.retryInterval)
             }
-            phase = .failed(Self.describe(error))
         }
     }
 
