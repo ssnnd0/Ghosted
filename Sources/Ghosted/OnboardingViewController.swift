@@ -337,13 +337,15 @@ final class OnboardingViewController: UIViewController {
                 let session = model.session
                 content.addArrangedSubview(Theme.label(
                     "Trying every second (attempt \(session.connectAttempt))."
-                        + (session.lastAttemptError.map { " Last failure: \($0)" } ?? ""),
+                        + (session.lastAttemptError.map { " Last failure: \(ErrorSummary.short($0))" } ?? ""),
                     .footnote, color: session.lastAttemptError == nil ? .secondaryLabel : Theme.danger))
+                if let raw = session.lastAttemptError, ErrorSummary.isTruncated(raw) { addCopyDetails(raw) }
                 content.addArrangedSubview(Theme.button("Stop trying", symbol: "xmark.circle", kind: .tinted) { [weak self] in
                     self?.model.session.cancelConnecting()
                 })
             case .failed(let why):
-                content.addArrangedSubview(Theme.label("Last try failed: \(why)", .footnote, color: Theme.danger))
+                content.addArrangedSubview(Theme.label("Couldn't connect. \(ErrorSummary.short(why))", .footnote, color: Theme.danger))
+                if ErrorSummary.isTruncated(why) { addCopyDetails(why) }
             case .ready:
                 content.addArrangedSubview(Theme.label("Connected. \(AppName.current) is ready; you can leave the app and it keeps running.",
                                                        .footnote, .semibold, color: .systemGreen))
@@ -360,6 +362,15 @@ final class OnboardingViewController: UIViewController {
         @unknown default:
             break
         }
+    }
+
+    /// A long raw error stays off the screen; this copies the whole text for a bug report.
+    private func addCopyDetails(_ raw: String) {
+        content.addArrangedSubview(Theme.button("Copy full error", symbol: "doc.on.doc", kind: .plain) { [weak self] in
+            UIPasteboard.general.string = raw
+            Haptics.tap()
+            if let view = self?.view { Toast.show("Copied", symbol: "doc.on.doc", in: view) }
+        })
     }
 
     private func configureBottomBar() {

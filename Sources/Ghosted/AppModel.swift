@@ -577,7 +577,7 @@ final class AppModel {
         let centre = HazardTile(containing: currentOrigin)
         let tiles = (-1...1).flatMap { dr in (-1...1).map { HazardTile(row: centre.row + dr, col: centre.col + $0) } }
         hazardRefresh = Task { [weak self] in
-            await self?.refreshHazards(tiles, within: 90, force: force)
+            await self?.refreshHazards(tiles, within: 240, force: force)
             self?.hazardRefresh = nil
             self?.planningChangedNow()
         }
@@ -595,7 +595,7 @@ final class AppModel {
         for tile in outcome.failed { failedTiles[tile] = now }
         // Tiles cut off by the timeout are neither fetched nor failed; they are tried again next time.
         if outcome.fetched.isEmpty {
-            if let error = outcome.firstError { hazardStatus = "Download failed: \(error)" }
+            if let error = outcome.firstError { hazardStatus = error }
             return
         }
         for tile in outcome.fetched { failedTiles[tile] = nil }
@@ -607,6 +607,9 @@ final class AppModel {
         reloadIndex()
         let total = cameras.count
         hazardStatus = "\(total) cameras and toll points loaded, updated \(Date().formatted(date: .omitted, time: .shortened))."
+        if !outcome.failed.isEmpty {
+            hazardStatus += " \(Format.count(outcome.failed.count, "area")) couldn't be downloaded yet and will be retried."
+        }
     }
 
     /// Counts for Settings.

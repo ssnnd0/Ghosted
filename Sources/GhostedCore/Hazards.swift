@@ -253,8 +253,24 @@ public enum HazardOverpass {
         }
     }
 
-    public static func fetch(_ rect: GeoRect, via transport: HTTPTransport) async throws -> [HazardRecord] {
-        let data = try await ProviderSupport.perform(request(for: rect), via: transport, named: "Overpass")
-        return try parse(data)
+    /// Fetches one tile, waiting and retrying when Overpass says it is busy (HTTP 429/502/503/504).
+    /// `sleep` is injectable so tests do not wait; it throws when the task is cancelled, which
+    /// ends the retries at once.
+    public static func fetch(_ rect: GeoRect, via transport: HTTPTransport,
+                             maxAttempts: Int = 4,
+                             sleep: @Sendable (TimeInterval) async throws -> Void = { seconds in
+                                 try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                             }) async throws -> [HazardRecord] {
+        var attempt = 0
+        while true {
+            do {
+                let data = try await ProviderSupport.perform(request(for: rect), via: transport, named: "Overpass")
+                return try parse(data)
+            } catch {
+                attempt += 1
+                guard attempt < maxAttempts, DownloadRetry.isRetryable(error), !Task.isCancelled else { throw error }
+                try await sleep(DownloadRetry.delay(afterAttempt: attempt - 1))
+            }
+        }
     }
 }

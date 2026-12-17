@@ -32,6 +32,11 @@ struct RoutePlanner: Sendable {
 
     var config: AvoidanceConfig
 
+    /// A server that plans for people on foot (footpaths, crossings, stairs-free shortcuts).
+    /// Nil when the routing server is a custom one the user pointed the app at, which may only
+    /// know car roads; walking then falls back to the road route.
+    var footProvider: (any RouteProvider)?
+
     /// Live congestion for a trip. Defaults to Apple's ETA; tests and other platforms may pass nil.
     var traffic: (@Sendable (Coordinate, Coordinate) async -> TrafficCondition)? = { origin, destination in
         await TrafficEstimator.condition(from: origin, to: destination)
@@ -70,7 +75,32 @@ struct RoutePlanner: Sendable {
         } else {
             provider = OSRMRouteProvider(baseURL: baseURL, avoiding: avoiding, transport: transport)
         }
-        return RoutePlanner(provider: provider, cameras: cameras, hazards: hazards, exposure: exposure)
+        var planner = RoutePlanner(provider: provider, cameras: cameras, hazards: hazards, exposure: exposure)
+        // The public OSRM demo only knows roads for cars. OpenStreetMap's own foot server answers
+        // the same protocol for footpaths; its profile segment is literally "driving".
+        if baseURL == "https://router.project-osrm.org" {
+            planner.footProvider = OSRMRouteProvider(baseURL: "https://routing.openstreetmap.de/routed-foot",
+                                                     profile: "driving", transport: transport)
+        }
+        return planner
+    }
+
+    /// One walking route on footpaths, scored against the camera index. Falls back to the road
+    /// route when no foot server is set or it fails, so Walk always plans something; `onFoot`
+    /// says which one the caller got.
+    func walk(from origin: Coordinate,
+              to destination: Coordinate) async throws -> (options: [ScoredRoute], onFoot: Bool) {
+        if let footProvider,
+           let routes = try? await footProvider.routes(from: origin, to: destination, via: [], alternatives: false),
+           !routes.isEmpty {
+            let analyzer = exposure.count > 0 ? ExposureAnalyzer(index: exposure, radius: config.radius) : nil
+            let options = RouteComparison.options(alternatives: routes.map { $0.applying(hazards: hazards) },
+                                                  avoided: nil, analyzer: analyzer,
+                                                  anchors: [origin, destination])
+            if let first = options.first { return ([first], true) }
+        }
+        let planned = try await compare(from: origin, to: destination)
+        return (Array(planned.prefix(1)), false)
     }
 
     /// Plans a route and avoids what it can.

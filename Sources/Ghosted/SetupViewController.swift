@@ -232,10 +232,10 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
                                                      "checkmark", .systemGreen, "Ready")
         case .starting:
             (title, detail, symbol, color, badge) = ("Connecting…", "Trying every second (attempt \(model.session.connectAttempt))."
-                                                     + (model.session.lastAttemptError.map { " Last failure: \($0)" } ?? ""),
+                                                     + (model.session.lastAttemptError.map { " Last failure: \(ErrorSummary.short($0))" } ?? ""),
                                                      "arrow.triangle.2.circlepath", .systemBlue, "Wait")
         case .failed(let why):
-            (title, detail, symbol, color, badge) = ("Can't connect", why, "exclamationmark", .systemRed, "Fix")
+            (title, detail, symbol, color, badge) = ("Can't connect", ErrorSummary.short(why), "exclamationmark", .systemRed, "Fix")
         case .idle:
             (title, detail, symbol, color, badge) = ("This iPhone", "Connects when you start a drive. Tap to check now.",
                                                      "iphone", .systemOrange, "Set up")
