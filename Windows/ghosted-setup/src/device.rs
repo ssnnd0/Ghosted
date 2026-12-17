@@ -13,6 +13,9 @@ use idevice::{
 /// File name the iPhone app looks for in its Documents folder.
 pub const PAIRING_FILE_NAME: &str = "pairing.plist";
 
+/// The second pairing record, for iOS 27 and later.
+pub const RP_PAIRING_FILE_NAME: &str = "rp_pairing.plist";
+
 pub struct Phone {
     pub addr: UsbmuxdAddr,
     pub device: UsbmuxdDevice,
@@ -96,8 +99,54 @@ pub async fn enable_wifi_connections(phone: &Phone, record: &[u8]) -> Result<()>
     Ok(())
 }
 
+/// Makes the second kind of pairing record ("RPPairing"), which iOS 27 needs because its lockdown
+/// service refuses on-device network connections. It is made over USB through the CoreDeviceProxy
+/// tunnel; iPhones accept PIN 000000 there. Experimental: not yet tried against a real phone.
+pub async fn make_rp_pairing(phone: &Phone, host: &str) -> Result<Vec<u8>> {
+    use idevice::{
+        RemoteXpcClient,
+        core_device_proxy::CoreDeviceProxy,
+        remote_pairing::{RemotePairingClient, RpPairingFile},
+        rsd::RsdHandshake,
+    };
+
+    let provider = phone.provider();
+    let proxy = CoreDeviceProxy::connect(&provider)
+        .await
+        .map_err(|e| anyhow!("can't open the developer tunnel over USB: {e}"))?;
+    let rsd_port = proxy.tunnel_info().server_rsd_port;
+    let adapter = proxy
+        .create_software_tunnel()
+        .map_err(|e| anyhow!("{e}"))?;
+    let mut adapter = adapter.to_async_handle();
+
+    let rsd_stream = adapter.connect(rsd_port).await.map_err(|e| anyhow!("{e}"))?;
+    let handshake = RsdHandshake::new(rsd_stream).await.map_err(|e| anyhow!("{e}"))?;
+    let service = handshake
+        .services
+        .get("com.apple.internal.dt.coredevice.untrusted.tunnelservice")
+        .ok_or_else(|| anyhow!("the phone doesn't offer the pairing tunnel service"))?;
+    let stream = adapter.connect(service.port).await.map_err(|e| anyhow!("{e}"))?;
+    let mut conn = RemoteXpcClient::new(stream).await.map_err(|e| anyhow!("{e}"))?;
+    conn.do_handshake().await.map_err(|e| anyhow!("{e}"))?;
+    let _ = conn.recv_root().await.map_err(|e| anyhow!("{e}"))?;
+
+    let mut file = RpPairingFile::generate(host);
+    let mut client = RemotePairingClient::new(conn, host);
+    client
+        .connect(&mut file, async || "000000".to_string())
+        .await
+        .map_err(|e| anyhow!("pairing failed: {e}"))?;
+    Ok(file.to_bytes())
+}
+
 /// Writes the pairing record to `Documents/pairing.plist` inside the installed app (house arrest).
 pub async fn push_pairing(phone: &Phone, bundle_id: &str, record: &[u8]) -> Result<()> {
+    push_document(phone, bundle_id, PAIRING_FILE_NAME, record).await
+}
+
+/// Writes a file into the installed app's Documents folder (house arrest).
+pub async fn push_document(phone: &Phone, bundle_id: &str, name: &str, data: &[u8]) -> Result<()> {
     let provider = phone.provider();
     let house = HouseArrestClient::connect(&provider)
         .await
@@ -109,12 +158,12 @@ pub async fn push_pairing(phone: &Phone, bundle_id: &str, record: &[u8]) -> Resu
              then run this again."
         )
     })?;
-    let path = format!("/{PAIRING_FILE_NAME}");
+    let path = format!("/{name}");
     let mut file = afc
         .open(path, AfcFopenMode::WrOnly)
         .await
-        .map_err(|e| anyhow!("can't create {PAIRING_FILE_NAME}: {e}"))?;
-    file.write_entire(record).await.map_err(|e| anyhow!("{e}"))?;
+        .map_err(|e| anyhow!("can't create {name}: {e}"))?;
+    file.write_entire(data).await.map_err(|e| anyhow!("{e}"))?;
     file.close().await.map_err(|e| anyhow!("{e}"))?;
     Ok(())
 }

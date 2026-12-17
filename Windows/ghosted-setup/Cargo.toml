@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 isideload = { version = "0.6.4", default-features = false, features = ["install", "fs-storage", "tokio-mt"] }
-idevice = { version = "0.1.68", features = ["usbmuxd", "pair", "afc", "house_arrest", "installation_proxy"] }
+idevice = { version = "0.1.68", features = ["usbmuxd", "pair", "afc", "house_arrest", "installation_proxy", "remote_pairing", "core_device_proxy", "tunnel_tcp_stack", "rsd", "xpc"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-std", "io-util", "time"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 serde = { version = "1", features = ["derive"] }
