@@ -42,11 +42,22 @@ pub async fn sign_and_install(
             move |params| {
                 let io = io.clone();
                 async move {
-                    if let Some(e) = &params.last_error {
-                        io.say(&format!("Apple said: {e}"));
-                    }
-                    match io::ask(&io, Ask::Code { error: params.last_error.as_ref().map(|e| e.to_string()) }).await {
+                    io.say(&format!(
+                        "Apple wants a code (texted: {}, method unknown: {}, error: {:?})",
+                        params.sms, params.unknown, params.last_error
+                    ));
+                    let numbers = params.numbers.iter().map(|n| (n.id, n.number_with_dial_code.clone())).collect();
+                    let ask = Ask::Code {
+                        error: params.last_error.clone(),
+                        sms: params.sms,
+                        unknown: params.unknown,
+                        numbers,
+                    };
+                    match io::ask(&io, ask).await {
                         Reply::Code(code) if !code.trim().is_empty() => Ok(TwoFactorCallbackResponse::SubmitCode(code.trim().to_string())),
+                        Reply::Devices => Ok(TwoFactorCallbackResponse::SendToDevices),
+                        Reply::Sms(id) => Ok(TwoFactorCallbackResponse::SendSms(id)),
+                        Reply::Resend => Ok(TwoFactorCallbackResponse::ResendCode),
                         _ => Ok(TwoFactorCallbackResponse::Abort),
                     }
                 }
