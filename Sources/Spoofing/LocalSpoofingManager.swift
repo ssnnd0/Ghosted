@@ -149,6 +149,8 @@ actor LocalSpoofingManager {
     private var pathMonitor: NWPathMonitor?
     private var recoveryTask: Task<Void, Error>?
     private var lastPushed: Coordinate?
+    /// What a plain connection to lockdownd did, measured once per session and added to connection errors.
+    private var rawProbeResult: String?
 
     init(backend: DeveloperServicesBackend, config: Config) {
         self.backend = backend
@@ -173,7 +175,9 @@ actor LocalSpoofingManager {
             do { try await backend.openHeartbeat() } catch SpoofError.tunnelDropped(let why) {
                 // Say what the tunnel carried, so a screenshot shows whether the service port was reached.
                 // Other errors (a rejected pairing file, say) keep their own, more specific message.
-                throw SpoofError.tunnelDropped("\(why) [\(config.tunnelDiagnostics?() ?? "no tunnel info")]")
+                let probe = await rawProbeSummary()
+                throw SpoofError.tunnelDropped(
+                    "\(why) [\(config.tunnelDiagnostics?() ?? "no tunnel info")] [plain probe: \(probe)]")
             }
             beginHeartbeat()
 
@@ -317,6 +321,19 @@ actor LocalSpoofingManager {
         }
     }
 
+    /// Talks to lockdownd without the device library, once, in the two ways the library might: the
+    /// 4-byte length and the message in one write, and in two writes. If the phone answers one and not
+    /// the other, the library's framing is the problem; if it closes both, the phone is refusing the connection.
+    private func rawProbeSummary() async -> String {
+        if let rawProbeResult { return rawProbeResult }
+        let host = config.loopbackHost, port = config.loopbackProbePort
+        let one = await LockdownRawProbe.run(host: host, port: port, split: false)
+        let two = await LockdownRawProbe.run(host: host, port: port, split: true)
+        let text = "one write: \(one); two writes: \(two)"
+        rawProbeResult = text
+        return text
+    }
+
     private func waitForLoopback(timeout: TimeInterval) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         var lastProbe = "no probe ran"
@@ -375,6 +392,82 @@ actor LocalSpoofingManager {
             }
         }
     }
+}
+
+/// One plain QueryType request to lockdownd over the loopback tunnel, using only Network.framework.
+/// It reports exactly what the phone did, so a screenshot says whether the phone answers, closes the
+/// connection, or resets it, independent of the device library.
+enum LockdownRawProbe {
+    static func run(host: String, port: UInt16, split: Bool, timeout: TimeInterval = 3) async -> String {
+        let body: Data = (try? PropertyListSerialization.data(
+            fromPropertyList: ["Label": "Ghosted", "Request": "QueryType"], format: .xml, options: 0)) ?? Data()
+        var header = Data()
+        var length = UInt32(body.count).bigEndian
+        withUnsafeBytes(of: &length) { header.append(contentsOf: $0) }
+
+        return await withCheckedContinuation { (cont: CheckedContinuation<String, Never>) in
+            let log = ProbeLog()
+            let once = Once()
+            let finish: @Sendable (String) -> Void = { note in
+                log.add(note)
+                once.run { cont.resume(returning: log.text) }
+            }
+            let conn = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+            conn.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    log.add("connected")
+                    let sendBody: @Sendable () -> Void = {
+                        conn.send(content: body, completion: .contentProcessed { error in
+                            if let error { finish("send of \(body.count)B failed: \(error)") }
+                        })
+                    }
+                    if split {
+                        conn.send(content: header, isComplete: false, completion: .contentProcessed { error in
+                            if let error { finish("send of 4B failed: \(error)") } else { sendBody() }
+                        })
+                    } else {
+                        conn.send(content: header + body, isComplete: false, completion: .contentProcessed { error in
+                            if let error { finish("send failed: \(error)") }
+                        })
+                    }
+                    conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, isComplete, error in
+                        if let data, !data.isEmpty {
+                            let reply = (try? PropertyListSerialization.propertyList(
+                                from: data.dropFirst(4), options: [], format: nil)) as? [String: Any]
+                            let type = (reply?["Type"] as? String) ?? (reply?["Error"] as? String) ?? "unreadable"
+                            finish("answered \(data.count)B (\(type))")
+                        } else if let error {
+                            finish("reset or failed while waiting: \(error)")
+                        } else if isComplete {
+                            finish("closed by the phone with no reply")
+                        } else {
+                            finish("empty reply")
+                        }
+                    }
+                case .failed(let error):
+                    finish("connection failed: \(error)")
+                case .waiting:
+                    log.add("waiting for a route")
+                default:
+                    break
+                }
+            }
+            conn.start(queue: .global())
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                finish("no reply in \(Int(timeout))s")
+                conn.cancel()
+            }
+        }
+    }
+}
+
+/// Notes a probe collects, joined with commas.
+private final class ProbeLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var parts: [String] = []
+    func add(_ note: String) { lock.lock(); parts.append(note); lock.unlock() }
+    var text: String { lock.lock(); defer { lock.unlock() }; return parts.joined(separator: ", ") }
 }
 
 /// The probe connection's latest state, for the failure message.

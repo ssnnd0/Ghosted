@@ -58,6 +58,8 @@ public final class NWConnection {
         case contentProcessed(@Sendable (NWError?) -> Void)
         case idempotent
     }
+    public func receive(minimumIncompleteLength: Int, maximumLength: Int,
+                        completion: @escaping @Sendable (Data?, ContentContext?, Bool, NWError?) -> Void) {}
     public func receiveMessage(completion: @escaping @Sendable (Data?, ContentContext?, Bool, NWError?) -> Void) {}
     public func send(content: Data?, contentContext: ContentContext = ContentContext(),
                      isComplete: Bool = true, completion: SendCompletion) {}
