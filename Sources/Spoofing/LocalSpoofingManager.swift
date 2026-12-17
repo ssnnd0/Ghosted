@@ -401,9 +401,9 @@ enum LockdownRawProbe {
     static func run(host: String, port: UInt16, split: Bool, timeout: TimeInterval = 3) async -> String {
         let body: Data = (try? PropertyListSerialization.data(
             fromPropertyList: ["Label": "Ghosted", "Request": "QueryType"], format: .xml, options: 0)) ?? Data()
-        var header = Data()
-        var length = UInt32(body.count).bigEndian
-        withUnsafeBytes(of: &length) { header.append(contentsOf: $0) }
+        let count = UInt32(body.count)
+        let header = Data([UInt8(truncatingIfNeeded: count >> 24), UInt8(truncatingIfNeeded: count >> 16),
+                           UInt8(truncatingIfNeeded: count >> 8), UInt8(truncatingIfNeeded: count)])
 
         return await withCheckedContinuation { (cont: CheckedContinuation<String, Never>) in
             let log = ProbeLog()
