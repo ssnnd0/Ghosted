@@ -54,7 +54,8 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
         paths = model.paths.allOrEmpty().sorted { $0.createdAt > $1.createdAt }
         trips = model.schedule.items
         readWarning = model.paths.lastReadWarning
-        tableView.reloadData()
+        // Dissolve rather than snap when a pin is added, removed or a trip fires.
+        Theme.crossfade(tableView, duration: 0.2) { self.tableView.reloadData() }
     }
 
     // MARK: Table

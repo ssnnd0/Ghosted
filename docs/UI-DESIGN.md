@@ -96,6 +96,8 @@ The flow should feel like one continuous surface, not a stack of screens.
 - **Toasts:** one at a time (a new one replaces the old); warnings use the amber camera colour.
 - **Onboarding:** steps slide in from their side with an animated progress bar.
 - **Joystick:** rises in and leaves with a fade.
+- **Camera inspector:** sections rise in with a stagger; the on-route status is a tinted card (amber on route, green when avoided); Copy gives a tap.
+- **Saved:** list changes dissolve instead of snapping.
 - Haptics are centralised in `Haptics` (Theme.swift); text swaps use `Theme.setText` and
   `Theme.crossfade`, which skip animation under Reduce Motion.
 
