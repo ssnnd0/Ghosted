@@ -166,6 +166,7 @@ public struct UIAccessibilityTraits: OptionSet, Sendable {
     public struct Notification: Sendable {
         public static let announcement = Notification()
         public static let layoutChanged = Notification()
+        public static let screenChanged = Notification()
     }
     public static var isReduceMotionEnabled: Bool { false }
     public static var isReduceTransparencyEnabled: Bool { false }
@@ -203,6 +204,7 @@ open class UIView: UIResponder {
         public static let allowUserInteraction = AnimationOptions(rawValue: 2)
         public static let beginFromCurrentState = AnimationOptions(rawValue: 4)
         public static let curveLinear = AnimationOptions(rawValue: 3 << 16)
+        public static let transitionCrossDissolve = AnimationOptions(rawValue: 5 << 20)
     }
     public enum ContentMode: Int, Sendable { case scaleToFill, scaleAspectFit, scaleAspectFill, redraw, center }
 
@@ -265,6 +267,8 @@ open class UIView: UIResponder {
     open class func animate(withDuration duration: TimeInterval, delay: TimeInterval,
                             options: AnimationOptions = [], animations: @escaping () -> Void,
                             completion: ((Bool) -> Void)? = nil) {}
+    open class func transition(with view: UIView, duration: TimeInterval, options: AnimationOptions = [],
+                               animations: (() -> Void)?, completion: ((Bool) -> Void)? = nil) {}
     open class func animate(springDuration duration: TimeInterval = 0.5, bounce: CGFloat = 0,
                             initialSpringVelocity: CGFloat = 0, delay: TimeInterval = 0,
                             options: AnimationOptions = [], animations: () -> Void,
@@ -587,6 +591,7 @@ open class UIProgressView: UIView {
     public init(progressViewStyle style: Style) { super.init(frame: .zero) }
     open var progress: Float = 0
     open var progressTintColor: UIColor?
+    open func setProgress(_ progress: Float, animated: Bool) {}
 }
 
 open class UIScrollView: UIView {
@@ -834,6 +839,11 @@ open class UIScreen: NSObject {
     public enum FeedbackType: Int, Sendable { case success, warning, error }
     public override init() {}
     open func notificationOccurred(_ type: FeedbackType) {}
+}
+
+@MainActor open class UISelectionFeedbackGenerator: NSObject {
+    public override init() {}
+    open func selectionChanged() {}
 }
 
 @MainActor open class UIImpactFeedbackGenerator: NSObject {

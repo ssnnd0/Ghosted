@@ -54,7 +54,8 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
         paths = model.paths.allOrEmpty().sorted { $0.createdAt > $1.createdAt }
         trips = model.schedule.items
         readWarning = model.paths.lastReadWarning
-        tableView.reloadData()
+        // Dissolve rather than snap when a pin is added, removed or a trip fires.
+        Theme.crossfade(tableView, duration: 0.2) { self.tableView.reloadData() }
     }
 
     // MARK: Table
@@ -227,6 +228,7 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
             guard let self else { return }
             do {
                 let name = try await self.model.importGPX(from: url, mode: mode)
+                Haptics.success()
                 Toast.show("Saved “\(name)”", in: self.view)
             } catch {
                 self.showError("Couldn't import the file", error)

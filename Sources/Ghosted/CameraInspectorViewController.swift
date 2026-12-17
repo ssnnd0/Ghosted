@@ -19,6 +19,7 @@ final class CameraInspectorViewController: UIViewController {
     private let status: RouteStatus
 
     private let reported: ReportedCamera?
+    private weak var scrollStack: UIStackView?
     private let onRemoveReport: (@MainActor (Int64) -> Void)?
 
     init(camera: CameraNode, status: RouteStatus, reported: ReportedCamera? = nil,
@@ -46,6 +47,7 @@ final class CameraInspectorViewController: UIViewController {
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(stack)
+        scrollStack = stack
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -91,7 +93,8 @@ final class CameraInspectorViewController: UIViewController {
         let copy = Theme.button("Copy", symbol: "doc.on.doc", kind: .plain) { [weak self] in
             guard let self else { return }
             UIPasteboard.general.string = Format.coordinate(self.camera.coordinate)
-            Toast.show("Coordinates copied", in: self.view)
+            Haptics.tap()
+            Toast.show("Coordinates copied", symbol: "doc.on.doc", in: self.view)
         }
         let actions = UIStackView(arrangedSubviews: [share, copy])
         actions.spacing = 8
@@ -105,7 +108,7 @@ final class CameraInspectorViewController: UIViewController {
             }
             stack.addArrangedSubview(remove)
         }
-        stack.addArrangedSubview(statusRow())
+        stack.addArrangedSubview(statusCard())
         stack.addArrangedSubview(separator())
         stack.addArrangedSubview(sectionHeader("Details"))
         stack.addArrangedSubview(infoRow(symbol: "mappin.and.ellipse", tint: .secondaryLabel,
@@ -120,6 +123,46 @@ final class CameraInspectorViewController: UIViewController {
             "Camera data is crowdsourced and incomplete, and a mapped camera may have moved or been removed. " +
             "A route with no cameras shown may still pass unmapped ones.",
             .caption2, color: .secondaryLabel))
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !UIAccessibility.isReduceMotionEnabled, let stack = scrollStack else { return }
+        // Sections rise in one after another, a few points apart, instead of appearing at once.
+        for (i, section) in stack.arrangedSubviews.enumerated() {
+            section.alpha = 0
+            section.transform = CGAffineTransform(translationX: 0, y: 14)
+            UIView.animate(springDuration: 0.45, bounce: 0.1, initialSpringVelocity: 0, delay: 0.04 * Double(i),
+                           options: [.allowUserInteraction], animations: {
+                section.alpha = 1
+                section.transform = .identity
+            }, completion: nil)
+        }
+    }
+
+    /// The on-route state as a tinted card: amber when the route passes the camera, green when
+    /// it does not, so the answer reads before the words do.
+    private func statusCard() -> UIView {
+        let row = statusRow()
+        let tint: UIColor
+        switch status {
+        case .onRoute: tint = Theme.camera
+        case .notOnRoute, .avoided: tint = .systemGreen
+        case .noRoute: tint = .secondaryLabel
+        }
+        let card = UIView()
+        card.backgroundColor = tint.withAlphaComponent(0.12)
+        card.layer.cornerRadius = 14
+        card.layer.cornerCurve = .continuous
+        row.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(row)
+        NSLayoutConstraint.activate([
+            row.topAnchor.constraint(equalTo: card.topAnchor, constant: 8),
+            row.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -8),
+            row.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
+            row.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -12),
+        ])
+        return card
     }
 
     private func statusRow() -> UIView {

@@ -103,7 +103,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         }
         model.observePhase(self) { [weak self] phase in
             guard let self, case .failed(let why) = phase, self.model.session.simulatedPosition != nil else { return }
-            Toast.show(why, symbol: "exclamationmark.triangle.fill", in: self.view)
+            Toast.show(why, symbol: "exclamationmark.triangle.fill", tint: Theme.camera, in: self.view)
         }
         model.observeMapStyle(self) { [weak self] in self?.applyMapStyle() }
         model.observeCameras(self) { [weak self] in
@@ -256,7 +256,6 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
     /// The tool rail: recenter, directions, satellite, cameras, buffers. Toggles show their
     /// state with a filled symbol and a VoiceOver value, not colour alone.
     private func refreshRail() {
-        railStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         func tool(_ symbol: String, _ label: String, on: Bool? = nil,
                   _ action: @escaping @MainActor () -> Void) -> UIButton {
             let b = Theme.roundButton(symbol: symbol, label: label, action: action)
@@ -300,9 +299,12 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 self.refreshRail()
             },
         ]
-        for (i, t) in tools.enumerated() {
-            if i > 0 { railStack.addArrangedSubview(separator()) }
-            railStack.addArrangedSubview(t)
+        Theme.crossfade(rail, duration: 0.15) {
+            self.railStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            for (i, t) in tools.enumerated() {
+                if i > 0 { self.railStack.addArrangedSubview(separator()) }
+                self.railStack.addArrangedSubview(t)
+            }
         }
     }
 
@@ -332,9 +334,13 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             guard let self else { return }
             // The privacy pill and controls step aside when the sheet takes the screen.
             let hidden = detent == .expanded
+            self.rail.isUserInteractionEnabled = !hidden
+            self.privacyPill.isUserInteractionEnabled = !hidden
             Theme.animate({
                 self.privacyPill.alpha = hidden ? 0 : 1
                 self.rail.alpha = hidden ? 0 : 1
+                let shift = CGAffineTransform(translationX: hidden ? 24 : 0, y: 0)
+                self.rail.transform = UIAccessibility.isReduceMotionEnabled ? .identity : shift
             })
             if detent == .expanded, case .options = self.stage { self.showDetailsIfNeeded() }
         }
@@ -1144,18 +1150,18 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             return
         }
         guard model.navigationOwner == nil else {
-            Toast.show("Another screen (CarPlay) is already navigating.", in: view)
+            Toast.show("Another screen (CarPlay) is already navigating.", symbol: "exclamationmark.triangle.fill", tint: Theme.camera, in: view)
             return
         }
         guard !model.session.isStreaming else {
-            Toast.show("End the simulation first — it replaces your real location.", in: view)
+            Toast.show("End the simulation first — it replaces your real location.", symbol: "exclamationmark.triangle.fill", tint: Theme.camera, in: view)
             return
         }
         let nav = DriveViewController(model: model, option: option, mode: mode, source: .real)
         nav.onFinish = { [weak self] _ in self?.show(.options) }
         nav.modalPresentationStyle = .fullScreen
         nav.modalTransitionStyle = .crossDissolve
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Haptics.tap()
         present(nav, animated: true)
     }
 
@@ -1247,7 +1253,8 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 self.show(.explore)
                 self.map.setRegion(MKCoordinateRegion(center: coordinate.cl, latitudinalMeters: 1500,
                                                       longitudinalMeters: 1500), animated: true)
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                Haptics.commit()
+                Haptics.success()
                 Toast.show("Teleported to \(label)", symbol: "scope", in: self.view)
             } catch {
                 guard !Task.isCancelled else { return }
@@ -1321,18 +1328,22 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             let overlay = JoystickOverlay(session: self.model.session, start: self.model.currentOrigin)
             guard overlay.start() else {
                 Toast.show("The location service isn't connected yet.",
-                           symbol: "exclamationmark.triangle.fill", in: self.view)
+                           symbol: "exclamationmark.triangle.fill", tint: Theme.camera, in: self.view)
                 return
             }
             overlay.onMoved = { [weak self] position in
                 self?.map.setCenter(position.cl, animated: false)
             }
             overlay.onFinished = { [weak self, weak overlay] message in
-                overlay?.removeFromSuperview()
                 self?.joystick = nil
                 self?.refreshRail()
+                Theme.animate({
+                    overlay?.alpha = 0
+                    overlay?.transform = CGAffineTransform(translationX: 0, y: 40)
+                }, completion: { _ in overlay?.removeFromSuperview() })
                 if let message {
-                    Toast.show(message, symbol: "exclamationmark.triangle.fill", in: self?.view ?? UIView())
+                    Toast.show(message, symbol: "exclamationmark.triangle.fill", tint: Theme.camera,
+                               in: self?.view ?? UIView())
                 }
             }
             self.view.addSubview(overlay)
@@ -1343,6 +1354,12 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             ])
             self.joystick = overlay
             self.refreshRail()
+            overlay.alpha = 0
+            overlay.transform = CGAffineTransform(translationX: 0, y: 40)
+            Theme.animate({
+                overlay.alpha = 1
+                overlay.transform = .identity
+            })
         }
     }
 
@@ -1392,7 +1409,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 self.refreshRail()
                 Toast.show("Camera added to your map", symbol: "video.fill", in: self.view)
             } catch {
-                Toast.show(Self.describe(error), symbol: "exclamationmark.triangle.fill", in: self.view)
+                Toast.show(Self.describe(error), symbol: "exclamationmark.triangle.fill", tint: Theme.camera, in: self.view)
             }
         }
     }
@@ -1475,7 +1492,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         }
         drive.modalPresentationStyle = .fullScreen
         drive.modalTransitionStyle = .crossDissolve
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Haptics.tap()
         present(drive, animated: true)
     }
 
@@ -1500,7 +1517,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 self.refreshCameraPins()
                 Toast.show("Report removed", in: self.view)
             } catch {
-                Toast.show(Self.describe(error), symbol: "exclamationmark.triangle.fill", in: self.view)
+                Toast.show(Self.describe(error), symbol: "exclamationmark.triangle.fill", tint: Theme.camera, in: self.view)
             }
         }
         if let sheetController = inspector.sheetPresentationController {

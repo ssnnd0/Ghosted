@@ -142,8 +142,33 @@ enum Theme {
         return v
     }
 
+    /// Replace a label's text with a short cross-dissolve, so changing numbers and messages do
+    /// not pop. No animation when the text is unchanged or Reduce Motion is on.
+    static func setText(_ label: UILabel, _ text: String?) {
+        guard label.text != text else { return }
+        if UIAccessibility.isReduceMotionEnabled || label.window == nil {
+            label.text = text
+            return
+        }
+        UIView.transition(with: label, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction],
+                          animations: { label.text = text }, completion: nil)
+    }
+
+    /// Run `changes` inside a cross-dissolve of `view` (icon swaps, rebuilt button stacks).
+    static func crossfade(_ view: UIView, duration: TimeInterval = 0.2,
+                          _ changes: @escaping @MainActor () -> Void) {
+        if UIAccessibility.isReduceMotionEnabled || view.window == nil {
+            changes()
+            return
+        }
+        UIView.transition(with: view, duration: duration, options: [.transitionCrossDissolve, .allowUserInteraction],
+                          animations: { changes() }, completion: nil)
+    }
+
     /// Spring used for sheets, banners and cards. A short cross-fade under Reduce Motion.
-    static func animate(_ changes: @escaping @MainActor () -> Void,
+    /// `velocity` carries a gesture's speed (fraction of the distance per second) into the spring.
+    static func animate(velocity: CGFloat = 0,
+                        _ changes: @escaping @MainActor () -> Void,
                         completion: (@MainActor (Bool) -> Void)? = nil) {
         // Closure literals rather than passing `changes` through, so they pick up whatever
         // isolation the SDK declares for these parameters.
@@ -151,11 +176,22 @@ enum Theme {
             UIView.animate(withDuration: 0.2, delay: 0, options: [.allowUserInteraction],
                            animations: { changes() }, completion: { done in completion?(done) })
         } else {
-            UIView.animate(springDuration: 0.45, bounce: 0.18, initialSpringVelocity: 0, delay: 0,
+            UIView.animate(springDuration: 0.45, bounce: 0.18, initialSpringVelocity: velocity, delay: 0,
                            options: [.allowUserInteraction],
                            animations: { changes() }, completion: { done in completion?(done) })
         }
     }
+}
+
+/// The app's haptics, in one place so they stay rare and consistent: a light tap for starting
+/// and ending, a tick when a sheet snaps to a new height, success and warning for outcomes.
+@MainActor
+enum Haptics {
+    static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+    static func commit() { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+    static func tick() { UISelectionFeedbackGenerator().selectionChanged() }
+    static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+    static func warning() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
 }
 
 /// Scales to 0.96 while pressed, the press state the design asks for.
@@ -173,10 +209,19 @@ final class PressableButton: UIButton {
 /// A short, self-dismissing message at the top of the screen, e.g. "Real location restored".
 @MainActor
 enum Toast {
-    static func show(_ text: String, symbol: String = "checkmark.circle.fill", in host: UIView) {
+    private static weak var current: UIView?
+
+    /// One toast at a time: a new one replaces the old, which fades out.
+    static func show(_ text: String, symbol: String = "checkmark.circle.fill",
+                     tint: UIColor = .systemGreen, in host: UIView) {
+        if let old = current {
+            UIView.animate(withDuration: 0.15, animations: { old.alpha = 0 }, completion: { _ in old.removeFromSuperview() })
+        }
         let panel = Theme.panel(cornerRadius: 20)
+        panel.isAccessibilityElement = true
+        panel.accessibilityLabel = text
         let icon = UIImageView(image: UIImage(systemName: symbol))
-        icon.tintColor = .systemGreen
+        icon.tintColor = tint
         icon.translatesAutoresizingMaskIntoConstraints = false
         let label = Theme.label(text, .footnote, .semibold)
         let row = UIStackView(arrangedSubviews: [icon, label])
@@ -185,12 +230,14 @@ enum Toast {
         row.translatesAutoresizingMaskIntoConstraints = false
         panel.contentView.addSubview(row)
         host.addSubview(panel)
+        current = panel
         NSLayoutConstraint.activate([
             row.topAnchor.constraint(equalTo: panel.contentView.topAnchor, constant: 10),
             row.bottomAnchor.constraint(equalTo: panel.contentView.bottomAnchor, constant: -10),
             row.leadingAnchor.constraint(equalTo: panel.contentView.leadingAnchor, constant: 16),
             row.trailingAnchor.constraint(equalTo: panel.contentView.trailingAnchor, constant: -16),
             panel.centerXAnchor.constraint(equalTo: host.centerXAnchor),
+            panel.leadingAnchor.constraint(greaterThanOrEqualTo: host.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             panel.topAnchor.constraint(equalTo: host.safeAreaLayoutGuide.topAnchor, constant: 8),
         ])
         UIAccessibility.post(notification: .announcement, argument: text)
@@ -201,9 +248,12 @@ enum Toast {
             panel.transform = .identity
         })
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(2.5))
-            UIView.animate(withDuration: 0.25, animations: { panel.alpha = 0 },
-                           completion: { _ in panel.removeFromSuperview() })
+            try? await Task.sleep(for: .seconds(2.8))
+            guard current === panel else { return }
+            Theme.animate({
+                panel.alpha = 0
+                panel.transform = CGAffineTransform(translationX: 0, y: -16)
+            }, completion: { _ in panel.removeFromSuperview() })
         }
     }
 }

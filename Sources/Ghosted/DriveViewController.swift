@@ -63,6 +63,8 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     private var multiplier: Double
     private var ended = false
     private var firstFix = true
+    private var enteredOnce = false
+    private var lastManeuver: String?
     private var alertHideTask: Task<Void, Never>?
 
     private let mode: LocationMode
@@ -118,6 +120,26 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         UIApplication.shared.isIdleTimerDisabled = true
         // A stored fix from an earlier session is not a position to steer by; wait for a live one.
         if source == .real { realFixChanged() }
+    }
+
+    /// The chrome arrives the way Apple Maps' does: the banner drops from the top edge, the
+    /// bottom bar rises, the sign and progress bar fade in behind them.
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !enteredOnce, !UIAccessibility.isReduceMotionEnabled else { enteredOnce = true; return }
+        enteredOnce = true
+        let up = CGAffineTransform(translationX: 0, y: 80)
+        let down = CGAffineTransform(translationX: 0, y: -banner.bounds.height)
+        banner.transform = down
+        bottomBar.transform = up
+        sign.alpha = 0
+        progressBar.alpha = 0
+        Theme.animate({
+            self.banner.transform = .identity
+            self.bottomBar.transform = .identity
+            self.sign.alpha = 1
+            self.progressBar.alpha = 1
+        })
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -508,6 +530,11 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         if rerouting, source == .real {
             // The rerouting message stays until the new route arrives.
         } else if let state = guideState, let step = state.next, !ended {
+            // A new maneuver cross-dissolves; the distance counting down does not flash.
+            if lastManeuver != step.symbolName {
+                lastManeuver = step.symbolName
+                Theme.crossfade(banner, duration: 0.25) { self.bannerIcon.image = UIImage(systemName: step.symbolName) }
+            }
             bannerIcon.image = UIImage(systemName: step.symbolName)
             bannerIcon.tintColor = .white
             bannerTitle.text = step.kind == .arrive && state.distanceToNextMeters < 30
@@ -531,7 +558,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         }
         banner.accessibilityLabel = [bannerTitle.text, bannerDetail.text].compactMap { $0 }.joined(separator: ", ")
 
-        signCount.text = "\(ahead.count)"
+        Theme.setText(signCount, "\(ahead.count)")
         sign.accessibilityLabel = "\(ahead.count) cameras ahead"
         progressBar.setProgress(CGFloat(along / total))
 
@@ -551,6 +578,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     private func showAlert(_ alert: ProximityAlertManager.Alert) {
         alertLabel.text = "Camera \(Format.distance(alert.distance)) ahead" +
             (alert.camera.facingText.map { " · faces \($0)" } ?? "")
+        if alertStrip.alpha < 0.5 { Haptics.warning() }
         alertStrip.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
         Theme.animate({
             self.alertStrip.alpha = 1
@@ -561,7 +589,10 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         alertHideTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(6))
             guard let self, !Task.isCancelled else { return }
-            UIView.animate(withDuration: 0.3) { self.alertStrip.alpha = 0 }
+            Theme.animate({
+                self.alertStrip.alpha = 0
+                self.alertStrip.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
+            })
         }
     }
 
@@ -573,6 +604,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         case .finished:
             bannerIcon.image = UIImage(systemName: "flag.checkered")
             bannerIcon.tintColor = .systemGreen
+            Haptics.success()
             bannerTitle.text = "Arrived"
             bannerDetail.text = source == .real
                 ? "You have reached your destination."
@@ -582,6 +614,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
             // Say what failed instead of freezing the map.
             bannerIcon.image = UIImage(systemName: "exclamationmark.octagon.fill")
             bannerIcon.tintColor = Theme.danger
+            Haptics.warning()
             bannerTitle.text = "Location stream stopped"
             bannerDetail.text = reason
         }
@@ -596,7 +629,9 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     private func togglePause() {
         paused.toggle()
         if paused { model.session.pause() } else { model.session.resume() }
-        pauseButton.configuration?.image = UIImage(systemName: paused ? "play.fill" : "pause.fill")
+        Theme.crossfade(pauseButton, duration: 0.15) {
+            self.pauseButton.configuration?.image = UIImage(systemName: self.paused ? "play.fill" : "pause.fill")
+        }
         pauseButton.accessibilityLabel = paused ? "Resume" : "Pause"
     }
 
@@ -644,7 +679,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
             guard let self else { return }
             // `stop()` clears the simulated position so every app sees real GPS again.
             await self.model.session.stop()
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Haptics.tap()
             let finish = self.onFinish
             self.dismiss(animated: true) { finish?(true) }
         }
