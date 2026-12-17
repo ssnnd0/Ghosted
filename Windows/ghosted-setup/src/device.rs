@@ -71,6 +71,31 @@ pub async fn pairing_record(phone: &Phone) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Turns on "Sync with this iPhone over Wi-Fi" (lockdown's `EnableWifiConnections`). Without it the
+/// phone's lockdown service closes network connections right after accepting them, which is what
+/// Ghosted's loopback connection looks like to it. Needs a secure session over USB.
+pub async fn enable_wifi_connections(phone: &Phone, record: &[u8]) -> Result<()> {
+    let pairing = idevice::pairing_file::PairingFile::from_bytes(record)
+        .map_err(|e| anyhow!("can't read the pairing record: {e}"))?;
+    let provider = phone.provider();
+    let mut lockdown = LockdownClient::connect(&provider)
+        .await
+        .map_err(|e| anyhow!("can't open lockdown on the phone: {e}"))?;
+    lockdown
+        .start_session(&pairing)
+        .await
+        .map_err(|e| anyhow!("can't start a secure session: {e}"))?;
+    lockdown
+        .set_value(
+            "EnableWifiConnections",
+            plist::Value::Boolean(true),
+            Some("com.apple.mobile.wireless_lockdown"),
+        )
+        .await
+        .map_err(|e| anyhow!("{e}"))?;
+    Ok(())
+}
+
 /// Writes the pairing record to `Documents/pairing.plist` inside the installed app (house arrest).
 pub async fn push_pairing(phone: &Phone, bundle_id: &str, record: &[u8]) -> Result<()> {
     let provider = phone.provider();
