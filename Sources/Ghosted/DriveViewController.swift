@@ -695,7 +695,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     func mapView(_ mapView: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView? {
         if let car = annotation as? CarAnnotation {
             let v = MapStyle.reuse(CarMarkerView.reuse, for: car, on: mapView) { CarMarkerView(annotation: $0, reuseIdentifier: $1) }
-            (v as? CarMarkerView)?.update(for: car, mapHeading: mapView.camera.heading, mapPitch: mapView.camera.pitch)
+            v.update(for: car, mapHeading: mapView.camera.heading, mapPitch: mapView.camera.pitch)
             return v
         }
         return MapStyle.view(for: annotation, on: mapView, selectedKind: nil)
