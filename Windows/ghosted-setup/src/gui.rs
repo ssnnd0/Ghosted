@@ -324,7 +324,11 @@ impl eframe::App for App {
             let s = self.shared.lock().unwrap_or_else(|p| p.into_inner());
             let kind = s.ask.as_ref().map(|(a, _)| match a {
                 Ask::Credentials { apple_id } => (0, apple_id.clone().unwrap_or_default(), String::new()),
-                Ask::Code { error } => (1, String::new(), error.clone().unwrap_or_default()),
+                Ask::Code { error, sms, unknown, numbers } => (
+                    if *unknown { 3 } else { 1 },
+                    format!("{}|{}", if *sms { "sms" } else { "dev" }, numbers.iter().map(|(i, n)| format!("{i}={n}")).collect::<Vec<_>>().join(";")),
+                    error.clone().unwrap_or_default(),
+                ),
                 Ask::Ready { message } => (2, String::new(), message.clone()),
             });
             (s.steps.clone(), s.log.clone(), s.progress, kind, s.running, s.outcome.clone(), s.phone.clone())
@@ -452,24 +456,54 @@ impl eframe::App for App {
                                 }
                             });
                         }
-                        1 => {
+                        1 | 3 => {
+                            let (method, nums) = a.split_once('|').unwrap_or(("dev", ""));
+                            let numbers: Vec<(u32, &str)> = nums
+                                .split(';')
+                                .filter_map(|p| p.split_once('='))
+                                .filter_map(|(i, n)| Some((i.parse().ok()?, n)))
+                                .collect();
                             ui.label(RichText::new("Enter the code from Apple").strong().size(16.0));
-                            ui.label(muted("Apple sent a 6-digit code to your other devices."));
+                            if *kind == 3 {
+                                ui.label(muted("Choose where Apple should send your code."));
+                            } else if method == "sms" {
+                                ui.label(muted("Apple texted a 6-digit code to your phone."));
+                            } else {
+                                ui.label(muted("Apple should show a prompt on your other Apple devices. Tap Allow, then type the 6-digit code here."));
+                            }
                             if !b.is_empty() {
                                 ui.label(RichText::new(b.as_str()).color(RED).size(13.0));
                             }
-                            let resp = ui.add(
-                                TextEdit::singleline(&mut self.code)
-                                    .hint_text("000000")
-                                    .font(FontId::monospace(22.0))
-                                    .char_limit(6)
-                                    .desired_width(f32::INFINITY),
-                            );
-                            let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                            let ready = self.code.trim().len() == 6;
-                            ui.horizontal(|ui| {
+                            if *kind == 1 {
+                                let resp = ui.add(
+                                    TextEdit::singleline(&mut self.code)
+                                        .hint_text("000000")
+                                        .font(FontId::monospace(22.0))
+                                        .char_limit(6)
+                                        .desired_width(f32::INFINITY),
+                                );
+                                let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                                let ready = self.code.trim().len() == 6;
                                 if ui.add_enabled(ready, primary("Verify")).clicked() || (enter && ready) {
                                     reply = Some(Reply::Code(std::mem::take(&mut self.code)));
+                                }
+                            }
+                            ui.label(muted("Didn't get a code?"));
+                            ui.horizontal_wrapped(|ui| {
+                                if method == "sms" {
+                                    if ui.button("Send again").clicked() {
+                                        reply = Some(Reply::Resend);
+                                    }
+                                } else if *kind == 1 && ui.button("Send again").clicked() {
+                                    reply = Some(Reply::Resend);
+                                }
+                                if ui.button("Use my Apple devices").clicked() {
+                                    reply = Some(Reply::Devices);
+                                }
+                                for (id, n) in &numbers {
+                                    if ui.button(format!("Text {n}")).clicked() {
+                                        reply = Some(Reply::Sms(*id));
+                                    }
                                 }
                                 if ui.button("Cancel").clicked() {
                                     reply = Some(Reply::Cancel);

@@ -16,8 +16,10 @@ pub enum StepStatus {
 pub enum Ask {
     /// Apple ID and password, shown together on one card.
     Credentials { apple_id: Option<String> },
-    /// The 6-digit two-factor code. `error` is Apple's complaint about the previous try.
-    Code { error: Option<String> },
+    /// The two-factor step. `error` is Apple's complaint about the previous try. `sms` says the code
+    /// was texted (to `numbers` entry `sent_to`) rather than pushed to the person's Apple devices;
+    /// `unknown` means Apple didn't say which, so only the send options make sense.
+    Code { error: Option<String>, sms: bool, unknown: bool, numbers: Vec<(u32, String)> },
     /// "Do this on the phone, then continue."
     Ready { message: String },
 }
@@ -25,6 +27,12 @@ pub enum Ask {
 pub enum Reply {
     Credentials { apple_id: String, password: String },
     Code(String),
+    /// Push a fresh code to the person's Apple devices.
+    Devices,
+    /// Text a code to the numbered trusted phone.
+    Sms(u32),
+    /// Send the same kind of code again.
+    Resend,
     Ready,
     Cancel,
 }
