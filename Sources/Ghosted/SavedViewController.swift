@@ -227,6 +227,7 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
             guard let self else { return }
             do {
                 let name = try await self.model.importGPX(from: url, mode: mode)
+                Haptics.success()
                 Toast.show("Saved “\(name)”", in: self.view)
             } catch {
                 self.showError("Couldn't import the file", error)

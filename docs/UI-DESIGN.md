@@ -85,6 +85,20 @@ The flow should feel like one continuous surface, not a stack of screens.
 - **Reduce Motion:** replace springs, zooms and route drawing with short cross-fades; keep
   layout identical. **Reduce Transparency:** solid sheet and control backgrounds.
 
+### Motion polish (2026-12-17)
+- **Sheet:** release velocity carries into the spring, ends resist like a rubber band, and a light
+  tick marks each snap to a new height (`Haptics.tick`).
+- **Rail and pill:** step aside with the sheet (slide + fade) and stop taking touches while hidden;
+  toggling a tool cross-dissolves instead of rebuilding abruptly.
+- **Drive:** banner drops in and the bottom bar rises on entry; a new maneuver cross-dissolves, the
+  camera count and pause/play icon cross-dissolve; the camera alert has a warning haptic, arrival a
+  success haptic.
+- **Toasts:** one at a time (a new one replaces the old); warnings use the amber camera colour.
+- **Onboarding:** steps slide in from their side with an animated progress bar.
+- **Joystick:** rises in and leaves with a fade.
+- Haptics are centralised in `Haptics` (Theme.swift); text swaps use `Theme.setText` and
+  `Theme.crossfade`, which skip animation under Reduce Motion.
+
 ## Trust states
 - **Unavoidable cameras:** a calm badge ("1 unavoidable camera"), never an empty or error state.
 - **Coverage disclaimer:** on route comparison and the inspector.

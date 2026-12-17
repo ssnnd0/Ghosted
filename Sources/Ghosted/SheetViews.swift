@@ -109,10 +109,18 @@ final class BottomSheetView: UIView {
         UIAccessibility.post(notification: .layoutChanged, argument: view)
     }
 
-    func move(to detent: Detent) {
+    /// - Parameter velocity: the release speed of a drag in points per second (up is negative),
+    ///   so the spring carries the gesture's momentum instead of starting from rest.
+    func move(to detent: Detent, velocity: CGFloat = 0, haptic: Bool = false) {
+        let changed = detent != self.detent
+        let from = heightConstraint.constant
         self.detent = detent
-        heightConstraint.constant = height(for: detent)
-        Theme.animate({ self.superview?.layoutIfNeeded() })
+        let target = height(for: detent)
+        heightConstraint.constant = target
+        let distance = target - from
+        let normalised = abs(distance) > 1 ? min(max(-velocity / distance, -5), 5) : 0
+        Theme.animate(velocity: normalised, { self.superview?.layoutIfNeeded() })
+        if haptic && changed { Haptics.tick() }
         onDetentChange?(detent)
     }
 
@@ -138,7 +146,7 @@ final class BottomSheetView: UIView {
 
     @objc private func handleGrabberTap() {
         let next: Detent = detent == .expanded ? .collapsed : Detent(rawValue: detent.rawValue + 1) ?? .medium
-        move(to: next)
+        move(to: next, haptic: true)
     }
 
     @objc private func handlePan(_ pan: UIPanGestureRecognizer) {
@@ -151,7 +159,13 @@ final class BottomSheetView: UIView {
         case .changed:
             guard !inScroll else { return }
             let proposed = panStartHeight - pan.translation(in: self).y
-            heightConstraint.constant = max(collapsedHeight * 0.8, min(proposed, available))
+            // Past either end the sheet resists, like a scroll view's rubber band.
+            let low = collapsedHeight, high = available
+            let resisted: CGFloat
+            if proposed < low { resisted = low - (low - proposed) * 0.35 }
+            else if proposed > high { resisted = high + (proposed - high) * 0.25 }
+            else { resisted = proposed }
+            heightConstraint.constant = max(collapsedHeight * 0.8, resisted)
             superview?.layoutIfNeeded()
         case .ended, .cancelled:
             let velocity = pan.velocity(in: self).y
@@ -159,7 +173,7 @@ final class BottomSheetView: UIView {
             let nearest = Detent.allCases.min {
                 abs(height(for: $0) - projected) < abs(height(for: $1) - projected)
             } ?? .medium
-            move(to: nearest)
+            move(to: nearest, velocity: velocity, haptic: true)
         default:
             break
         }
@@ -254,12 +268,14 @@ final class ExposureBarView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let length = axis == .horizontal ? bounds.width : bounds.height
-        fillConstraint?.isActive = false
-        let c = axis == .horizontal
-            ? fill.widthAnchor.constraint(equalToConstant: length * progress)
-            : fill.heightAnchor.constraint(equalToConstant: length * progress)
-        c.isActive = true
-        fillConstraint = c
+        if fillConstraint == nil {
+            let c = axis == .horizontal
+                ? fill.widthAnchor.constraint(equalToConstant: 0)
+                : fill.heightAnchor.constraint(equalToConstant: 0)
+            c.isActive = true
+            fillConstraint = c
+        }
+        if fillConstraint?.constant != length * progress { fillConstraint?.constant = length * progress }
         for (tick, f) in zip(ticks, fractions) {
             let size: CGFloat = 10
             switch axis {

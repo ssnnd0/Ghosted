@@ -120,10 +120,21 @@ final class OnboardingViewController: UIViewController {
 
     private func go(to newStep: OnboardingStep) {
         if step == .wireGuard && newStep != .wireGuard { model.session.releaseTunnelHold() }
+        let forward = newStep.position >= step.position
         step = newStep
         if step == .wireGuard { holdForTunnel() }
         render()
         scroll.setContentOffset(.zero, animated: false)
+        // The new step slides in from the side it is on, like a page turn; a fade under Reduce Motion.
+        Haptics.tick()
+        content.alpha = 0
+        content.transform = UIAccessibility.isReduceMotionEnabled
+            ? .identity : CGAffineTransform(translationX: forward ? 32 : -32, y: 0)
+        Theme.animate({
+            self.content.alpha = 1
+            self.content.transform = .identity
+        })
+        UIAccessibility.post(notification: .screenChanged, argument: content)
     }
 
     private func advance() {
@@ -152,7 +163,7 @@ final class OnboardingViewController: UIViewController {
 
     private func render() {
         progressLabel.text = "Step \(step.position) of \(OnboardingStep.count)"
-        progressBar.progress = Float(step.position) / Float(OnboardingStep.count)
+        progressBar.setProgress(Float(step.position) / Float(OnboardingStep.count), animated: true)
         tunnelStatusLabel = nil
         content.arrangedSubviews.forEach { $0.removeFromSuperview() }
 
