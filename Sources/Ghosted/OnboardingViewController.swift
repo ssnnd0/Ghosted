@@ -20,6 +20,11 @@ final class OnboardingViewController: UIViewController {
     private let bottomBar = UIStackView()
     private var tunnelStatusLabel: UILabel?
     private var poll: Task<Void, Never>?
+    /// Top-right slot: "Skip setup" until the VPN connects, then a green "Connected" button.
+    private let skipSlot = UIView()
+    private var skipButton: UIButton?
+    private var showsConnected = false
+    private var announcedConnected = false
     private lazy var actions: SetupFlowActions = {
         let a = SetupFlowActions(presenter: self, model: model)
         a.onChange = { [weak self] in self?.render() }
@@ -49,8 +54,9 @@ final class OnboardingViewController: UIViewController {
         progressBar.translatesAutoresizingMaskIntoConstraints = false
         progressBar.progressTintColor = Theme.route
 
-        let skip = Theme.button("Skip setup", kind: .plain) { [weak self] in self?.finish() }
+        let skip = skipSlot
         skip.translatesAutoresizingMaskIntoConstraints = false
+        setSkipButton(connected: false, animated: false)
 
         scroll.translatesAutoresizingMaskIntoConstraints = false
         content.axis = .vertical
@@ -105,6 +111,7 @@ final class OnboardingViewController: UIViewController {
             while !Task.isCancelled {
                 guard let self else { return }
                 self.tunnelStatusLabel?.text = self.model.session.tunnelStatus
+                self.syncConnectedButton()
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }
@@ -114,6 +121,70 @@ final class OnboardingViewController: UIViewController {
         super.viewWillDisappear(animated)
         poll?.cancel()
         poll = nil
+    }
+
+    // MARK: Connected button
+
+    /// Swaps the top-right button between "Skip setup" and "Connected" with a short cross-fade.
+    private func setSkipButton(connected: Bool, animated: Bool) {
+        let button: UIButton
+        if connected {
+            button = Theme.button("Connected", symbol: "checkmark.circle.fill", kind: .primary) { [weak self] in
+                self?.showConnectedModal()
+            }
+            button.configuration?.baseBackgroundColor = .systemGreen
+            button.accessibilityLabel = "VPN connected. Tap for details."
+        } else {
+            button = Theme.button("Skip setup", kind: .plain) { [weak self] in self?.finish() }
+        }
+        let old = skipButton
+        skipButton = button
+        showsConnected = connected
+        skipSlot.addSubview(button)
+        NSLayoutConstraint.activate([
+            button.topAnchor.constraint(equalTo: skipSlot.topAnchor),
+            button.bottomAnchor.constraint(equalTo: skipSlot.bottomAnchor),
+            button.leadingAnchor.constraint(equalTo: skipSlot.leadingAnchor),
+            button.trailingAnchor.constraint(equalTo: skipSlot.trailingAnchor),
+        ])
+        guard animated, let old else {
+            old?.removeFromSuperview()
+            return
+        }
+        button.alpha = 0
+        UIView.animate(withDuration: 0.3, animations: {
+            button.alpha = 1
+            old.alpha = 0
+        }, completion: { _ in
+            old.removeFromSuperview()
+        })
+    }
+
+    /// Keeps the top-right button in step with the tunnel, and announces the first connection once.
+    private func syncConnectedButton() {
+        let up = model.session.tunnelIsUp
+        if up != showsConnected { setSkipButton(connected: up, animated: true) }
+        if up, !announcedConnected {
+            announcedConnected = true
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            showConnectedModal()
+        }
+        if !up { announcedConnected = false }
+    }
+
+    private func showConnectedModal() {
+        guard presentedViewController == nil else { return }
+        let onWireGuardStep = step == .wireGuard
+        Modal.confirm(
+            from: self, symbol: "checkmark.shield.fill", tint: .systemGreen,
+            title: "VPN connected",
+            message: "WireGuard is talking to \(AppName.current). Nothing else to do on this step.",
+            actions: [
+                Modal.Action(title: onWireGuardStep ? "Continue" : "Done", style: .primary) { [weak self] in
+                    if onWireGuardStep { self?.advance() }
+                },
+                Modal.Action(title: "Stay here", style: .cancel) {},
+            ])
     }
 
     // MARK: Navigation
