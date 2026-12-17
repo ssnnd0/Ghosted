@@ -50,13 +50,13 @@ pub async fn find_phone() -> Result<Phone> {
 }
 
 /// The lockdown pairing record for this phone: the one iTunes already made, or a fresh one.
-pub async fn pairing_record(phone: &Phone) -> Result<Vec<u8>> {
+pub async fn pairing_record(io: &dyn crate::io::Io, phone: &Phone) -> Result<Vec<u8>> {
     let mut conn = mux(&phone.addr).await?;
     if let Ok(existing) = conn.get_pair_record(&phone.device.udid).await {
         return existing.serialize().map_err(|e| anyhow!("{e}"));
     }
 
-    println!("  No pairing record on this PC yet. Unlock the iPhone and tap Trust.");
+    io.say("No pairing record on this PC yet. Unlock the iPhone and tap Trust.");
     let provider = phone.provider();
     let mut lockdown = LockdownClient::connect(&provider)
         .await
@@ -69,7 +69,7 @@ pub async fn pairing_record(phone: &Phone) -> Result<Vec<u8>> {
     let bytes = record.serialize().map_err(|e| anyhow!("{e}"))?;
     // Keep it so iTunes/other tools see the same pairing.
     if let Err(e) = conn.save_pair_record(&phone.device.udid, bytes.clone()).await {
-        eprintln!("  (could not cache the pairing record in usbmuxd: {e})");
+        io.say(&format!("(could not cache the pairing record in usbmuxd: {e})"));
     }
     Ok(bytes)
 }

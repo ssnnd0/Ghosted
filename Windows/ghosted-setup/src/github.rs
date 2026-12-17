@@ -6,6 +6,7 @@
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
+use crate::io::Io;
 use std::path::{Path, PathBuf};
 
 const REPO: &str = "ssnnd0/Ghosted";
@@ -29,7 +30,6 @@ struct Asset {
 pub struct Found {
     pub tag: String,
     pub published: String,
-    pub native: bool,
     url: String,
     size: u64,
 }
@@ -58,15 +58,11 @@ pub async fn find_latest() -> Result<Found> {
     let c = client()?;
     // Only the native build can connect to the phone's developer services. The plain build is never
     // offered, so nobody installs one by mistake.
-    for (rel, asset_name, native) in [
-        (release(&c, &format!("releases/tags/{NATIVE_TAG}")).await?, NATIVE_ASSET, true),
-    ] {
-        let Some(rel) = rel else { continue };
-        if let Some(a) = rel.assets.into_iter().find(|a| a.name == asset_name) {
+    if let Some(rel) = release(&c, &format!("releases/tags/{NATIVE_TAG}")).await? {
+        if let Some(a) = rel.assets.into_iter().find(|a| a.name == NATIVE_ASSET) {
             return Ok(Found {
                 tag: rel.tag_name,
                 published: rel.published_at.unwrap_or_default(),
-                native,
                 url: a.browser_download_url,
                 size: a.size,
             });
@@ -76,25 +72,21 @@ pub async fn find_latest() -> Result<Found> {
 }
 
 /// Downloads the IPA into `dir`, returns its path.
-pub async fn download(found: &Found, dir: &Path) -> Result<PathBuf> {
+pub async fn download(io: &dyn Io, found: &Found, dir: &Path) -> Result<PathBuf> {
     use std::io::Write;
     tokio::fs::create_dir_all(dir).await?;
     let path = dir.join("Ghosted.ipa");
     let mut resp = client()?.get(&found.url).send().await?.error_for_status()?;
     let mut file = std::fs::File::create(&path)?;
     let mut got = 0u64;
-    let mut last_pct = 101;
     while let Some(chunk) = resp.chunk().await? {
         file.write_all(&chunk)?;
         got += chunk.len() as u64;
         if found.size > 0 {
-            let pct = got * 100 / found.size;
-            if pct / 10 != last_pct / 10 {
-                last_pct = pct;
-                println!("  downloading... {pct}%");
-            }
+            io.progress(Some(got as f32 / found.size as f32));
         }
     }
+    io.progress(None);
     if found.size > 0 && got != found.size {
         bail!("download was cut short ({got} of {} bytes)", found.size);
     }
