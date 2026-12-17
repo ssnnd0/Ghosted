@@ -216,3 +216,86 @@ struct HazardTests {
         #expect(!request.url.contains("alternative_route"))
     }
 }
+
+@Suite("Download retry and error wording")
+struct DownloadRetryTests {
+    /// Answers with each status in turn, then the last one forever.
+    private final class Sequenced: HTTPTransport, @unchecked Sendable {
+        private let lock = NSLock()
+        private var replies: [HTTPResponse]
+        private var count = 0
+        var calls: Int { lock.lock(); defer { lock.unlock() }; return count }
+        init(_ replies: [HTTPResponse]) { self.replies = replies }
+        func send(_ request: HTTPRequest) async throws -> HTTPResponse { next() }
+        private func next() -> HTTPResponse {
+            lock.lock(); defer { lock.unlock() }
+            count += 1
+            return replies.count > 1 ? replies.removeFirst() : replies[0]
+        }
+    }
+
+    private let rect = GeoRect(minLat: 38, maxLat: 38.25, minLon: -77, maxLon: -76.75)
+    private let ok = HTTPResponse(status: 200, body: Data(#"{"elements":[]}"#.utf8))
+    private func busy(_ status: Int) -> HTTPResponse { HTTPResponse(status: status, body: Data("busy".utf8)) }
+
+    @Test("429 and gateway timeouts are retried; a 400 is not")
+    func retryable() {
+        #expect(DownloadRetry.isRetryable(status: 429))
+        #expect(DownloadRetry.isRetryable(status: 504))
+        #expect(!DownloadRetry.isRetryable(status: 400))
+        #expect(!DownloadRetry.isRetryable(status: 404))
+    }
+
+    @Test("A 429 then success returns the data after one pause")
+    func recovers() async throws {
+        let transport = Sequenced([busy(429), ok])
+        let waits = WaitLog()
+        let records = try await HazardOverpass.fetch(rect, via: transport) { await waits.add($0) }
+        #expect(records.isEmpty)
+        #expect(transport.calls == 2)
+        #expect(await waits.values == [4])
+    }
+
+    @Test("Backoff grows and gives up after the attempt limit")
+    func givesUp() async {
+        let transport = Sequenced([busy(429)])
+        let waits = WaitLog()
+        await #expect(throws: RouterError.self) {
+            _ = try await HazardOverpass.fetch(rect, via: transport) { await waits.add($0) }
+        }
+        #expect(transport.calls == 4)
+        #expect(await waits.values == [4, 10, 25])
+    }
+
+    @Test("A non-retryable error fails at once")
+    func noRetryFor400() async {
+        let transport = Sequenced([busy(400)])
+        await #expect(throws: RouterError.self) {
+            _ = try await HazardOverpass.fetch(rect, via: transport) { _ in }
+        }
+        #expect(transport.calls == 1)
+    }
+
+    @Test("A busy server is explained in words, not as raw HTML")
+    func friendlyWording() {
+        let text = DownloadRetry.friendly(RouterError.http(429, "Overpass returned HTTP 429: <html>..."))
+        #expect(text.contains("busy"))
+        #expect(!text.contains("<html>"))
+    }
+
+    @Test("Long errors shorten to one line and report that they were cut")
+    func shortens() {
+        let raw = "The loopback tunnel handshake timed out. " + String(repeating: "detail ", count: 40)
+        let short = ErrorSummary.short(raw)
+        #expect(short == "The loopback tunnel handshake timed out.")
+        #expect(ErrorSummary.isTruncated(raw))
+        #expect(!ErrorSummary.isTruncated("Short and fine."))
+        let noStop = String(repeating: "x", count: 300)
+        #expect(ErrorSummary.short(noStop).count == 110)
+    }
+}
+
+private actor WaitLog {
+    private(set) var values: [TimeInterval] = []
+    func add(_ v: TimeInterval) { values.append(v) }
+}

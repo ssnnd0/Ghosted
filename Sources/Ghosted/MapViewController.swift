@@ -1039,6 +1039,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 self.destination = to
                 self.model.lastOrigin = from
                 let options: [ScoredRoute]
+                var walkedOnRoads = false
                 if how == .fly {
                     // No network: a flight is a straight line.
                     guard let flight = self.flightOption(from: from, to: to) else {
@@ -1048,12 +1049,22 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                     options = [flight]
                 } else {
                     self.show(.loading(how == .walk ? "Finding a walking route…" : "Comparing routes…"))
-                    let planned = try await self.model.session.compare(from: from, to: to)
-                    // Providers time routes for driving; re-pace the same roads for walking.
-                    // Walking has no use for camera detours: keep the direct route only.
-                    options = how == .walk ? planned.prefix(1).map(Self.paced(for: .walking)) : planned
+                    if how == .walk {
+                        // Footpaths when the foot server answers; otherwise the road route, paced
+                        // for walking. Walking has no use for camera detours: one direct route.
+                        await self.model.session.beforePlan?(from, to)
+                        let walked = try await self.model.session.planner.walk(from: from, to: to)
+                        options = walked.options.map(Self.paced(for: .walking))
+                        walkedOnRoads = !walked.onFoot
+                    } else {
+                        options = try await self.model.session.compare(from: from, to: to)
+                    }
                 }
                 guard !Task.isCancelled, generation == self.model.planningGeneration, how == self.mode else { return }
+                if walkedOnRoads {
+                    Toast.show("Footpath routing is unavailable, so this follows roads.",
+                               symbol: "exclamationmark.triangle.fill", tint: Theme.camera, in: self.view)
+                }
                 self.options = options
                 self.optionsGeneration = generation
                 // Default to the most private option, as the design does.

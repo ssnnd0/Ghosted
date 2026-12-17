@@ -68,6 +68,7 @@
         9C00000000000017 /* SetupViewController.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D00000000000017 /* SetupViewController.swift */; };
         9E00000000000060 /* Traffic.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9F00000000000060 /* Traffic.swift */; };
         9E00000000000061 /* TrafficEstimator.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9F00000000000061 /* TrafficEstimator.swift */; };
+        9E00000000000080 /* DownloadRetry.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9F00000000000080 /* DownloadRetry.swift */; };
         9E00000000000070 /* Hazards.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9F00000000000070 /* Hazards.swift */; };
         9E00000000000071 /* HazardStore.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9F00000000000071 /* HazardStore.swift */; };
         9E00000000000001 /* Navigation.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9F00000000000001 /* Navigation.swift */; };
@@ -155,6 +156,7 @@
         9D00000000000017 /* SetupViewController.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupViewController.swift; sourceTree = "<group>"; };
         9F00000000000060 /* Traffic.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Traffic.swift; sourceTree = "<group>"; };
         9F00000000000061 /* TrafficEstimator.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrafficEstimator.swift; sourceTree = "<group>"; };
+        9F00000000000080 /* DownloadRetry.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadRetry.swift; sourceTree = "<group>"; };
         9F00000000000070 /* Hazards.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hazards.swift; sourceTree = "<group>"; };
         9F00000000000071 /* HazardStore.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HazardStore.swift; sourceTree = "<group>"; };
         9F00000000000001 /* Navigation.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Navigation.swift; sourceTree = "<group>"; };

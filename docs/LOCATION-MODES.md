@@ -5,7 +5,7 @@ Four ways to move, one map. Pick one in the planning sheet, or touch and hold th
 | Mode | What it does | Needs network |
 | --- | --- | --- |
 | Teleport | Jumps to a point and holds it, re-sending every 5 s with about a metre of drift. | No |
-| Walk | Follows the road route at 1.4 m/s. Footpaths are not used (the routing service plans for cars), so it can differ from a real walk. | Yes |
+| Walk | Follows the road route at 1.4 m/s. Footpaths are used when the default routing server is in place (OpenStreetMap's foot server); with a custom routing server, or if the foot server is unreachable, it follows car roads and says so. | Yes |
 | Fly | A great-circle straight line at 100 m/s (360 km/h), ignoring roads. Speed picker offers 1×, 5×, 10×, 25×. | No |
 | Drive | The existing route comparison with camera avoidance. | Yes |
 
@@ -35,4 +35,4 @@ Touch and hold the map (or tap a pin, or open one from Saved) and choose **Sched
 
 ## Not built yet
 
-Walking routes that use footpaths (needs a foot-profile routing server in Settings).
+Walking routes with camera avoidance (walking currently plans one direct footpath route).
