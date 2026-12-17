@@ -61,4 +61,4 @@ jobs:
           gh release create windows-setup-latest ghosted-setup.exe \
             --prerelease --target "$GITHUB_SHA" \
             --title "Ghosted Setup for Windows (latest)" \
-            --notes "Windows wizard: downloads the latest Ghosted, signs and installs it over USB, and copies in the pairing file. Needs iTunes or Apple Devices installed. Built from $GITHUB_SHA."
+            --notes "Windows app: one window that downloads the latest Ghosted, signs and installs it over USB, and copies in the pairing file. Needs iTunes or Apple Devices installed. Built from $GITHUB_SHA."

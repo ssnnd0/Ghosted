@@ -1,0 +1,576 @@
+//! The window. Dark, one column, four steps. The pipeline runs on its own thread and talks to this
+//! through `Shared`; this file only draws and answers its questions.
+
+use eframe::egui::{
+    self, Align, Align2, Button, Color32, CornerRadius, FontId, Frame, Layout, Rect, RichText, Sense, Stroke,
+    StrokeKind, TextEdit, Ui, pos2, vec2,
+};
+use std::{
+    io::Write,
+    sync::{Arc, Mutex, mpsc},
+    time::Duration,
+};
+
+use crate::{
+    device, pipeline, state,
+    io::{Ask, Io, Reply, STEP_TITLES, StepStatus},
+};
+
+const BG: Color32 = Color32::from_rgb(0x0B, 0x0E, 0x14);
+const CARD: Color32 = Color32::from_rgb(0x14, 0x19, 0x22);
+const CARD_HI: Color32 = Color32::from_rgb(0x1B, 0x21, 0x2C);
+const LINE: Color32 = Color32::from_rgb(0x25, 0x2C, 0x39);
+const TEXT: Color32 = Color32::from_rgb(0xE8, 0xEC, 0xF3);
+const MUTED: Color32 = Color32::from_rgb(0x8A, 0x94, 0xA6);
+const ACCENT: Color32 = Color32::from_rgb(0x0A, 0x84, 0xFF);
+const GREEN: Color32 = Color32::from_rgb(0x30, 0xD1, 0x58);
+const AMBER: Color32 = Color32::from_rgb(0xFF, 0xB5, 0x34);
+const RED: Color32 = Color32::from_rgb(0xFF, 0x45, 0x3A);
+
+#[derive(Clone, PartialEq)]
+enum Phone {
+    Checking,
+    NoService,
+    NoPhone,
+    Connected(String),
+}
+
+struct Shared {
+    steps: Vec<(StepStatus, String)>,
+    log: Vec<String>,
+    progress: Option<f32>,
+    ask: Option<(Ask, mpsc::Sender<Reply>)>,
+    running: bool,
+    outcome: Option<Result<(), String>>,
+    phone: Phone,
+}
+
+impl Shared {
+    fn fresh_steps() -> Vec<(StepStatus, String)> {
+        STEP_TITLES.iter().map(|_| (StepStatus::Pending, String::new())).collect()
+    }
+}
+
+struct GuiIo {
+    shared: Arc<Mutex<Shared>>,
+    ctx: egui::Context,
+}
+
+impl GuiIo {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Shared> {
+        self.shared.lock().unwrap_or_else(|p| p.into_inner())
+    }
+}
+
+impl Io for GuiIo {
+    fn say(&self, msg: &str) {
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(state::dir().join("setup.log")) {
+            let _ = writeln!(f, "{msg}");
+        }
+        self.lock().log.push(msg.to_string());
+        self.ctx.request_repaint();
+    }
+
+    fn step(&self, idx: usize, status: StepStatus, detail: &str) {
+        if status == StepStatus::Failed {
+            self.say(&format!("{}: {detail}", STEP_TITLES[idx]));
+        }
+        if let Some(s) = self.lock().steps.get_mut(idx) {
+            *s = (status, detail.lines().next().unwrap_or("").to_string());
+        }
+        self.ctx.request_repaint();
+    }
+
+    fn progress(&self, frac: Option<f32>) {
+        self.lock().progress = frac;
+        self.ctx.request_repaint();
+    }
+
+    fn ask(&self, ask: Ask) -> Reply {
+        let (tx, rx) = mpsc::channel();
+        self.lock().ask = Some((ask, tx));
+        self.ctx.request_repaint();
+        // The window closing drops the sender, which reads as cancelling.
+        rx.recv().unwrap_or(Reply::Cancel)
+    }
+}
+
+pub struct App {
+    shared: Arc<Mutex<Shared>>,
+    ctx: egui::Context,
+    apple_id: String,
+    password: String,
+    code: String,
+    show_details: bool,
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        let ctx = cc.egui_ctx.clone();
+        style(&ctx);
+        let shared = Arc::new(Mutex::new(Shared {
+            steps: Shared::fresh_steps(),
+            log: Vec::new(),
+            progress: None,
+            ask: None,
+            running: false,
+            outcome: None,
+            phone: Phone::Checking,
+        }));
+        spawn_phone_watcher(shared.clone(), ctx.clone());
+        App {
+            shared,
+            ctx,
+            apple_id: state::load().apple_id.unwrap_or_default(),
+            password: String::new(),
+            code: String::new(),
+            show_details: false,
+        }
+    }
+
+    fn start(&mut self, only_pairing: bool) {
+        {
+            let mut s = self.shared.lock().unwrap_or_else(|p| p.into_inner());
+            if s.running {
+                return;
+            }
+            s.steps = Shared::fresh_steps();
+            s.log.clear();
+            s.progress = None;
+            s.outcome = None;
+            s.running = true;
+        }
+        let _ = std::fs::create_dir_all(state::dir());
+        let _ = std::fs::write(state::dir().join("setup.log"), "");
+        let io = Arc::new(GuiIo { shared: self.shared.clone(), ctx: self.ctx.clone() });
+        let shared = self.shared.clone();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let outcome = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+                Ok(rt) => rt.block_on(pipeline::run(io.clone(), only_pairing)).map_err(|e| format!("{e:#}")),
+                Err(e) => Err(e.to_string()),
+            };
+            if let Err(e) = &outcome {
+                io.say(&format!("Failed: {e}"));
+            }
+            let mut s = shared.lock().unwrap_or_else(|p| p.into_inner());
+            s.running = false;
+            s.progress = None;
+            s.outcome = Some(outcome);
+            drop(s);
+            ctx.request_repaint();
+        });
+    }
+}
+
+/// Looks for the phone every couple of seconds while no install is running.
+fn spawn_phone_watcher(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
+    std::thread::spawn(move || {
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
+        loop {
+            let running = shared.lock().map(|s| s.running).unwrap_or(false);
+            if !running {
+                let found = match rt.block_on(device::find_phone()) {
+                    Ok(p) => Phone::Connected(p.device.udid.clone()),
+                    Err(e) if e.to_string().contains("Apple Mobile Device Service") => Phone::NoService,
+                    Err(_) => Phone::NoPhone,
+                };
+                if let Ok(mut s) = shared.lock() {
+                    if s.phone != found {
+                        s.phone = found;
+                        ctx.request_repaint();
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_secs(2));
+        }
+    });
+}
+
+fn style(ctx: &egui::Context) {
+    ctx.set_theme(egui::Theme::Dark);
+    ctx.all_styles_mut(|style| {
+        use egui::{FontFamily::Proportional, TextStyle};
+        style.text_styles.insert(TextStyle::Heading, FontId::new(26.0, Proportional));
+        style.text_styles.insert(TextStyle::Body, FontId::new(14.5, Proportional));
+        style.text_styles.insert(TextStyle::Button, FontId::new(14.5, Proportional));
+        style.text_styles.insert(TextStyle::Small, FontId::new(12.0, Proportional));
+        style.spacing.item_spacing = vec2(10.0, 10.0);
+        style.spacing.button_padding = vec2(14.0, 8.0);
+        style.spacing.interact_size.y = 32.0;
+        style.spacing.text_edit_width = 280.0;
+        let v = &mut style.visuals;
+        v.panel_fill = BG;
+        v.window_fill = BG;
+        v.extreme_bg_color = Color32::from_rgb(0x0F, 0x13, 0x1A);
+        v.override_text_color = Some(TEXT);
+        v.selection.bg_fill = ACCENT.gamma_multiply(0.45);
+        v.selection.stroke = Stroke::new(1.0, ACCENT);
+        v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
+        for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active] {
+            w.corner_radius = CornerRadius::same(10);
+        }
+        v.widgets.inactive.bg_fill = CARD_HI;
+        v.widgets.inactive.weak_bg_fill = CARD_HI;
+        v.widgets.inactive.bg_stroke = Stroke::new(1.0, LINE);
+        v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0x24, 0x2B, 0x38);
+        v.widgets.hovered.bg_stroke = Stroke::new(1.0, MUTED);
+        v.widgets.active.weak_bg_fill = Color32::from_rgb(0x2C, 0x34, 0x44);
+    });
+}
+
+fn card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    Frame::new()
+        .fill(CARD)
+        .stroke(Stroke::new(1.0, LINE))
+        .corner_radius(14)
+        .inner_margin(16)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui);
+        });
+}
+
+fn muted(text: impl Into<String>) -> RichText {
+    RichText::new(text.into()).color(MUTED).size(13.0)
+}
+
+fn primary(text: &str) -> Button<'static> {
+    Button::new(RichText::new(text).size(16.0).strong().color(Color32::WHITE))
+        .fill(ACCENT)
+        .stroke(Stroke::NONE)
+        .corner_radius(12)
+        .min_size(vec2(0.0, 46.0))
+}
+
+/// The app's mark: a ghost on an accent tile.
+fn logo(ui: &mut Ui, size: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(rect, (size * 0.26) as u8, ACCENT);
+    let c = rect.center();
+    let r = size * 0.24;
+    let body = Color32::WHITE;
+    p.circle_filled(pos2(c.x, c.y - r * 0.25), r, body);
+    p.rect_filled(Rect::from_min_max(pos2(c.x - r, c.y - r * 0.25), pos2(c.x + r, c.y + r * 0.95)), 0, body);
+    // scalloped hem
+    for i in 0..3 {
+        let x = c.x - r + r * (2.0 / 3.0) * (i as f32 + 0.5);
+        p.circle_filled(pos2(x, c.y + r * 0.95 + 0.5), r / 3.0, ACCENT);
+    }
+    for dx in [-0.38, 0.38] {
+        p.circle_filled(pos2(c.x + r * dx, c.y - r * 0.3), r * 0.12, ACCENT);
+    }
+}
+
+fn dot(ui: &mut Ui, color: Color32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
+    ui.painter().circle_filled(rect.center(), 5.0, color);
+}
+
+fn step_icon(ui: &mut Ui, status: &StepStatus, n: usize) {
+    let (rect, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover());
+    let c = rect.center();
+    let p = ui.painter();
+    match status {
+        StepStatus::Pending => {
+            p.circle_stroke(c, 12.0, Stroke::new(1.5, LINE));
+            p.text(c, Align2::CENTER_CENTER, (n + 1).to_string(), FontId::proportional(12.0), MUTED);
+        }
+        StepStatus::Running => {
+            ui.put(rect, egui::Spinner::new().size(22.0).color(ACCENT));
+        }
+        StepStatus::Done => {
+            p.circle_filled(c, 12.0, GREEN);
+            let s = Stroke::new(2.2, BG);
+            p.line_segment([c + vec2(-4.5, 0.5), c + vec2(-1.5, 3.5)], s);
+            p.line_segment([c + vec2(-1.5, 3.5), c + vec2(4.5, -3.0)], s);
+        }
+        StepStatus::Failed => {
+            p.circle_filled(c, 12.0, RED);
+            let s = Stroke::new(2.2, BG);
+            p.line_segment([c + vec2(-3.5, -3.5), c + vec2(3.5, 3.5)], s);
+            p.line_segment([c + vec2(-3.5, 3.5), c + vec2(3.5, -3.5)], s);
+        }
+    }
+}
+
+/// A thin bar; with no fraction it slides back and forth.
+fn bar(ui: &mut Ui, frac: Option<f32>) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 5.0), Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(rect, 3, LINE);
+    let w = rect.width();
+    let fill = match frac {
+        Some(f) => Rect::from_min_size(rect.min, vec2(w * f.clamp(0.0, 1.0), rect.height())),
+        None => {
+            let t = ui.input(|i| i.time) as f32;
+            let phase = (t * 0.8).fract();
+            let seg = w * 0.3;
+            let x = -seg + (w + seg) * phase;
+            Rect::from_min_max(pos2(rect.min.x + x.max(0.0), rect.min.y), pos2(rect.min.x + (x + seg).min(w), rect.max.y))
+        }
+    };
+    if fill.width() > 0.0 {
+        p.rect_filled(fill, 3, ACCENT);
+    }
+    let _ = StrokeKind::Inside;
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        // Snapshot, so no lock is held while drawing.
+        let (steps, log, progress, ask_kind, running, outcome, phone) = {
+            let s = self.shared.lock().unwrap_or_else(|p| p.into_inner());
+            let kind = s.ask.as_ref().map(|(a, _)| match a {
+                Ask::Credentials { apple_id } => (0, apple_id.clone().unwrap_or_default(), String::new()),
+                Ask::Code { error } => (1, String::new(), error.clone().unwrap_or_default()),
+                Ask::Ready { message } => (2, String::new(), message.clone()),
+            });
+            (s.steps.clone(), s.log.clone(), s.progress, kind, s.running, s.outcome.clone(), s.phone.clone())
+        };
+        if running {
+            ui.ctx().request_repaint_after(Duration::from_millis(33));
+        }
+        let mut reply: Option<Reply> = None;
+        let mut start: Option<bool> = None;
+
+        egui::CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(24)).show(ui, |ui| {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 12.0;
+                // Header
+                ui.horizontal(|ui| {
+                    logo(ui, 44.0);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        ui.label(RichText::new("Ghosted Setup").size(22.0).strong());
+                        ui.label(muted("Install Ghosted on your iPhone"));
+                    });
+                });
+                ui.add_space(6.0);
+
+                // Phone
+                card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let (color, title, sub) = match &phone {
+                            Phone::Checking => (MUTED, "Looking for your iPhone".to_string(), "One moment".to_string()),
+                            Phone::Connected(udid) => {
+                                let short: String = udid.chars().take(8).collect();
+                                (GREEN, "iPhone connected".to_string(), format!("Device {short}…"))
+                            }
+                            Phone::NoPhone => (
+                                AMBER,
+                                "No iPhone found".to_string(),
+                                "Plug it in, unlock it, and tap Trust".to_string(),
+                            ),
+                            Phone::NoService => (
+                                RED,
+                                "Apple Devices is missing".to_string(),
+                                "Install iTunes or Apple Devices from the Microsoft Store".to_string(),
+                            ),
+                        };
+                        dot(ui, color);
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.label(RichText::new(title).strong());
+                            ui.label(muted(sub));
+                        });
+                    });
+                    if let Some(left) = state::days_left(&state::load()) {
+                        ui.add_space(2.0);
+                        ui.separator();
+                        ui.horizontal(|ui| {
+                            let (c, t) = if left <= 0 {
+                                (RED, "Signature expired. Install again to bring Ghosted back.".to_string())
+                            } else if left <= 2 {
+                                (AMBER, format!("Signature runs out in {left} day{}", if left == 1 { "" } else { "s" }))
+                            } else {
+                                (GREEN, format!("Signature good for {left} more days"))
+                            };
+                            dot(ui, c);
+                            ui.label(muted(t));
+                        });
+                    }
+                });
+
+                // Steps
+                card(ui, |ui| {
+                    for (i, title) in STEP_TITLES.iter().enumerate() {
+                        let (status, detail) = &steps[i];
+                        ui.horizontal(|ui| {
+                            step_icon(ui, status, i);
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 1.0;
+                                let color = if *status == StepStatus::Pending { MUTED } else { TEXT };
+                                ui.label(RichText::new(*title).color(color).strong());
+                                if !detail.is_empty() {
+                                    let c = if *status == StepStatus::Failed { RED } else { MUTED };
+                                    ui.label(RichText::new(detail.as_str()).color(c).size(12.5));
+                                }
+                            });
+                        });
+                        if *status == StepStatus::Running && ask_kind.is_none() {
+                            bar(ui, progress);
+                        }
+                        if i + 1 < STEP_TITLES.len() {
+                            ui.add_space(2.0);
+                        }
+                    }
+                });
+
+                // A question from the pipeline
+                if let Some((kind, a, b)) = &ask_kind {
+                    card(ui, |ui| match kind {
+                        0 => {
+                            if self.apple_id.is_empty() {
+                                self.apple_id = a.clone();
+                            }
+                            ui.label(RichText::new("Sign in with your Apple ID").strong().size(16.0));
+                            ui.label(muted("A free account works. It goes to Apple only and is never saved."));
+                            ui.add(
+                                TextEdit::singleline(&mut self.apple_id)
+                                    .hint_text("Apple ID (email)")
+                                    .desired_width(f32::INFINITY),
+                            );
+                            let pw = ui.add(
+                                TextEdit::singleline(&mut self.password)
+                                    .password(true)
+                                    .hint_text("Password")
+                                    .desired_width(f32::INFINITY),
+                            );
+                            let enter = pw.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                            let ready = !self.apple_id.trim().is_empty() && !self.password.is_empty();
+                            ui.horizontal(|ui| {
+                                if ui.add_enabled(ready, primary("Continue")).clicked() || (enter && ready) {
+                                    reply = Some(Reply::Credentials {
+                                        apple_id: self.apple_id.clone(),
+                                        password: std::mem::take(&mut self.password),
+                                    });
+                                }
+                                if ui.button("Cancel").clicked() {
+                                    reply = Some(Reply::Cancel);
+                                }
+                            });
+                        }
+                        1 => {
+                            ui.label(RichText::new("Enter the code from Apple").strong().size(16.0));
+                            ui.label(muted("Apple sent a 6-digit code to your other devices."));
+                            if !b.is_empty() {
+                                ui.label(RichText::new(b.as_str()).color(RED).size(13.0));
+                            }
+                            let resp = ui.add(
+                                TextEdit::singleline(&mut self.code)
+                                    .hint_text("000000")
+                                    .font(FontId::monospace(22.0))
+                                    .char_limit(6)
+                                    .desired_width(f32::INFINITY),
+                            );
+                            let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                            let ready = self.code.trim().len() == 6;
+                            ui.horizontal(|ui| {
+                                if ui.add_enabled(ready, primary("Verify")).clicked() || (enter && ready) {
+                                    reply = Some(Reply::Code(std::mem::take(&mut self.code)));
+                                }
+                                if ui.button("Cancel").clicked() {
+                                    reply = Some(Reply::Cancel);
+                                }
+                            });
+                        }
+                        _ => {
+                            ui.label(RichText::new("One thing on your iPhone").strong().size(16.0));
+                            ui.label(muted(b.as_str()));
+                            ui.horizontal(|ui| {
+                                if ui.add(primary("Continue")).clicked() {
+                                    reply = Some(Reply::Ready);
+                                }
+                                if ui.button("Cancel").clicked() {
+                                    reply = Some(Reply::Cancel);
+                                }
+                            });
+                        }
+                    });
+                }
+
+                // Result
+                match &outcome {
+                    Some(Ok(())) => card(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            dot(ui, GREEN);
+                            ui.vertical(|ui| {
+                                ui.label(RichText::new("All set").strong().size(16.0));
+                                ui.label(muted("Open Ghosted on your iPhone. If asked, trust your Apple ID in Settings > General > VPN & Device Management and turn on Developer Mode."));
+                            });
+                        });
+                    }),
+                    Some(Err(e)) => card(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            dot(ui, RED);
+                            ui.vertical(|ui| {
+                                ui.label(RichText::new("That didn't work").strong().size(16.0));
+                                ui.label(RichText::new(e.as_str()).color(MUTED).size(13.0));
+                            });
+                        });
+                    }),
+                    None => {}
+                }
+
+                // Actions
+                if ask_kind.is_none() {
+                    let label = match (&outcome, running) {
+                        (_, true) => "Working…",
+                        (Some(Ok(())), _) => "Install again",
+                        (Some(Err(_)), _) => "Try again",
+                        _ => "Install Ghosted",
+                    };
+                    let can = !running && matches!(phone, Phone::Connected(_));
+                    if ui.add_enabled(can, primary(label).min_size(vec2(ui.available_width(), 46.0))).clicked() {
+                        start = Some(false);
+                    }
+                    if !running && state::load().bundle_id.is_some() {
+                        ui.vertical_centered(|ui| {
+                            if ui
+                                .add_enabled(can, Button::new(muted("Only refresh the pairing file")).frame(false))
+                                .clicked()
+                            {
+                                start = Some(true);
+                            }
+                        });
+                    }
+                }
+
+                // Details
+                if !log.is_empty() {
+                    ui.horizontal(|ui| {
+                        let arrow = if self.show_details { "Hide details" } else { "Show details" };
+                        if ui.add(Button::new(muted(arrow)).frame(false)).clicked() {
+                            self.show_details = !self.show_details;
+                        }
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if self.show_details && ui.add(Button::new(muted("Copy")).frame(false)).clicked() {
+                                ui.ctx().copy_text(log.join("\n"));
+                            }
+                        });
+                    });
+                    if self.show_details {
+                        Frame::new().fill(Color32::from_rgb(0x0F, 0x13, 0x1A)).corner_radius(10).inner_margin(12).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            for line in &log {
+                                ui.label(RichText::new(line.as_str()).monospace().size(12.0).color(MUTED));
+                            }
+                        });
+                    }
+                }
+            });
+        });
+
+        if let Some(r) = reply {
+            let ask = self.shared.lock().unwrap_or_else(|p| p.into_inner()).ask.take();
+            if let Some((_, tx)) = ask {
+                let _ = tx.send(r);
+            }
+        }
+        if let Some(only_pairing) = start {
+            self.start(only_pairing);
+        }
+    }
+}

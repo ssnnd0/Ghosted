@@ -15,7 +15,11 @@ use isideload::{
 };
 use std::path::PathBuf;
 
-use crate::{device::Phone, prompt};
+use crate::{
+    device::Phone,
+    io::{self, Ask, Io, Reply},
+};
+use std::sync::Arc;
 
 pub struct Installed {
     /// Bundle id after Apple's per-team suffix, e.g. com.ssnn.Ghosted.ABCDE12345
@@ -24,25 +28,28 @@ pub struct Installed {
 
 /// Signs `ipa` with the user's free Apple ID and installs it on the phone.
 pub async fn sign_and_install(
+    io: &Arc<dyn Io>,
     phone: &Phone,
     ipa: PathBuf,
     base_bundle_id: &str,
     apple_id: &str,
     password: &str,
 ) -> Result<Installed> {
-    println!("  Signing in to Apple...");
+    io.say("Signing in to Apple...");
     let account = AppleAccountBuilder::new(apple_id)
-        .login(password, |params| async move {
-            if let Some(e) = &params.last_error {
-                println!("  Apple said: {e}");
-            }
-            let code = prompt::line_async("  Enter the 6-digit code Apple sent to your devices (or type 'abort'): ")
-                .await
-                .map_err(|e| rootcause::report!("{e}"))?;
-            if code.eq_ignore_ascii_case("abort") || code.is_empty() {
-                Ok(TwoFactorCallbackResponse::Abort)
-            } else {
-                Ok(TwoFactorCallbackResponse::SubmitCode(code))
+        .login(password, {
+            let io = io.clone();
+            move |params| {
+                let io = io.clone();
+                async move {
+                    if let Some(e) = &params.last_error {
+                        io.say(&format!("Apple said: {e}"));
+                    }
+                    match io::ask(&io, Ask::Code { error: params.last_error.as_ref().map(|e| e.to_string()) }).await {
+                        Reply::Code(code) if !code.trim().is_empty() => Ok(TwoFactorCallbackResponse::SubmitCode(code.trim().to_string())),
+                        _ => Ok(TwoFactorCallbackResponse::Abort),
+                    }
+                }
             }
         })
         .await
@@ -62,7 +69,8 @@ pub async fn sign_and_install(
         .build();
 
     let team = sideloader.get_team().await.map_err(|e| anyhow!("no developer team: {e:?}"))?;
-    println!("  Signing and installing (this takes a minute)...");
+    io.say("Signing and installing (this takes a minute)...");
+    io.progress(None);
     let provider = phone.provider();
     sideloader
         .install_app(&provider, ipa, false, None::<fn(f32) -> std::future::Ready<()>>, None)
