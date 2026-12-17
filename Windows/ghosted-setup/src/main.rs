@@ -128,6 +128,24 @@ async fn run() -> Result<()> {
         }
     }
 
+    // iOS 27 refuses the old pairing kind on-device, so also make the newer one. Best effort and
+    // experimental: the app only uses it when the old path is refused.
+    if pushed {
+        let made = tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            device::make_rp_pairing(&phone, "Ghosted Setup"),
+        )
+        .await
+        .unwrap_or_else(|_| Err(anyhow::anyhow!("timed out after 30 s")));
+        match made {
+            Ok(rp) => match device::push_document(&phone, &bundle_id, device::RP_PAIRING_FILE_NAME, &rp).await {
+                Ok(()) => println!("  Also copied the iOS 27 pairing file (experimental)."),
+                Err(e) => println!("  Made the iOS 27 pairing file but couldn't copy it ({e})."),
+            },
+            Err(e) => println!("  Couldn't make the iOS 27 pairing file ({e}). Fine on iOS 26 and earlier."),
+        }
+    }
+
     println!("\nDone. Open Ghosted on the iPhone.");
     Ok(())
 }
