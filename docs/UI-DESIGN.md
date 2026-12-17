@@ -98,6 +98,7 @@ The flow should feel like one continuous surface, not a stack of screens.
 - **Joystick:** rises in and leaves with a fade.
 - **Camera inspector:** sections rise in with a stagger; the on-route status is a tinted card (amber on route, green when avoided); Copy gives a tap.
 - **Saved:** list changes dissolve instead of snapping.
+- **Settings:** opens at half height and pulls up to full (Privacy opens full); status badges dissolve on refresh; switches, steppers, copy and re-download give a tick or tap.
 - Haptics are centralised in `Haptics` (Theme.swift); text swaps use `Theme.setText` and
   `Theme.crossfade`, which skip animation under Reduce Motion.
 

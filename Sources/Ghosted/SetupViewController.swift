@@ -89,7 +89,8 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
 
     private func reload() {
         checks = RuntimeContractAudit.checklist(overrides: model.contractOverrides)
-        tableView.reloadData()
+        // Status badges dissolve to their new state instead of flashing as rows are rebuilt.
+        Theme.crossfade(tableView, duration: 0.2) { self.tableView.reloadData() }
     }
 
     // MARK: - Data source
@@ -392,6 +393,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         toggle.accessibilityLabel = label
         toggle.addAction(UIAction { [weak toggle] _ in
             guard let toggle else { return }
+            Haptics.tick()
             changed(toggle.isOn)
         }, for: .valueChanged)
         return toggle
@@ -410,6 +412,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         s.accessibilityLabel = label
         s.addAction(UIAction { [weak s, weak cell] _ in
             guard let s else { return }
+            Haptics.tick()
             changed(s.value)
             if let cell, var content = cell.contentConfiguration as? UIListContentConfiguration {
                 content.secondaryText = subtitle(s.value)
@@ -442,6 +445,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         case .device where indexPath.row == 1:
             if let text = failureText {
                 UIPasteboard.general.string = text
+                Haptics.tap()
                 Toast.show("Copied", symbol: "doc.on.doc", in: view)
             }
         case .device:
@@ -455,6 +459,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
             navigationController?.pushViewController(AppIconViewController(), animated: true)
         case .cameras where indexPath.row == CameraRow.redownload.rawValue:
             model.redownloadHazardsNearby()
+            Haptics.tap()
             Toast.show("Downloading this area…", symbol: "arrow.clockwise", in: view)
             reload()
         case .cameras where indexPath.row == CameraRow.importFile.rawValue:
