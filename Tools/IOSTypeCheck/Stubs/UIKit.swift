@@ -828,6 +828,7 @@ open class UIActivityViewController: UIViewController {
 }
 
 open class UIDocumentPickerViewController: UIViewController {
+    public init(forOpeningContentTypes contentTypes: [UTType]) { super.init(nibName: nil, bundle: nil) }
     public init(forOpeningContentTypes contentTypes: [UTType], asCopy: Bool) { super.init(nibName: nil, bundle: nil) }
     public required init?(coder: NSCoder) { fatalError() }
     weak open var delegate: (any UIDocumentPickerDelegate)?
@@ -909,4 +910,9 @@ extension UIWindowSceneDelegate {
 extension URL {
     public func startAccessingSecurityScopedResource() -> Bool { false }
     public func stopAccessingSecurityScopedResource() {}
+    // Bookmarks, as used with the Files folder picker. Only the default-argument calls are stubbed.
+    public func bookmarkData() throws -> Data { Data() }
+    public init(resolvingBookmarkData data: Data, bookmarkDataIsStale: inout Bool) throws {
+        self.init(fileURLWithPath: "/")
+    }
 }

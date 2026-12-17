@@ -611,12 +611,15 @@ final class ConnectGuideViewController: UIViewController {
 
         stack.addArrangedSubview(Theme.label("Files from your computer", .headline, .semibold))
         let pairingSaved = actions.pairingSaved
-        stack.addArrangedSubview(Theme.label(pairingSaved ? "Pairing file: saved on this iPhone."
-                                                          : "Pairing file: not imported yet.",
-                                             .caption1, color: .secondaryLabel))
-        stack.addArrangedSubview(Theme.button("Import pairing file…", symbol: "key.fill",
+        let pairingFolder = actions.pairingFolderName
+        stack.addArrangedSubview(Theme.label(
+            (pairingSaved ? "Pairing file: saved on this iPhone." : "Pairing file: not imported yet.")
+                + (pairingFolder.map { " Ghosted imports from “\($0)” by itself." } ?? ""),
+            .caption1, color: .secondaryLabel))
+        stack.addArrangedSubview(Theme.button(pairingFolder == nil ? "Choose pairing folder…" : "Choose a different folder…",
+                                              symbol: "folder.fill",
                                               kind: pairingSaved ? .tinted : .primary) { [weak self] in
-            self?.actions.pickPairingFile()
+            self?.actions.pickPairingFolder()
         })
         let ddiMissing = actions.diskImageMissing
         stack.addArrangedSubview(Theme.label(ddiMissing.isEmpty ? "Disk image: all 3 files are on this iPhone."

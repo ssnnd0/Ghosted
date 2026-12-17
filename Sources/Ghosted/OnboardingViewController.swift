@@ -281,10 +281,13 @@ final class OnboardingViewController: UIViewController {
 
         case .pairingFile:
             let saved = actions.pairingSaved
-            content.addArrangedSubview(status(saved ? "Pairing file saved on this iPhone" : "Not added yet", good: saved))
-            content.addArrangedSubview(Theme.button(saved ? "Choose a different file…" : "Choose pairing file…",
-                                                    symbol: "key.fill", kind: saved ? .tinted : .primary) { [weak self] in
-                self?.actions.pickPairingFile()
+            let folder = actions.pairingFolderName
+            content.addArrangedSubview(status(saved ? "Pairing file saved on this iPhone"
+                                                    : (folder.map { "Watching “\($0)”. No pairing file in it yet" } ?? "No folder chosen yet"),
+                                              good: saved))
+            content.addArrangedSubview(Theme.button(folder == nil ? "Choose pairing folder…" : "Choose a different folder…",
+                                                    symbol: "folder.fill", kind: saved ? .tinted : .primary) { [weak self] in
+                self?.actions.pickPairingFolder()
             })
 
         case .wireGuard:

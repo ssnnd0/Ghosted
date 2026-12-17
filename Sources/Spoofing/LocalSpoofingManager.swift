@@ -69,20 +69,33 @@ protocol DeveloperServicesBackend: Sendable {
     /// Answers the device's heartbeat. Blocks until it fails or the task is cancelled.
     func runHeartbeat() async throws
     func close() async
+
+    /// iOS 27 refuses the classic lockdown connection from a network peer. A remote-pairing file
+    /// (made by Ghosted Setup over USB) lets the backend open the tunnel another way. Returns
+    /// whether the backend switched to that way; after a `true`, `openHeartbeat()` builds the
+    /// tunnel. EXPERIMENTAL: never run against an iOS 27 phone.
+    func enableRemotePairing(_ data: Data) async -> Bool
+}
+
+extension DeveloperServicesBackend {
+    func enableRemotePairing(_ data: Data) async -> Bool { false }
 }
 
 // MARK: - Pairing storage (Keychain — a pairing record grants developer-level control of the device)
 
 enum PairingStore {
-    private static var base: [String: Any] {
+    private static let classicAccount = "device-pairing-record"
+    private static let remoteAccount = "device-remote-pairing-record"
+
+    private static func base(_ account: String = classicAccount) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: "Ghosted",
-         kSecAttrAccount as String: "device-pairing-record"]
+         kSecAttrAccount as String: account]
     }
 
-    static func save(_ data: Data) throws {
-        SecItemDelete(base as CFDictionary)
-        var add = base
+    static func save(_ data: Data, account: String = classicAccount) throws {
+        SecItemDelete(base(account) as CFDictionary)
+        var add = base(account)
         add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         guard SecItemAdd(add as CFDictionary, nil) == errSecSuccess else { throw SpoofError.pairingFileMissing }
@@ -93,6 +106,40 @@ enum PairingStore {
 
     /// If a pairing file was dropped into Documents (by Ghosted Setup, Finder or the Files app),
     /// validate it, move it into the Keychain and delete the plain copy. Returns true if one was imported.
+    /// Name of the iOS 27 remote-pairing file that Ghosted Setup drops next to it.
+    static let remoteInboxFileName = "rp_pairing.plist"
+
+    /// Moves `rp_pairing.plist` from Documents into the Keychain, like the classic file. It is only
+    /// checked to be a property-list dictionary here; the library validates the rest when it is used.
+    @discardableResult
+    static func importRemoteFromDocuments(_ documents: URL? = nil) -> Bool {
+        let dir = documents ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        guard let file = dir?.appendingPathComponent(remoteInboxFileName),
+              let data = try? Data(contentsOf: file),
+              (try? PropertyListSerialization.propertyList(from: data, format: nil)) is [String: Any],
+              (try? save(data, account: remoteAccount)) != nil else { return false }
+        try? FileManager.default.removeItem(at: file)
+        return true
+    }
+
+    /// Saves an iOS 27 remote-pairing file if it is a property-list dictionary.
+    static func saveRemoteChecked(_ data: Data) -> Bool {
+        guard (try? PropertyListSerialization.propertyList(from: data, format: nil)) is [String: Any] else { return false }
+        return (try? save(data, account: remoteAccount)) != nil
+    }
+
+    /// The iOS 27 remote-pairing file, if Ghosted Setup made one.
+    static func loadRemote() -> Data? {
+        PairingFolder.importNow()
+        importRemoteFromDocuments()
+        var q = base(remoteAccount)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        return d
+    }
+
     @discardableResult
     static func importFromDocuments(_ documents: URL? = nil) -> Bool {
         let dir = documents ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
@@ -105,8 +152,9 @@ enum PairingStore {
     }
 
     static func load() throws -> Data {
+        PairingFolder.importNow()
         importFromDocuments()
-        var q = base
+        var q = base()
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
@@ -114,6 +162,66 @@ enum PairingStore {
             throw SpoofError.pairingFileMissing
         }
         return d
+    }
+}
+
+// MARK: - Pairing folder (the user hands Ghosted a folder once; files in it are imported by themselves)
+
+/// A folder the user chose in the Files picker, remembered with a bookmark. Whenever the pairing
+/// files are needed, anything new in it is imported into the Keychain, so copying the files from the
+/// computer into that folder is the whole job. The folder itself is only ever read, never changed.
+enum PairingFolder {
+    private static let key = "pairingFolderBookmark"
+
+    struct Found: Equatable {
+        var classic = false
+        var remote = false
+        var count: Int { (classic ? 1 : 0) + (remote ? 1 : 0) }
+    }
+
+    static var isSet: Bool { UserDefaults.standard.data(forKey: key) != nil }
+
+    static func remember(_ folder: URL) throws {
+        let scoped = folder.startAccessingSecurityScopedResource()
+        defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        UserDefaults.standard.set(try folder.bookmarkData(), forKey: key)
+    }
+
+    static func forget() { UserDefaults.standard.removeObject(forKey: key) }
+
+    static var displayName: String? {
+        resolve()?.lastPathComponent
+    }
+
+    private static func resolve() -> URL? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: data, bookmarkDataIsStale: &stale) else { return nil }
+        if stale, let fresh = try? url.bookmarkData() { UserDefaults.standard.set(fresh, forKey: key) }
+        return url
+    }
+
+    /// Imports whatever pairing files the folder holds. Cheap enough to call before every use.
+    @discardableResult
+    static func importNow() -> Found {
+        var found = Found()
+        guard let folder = resolve() else { return found }
+        let scoped = folder.startAccessingSecurityScopedResource()
+        defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.fileSizeKey]) else { return found }
+        for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            guard size > 0, size <= 1_000_000, let data = try? Data(contentsOf: file) else { continue }
+            if file.lastPathComponent == PairingStore.remoteInboxFileName {
+                if PairingStore.saveRemoteChecked(data) { found.remote = true }
+            } else if ["plist", "mobiledevicepairing"].contains(file.pathExtension.lowercased()),
+                      (try? PairingFileCheck.validate(data)) != nil,
+                      (try? PairingStore.save(data)) != nil {
+                found.classic = true
+            }
+        }
+        return found
     }
 }
 
@@ -172,7 +280,18 @@ actor LocalSpoofingManager {
 
             // Heartbeat first, and keep answering it while the rest comes up: the device drops other
             // service connections from a network peer that is not beating.
-            do { try await backend.openHeartbeat() } catch SpoofError.tunnelDropped(let why) {
+            do {
+                do { try await backend.openHeartbeat() } catch SpoofError.tunnelDropped(let why) {
+                    // iOS 27 closes the classic connection. If Ghosted Setup left a remote-pairing
+                    // file, switch the backend to the tunnel that uses it and go again.
+                    guard let remote = PairingStore.loadRemote(), await backend.enableRemotePairing(remote) else {
+                        throw SpoofError.tunnelDropped(why)
+                    }
+                    do { try await backend.openHeartbeat() } catch SpoofError.tunnelDropped(let again) {
+                        throw SpoofError.tunnelDropped("\(why) | iOS 27 route also failed: \(again)")
+                    }
+                }
+            } catch SpoofError.tunnelDropped(let why) {
                 // Say what the tunnel carried, so a screenshot shows whether the service port was reached.
                 // Other errors (a rejected pairing file, say) keep their own, more specific message.
                 let probe = await rawProbeSummary()
