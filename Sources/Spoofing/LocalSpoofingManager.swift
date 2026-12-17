@@ -284,9 +284,11 @@ actor LocalSpoofingManager {
                 do { try await backend.openHeartbeat() } catch SpoofError.tunnelDropped(let why) {
                     // iOS 27 closes the classic connection. If Ghosted Setup left a remote-pairing
                     // file, switch the backend to the tunnel that uses it and go again.
-                    guard let remote = PairingStore.loadRemote(), await backend.enableRemotePairing(remote) else {
-                        throw SpoofError.tunnelDropped(why)
+                    guard let remote = PairingStore.loadRemote() else {
+                        throw SpoofError.tunnelDropped(
+                            "\(why) | iOS 27 route not tried: no rp_pairing.plist on this iPhone (run Ghosted Setup again, then choose its folder)")
                     }
+                    guard await backend.enableRemotePairing(remote) else { throw SpoofError.tunnelDropped(why) }
                     do { try await backend.openHeartbeat() } catch SpoofError.tunnelDropped(let again) {
                         throw SpoofError.tunnelDropped("\(why) | iOS 27 route also failed: \(again)")
                     }
