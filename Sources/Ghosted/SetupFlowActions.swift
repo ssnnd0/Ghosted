@@ -1,4 +1,4 @@
-// The things the user does during setup: import the pairing file, let Ghosted download the disk
+// The things the user does during setup: choose the pairing folder, let Ghosted download the disk
 // image, and hand the WireGuard config to the WireGuard app. Shared by the first-launch
 // walkthrough and the Connect screen in Settings, so both behave the same. iOS-only.
 
@@ -33,6 +33,9 @@ final class SetupFlowActions: NSObject, UIDocumentPickerDelegate {
 
     var pairingSaved: Bool { (try? PairingStore.load()) != nil }
 
+    /// Name of the chosen pairing folder, or nil if none was chosen.
+    var pairingFolderName: String? { PairingFolder.displayName }
+
     var diskImageMissing: [String] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: SpoofingSession.ddiDirectory.path)) ?? []
         return DiskImageFolderCheck.missing(from: names)
@@ -40,10 +43,10 @@ final class SetupFlowActions: NSObject, UIDocumentPickerDelegate {
 
     // MARK: Pickers
 
-    func pickPairingFile() {
+    /// Asks for the folder that holds the pairing files. Ghosted remembers it and imports from it by itself.
+    func pickPairingFolder() {
         pendingPairingPick = true
-        // A copy, since it is one small file.
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: true)
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
         picker.delegate = self
         presenter?.present(picker, animated: true)
     }
@@ -51,23 +54,15 @@ final class SetupFlowActions: NSObject, UIDocumentPickerDelegate {
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let url = urls.first, pendingPairingPick else { return }
         pendingPairingPick = false
-        importPairingFile(from: url)
-    }
-
-    private func importPairingFile(from url: URL) {
         do {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let size = (try url.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0
-            if size > 1_000_000 {
-                throw ImportFailure(errorDescription: "That file is too large to be a pairing file. Choose the .plist (or .mobiledevicepairing) file made by idevice_pair.")
+            try PairingFolder.remember(url)
+            let found = PairingFolder.importNow()
+            if let view = presenter?.view {
+                Toast.show(found.count == 0 ? "Folder saved. No pairing file in it yet."
+                                            : "Pairing file imported from the folder", in: view)
             }
-            let data = try Data(contentsOf: url)
-            try PairingFileCheck.validate(data)
-            try PairingStore.save(data)
-            if let view = presenter?.view { Toast.show("Pairing file saved", in: view) }
         } catch {
-            showError("Couldn't import the pairing file", error)
+            showError("Couldn't use that folder", error)
         }
         onChange?()
     }

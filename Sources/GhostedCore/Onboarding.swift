@@ -58,8 +58,8 @@ public enum OnboardingStep: Int, CaseIterable, Sendable {
         case .pairingFile:
             return ["On a computer that you have connected to this iPhone and trusted, make a pairing file "
                     + "(for example with the idevice_pair tool).",
-                    "Send it to this iPhone (AirDrop, Files or iCloud Drive).",
-                    "Tap the button below and choose it."]
+                    "Put it in a folder this iPhone can open (Files, iCloud Drive or the Ghosted folder in Files).",
+                    "Tap the button below and choose that folder once. Ghosted imports the pairing file from it by itself, now and whenever it changes."]
         case .wireGuard:
             return ["Install WireGuard from the App Store.",
                     "Tap Share config below and open it in WireGuard to add the Ghosted tunnel.",

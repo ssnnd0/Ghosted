@@ -70,6 +70,12 @@ final class NativeSession: @unchecked Sendable {
     private var server: OpaquePointer?
     private var simulation: OpaquePointer?
 
+    /// iOS 27 route (EXPERIMENTAL, never run on a phone): the remote-pairing file made over USB by
+    /// Ghosted Setup. When set, the tunnel comes from `tunnel_create_rppairing` instead of
+    /// CoreDeviceProxy, and the classic lockdown services are not used at all.
+    var remotePairing: Data?
+    private static let remoteTunnelPort: UInt16 = 49152
+
     // Heartbeat connection (a separate lockdown connection, driven from its own thread).
     private var heartbeatClient: OpaquePointer?
     private var heartbeatInterval: UInt64 = 15
@@ -166,11 +172,15 @@ final class NativeSession: @unchecked Sendable {
     }
 
     func ddiMounted() throws -> Bool {
-        let provider = try makeProvider(label: "Ghosted")
-        defer { idevice_provider_free(provider) }
-
         var mounter: OpaquePointer?
-        try Self.check(image_mounter_connect(provider, &mounter), "Connect to image mounter")
+        if remotePairing != nil {
+            try Self.check(image_mounter_connect_rsd(adapter, handshake, &mounter),
+                           "Connect to image mounter (iOS 27 tunnel)")
+        } else {
+            let provider = try makeProvider(label: "Ghosted")
+            defer { idevice_provider_free(provider) }
+            try Self.check(image_mounter_connect(provider, &mounter), "Connect to image mounter")
+        }
         defer { image_mounter_free(mounter) }
 
         // `devices_len` is a C `size_t` (Swift `Int`); `idevice_plist_array_free` takes `uintptr_t`.
@@ -211,6 +221,12 @@ final class NativeSession: @unchecked Sendable {
     /// Mounts a personalized DDI. This asks Apple's signing servers to personalize the image for
     /// this device (the library's `tss` feature), so the phone needs internet access for it.
     func mountDDI(from directory: URL) throws {
+        if remotePairing != nil {
+            // The library's personalized mount needs a lockdown provider, which iOS 27 refuses.
+            throw NativeCallError(operation: "Mount developer disk image", code: -1,
+                                  message: "mounting is not supported over the iOS 27 tunnel yet; mount the "
+                                         + "developer disk image once with Xcode or StikDebug, then connect again")
+        }
         let image = try Data(contentsOf: directory.appendingPathComponent("Image.dmg"),
                              options: .mappedIfSafe)
         let trustCache = try Data(contentsOf: directory.appendingPathComponent("Image.dmg.trustcache"))
@@ -243,7 +259,66 @@ final class NativeSession: @unchecked Sendable {
 
     // MARK: Location channel
 
+    /// iOS 27 route: pair-verify over RPPairing and open the tunnel. Must run on the control thread,
+    /// like every other call that touches the adapter.
+    func openRemoteTunnel() throws {
+        guard let remotePairing else {
+            throw NativeCallError(operation: "iOS 27 tunnel", code: -1, message: "no remote pairing file")
+        }
+        closeChannel()
+
+        var file: OpaquePointer?
+        try remotePairing.withUnsafeBytes { raw in
+            let bytes = raw.bindMemory(to: UInt8.self)
+            try Self.check(rp_pairing_file_from_bytes(bytes.baseAddress, UInt(bytes.count), &file),
+                           "Read remote pairing file")
+        }
+        defer { rp_pairing_file_free(file) }   // borrowed by the call below, never consumed
+
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = Self.remoteTunnelPort.bigEndian
+        guard inet_pton(AF_INET, host, &address.sin_addr) == 1 else {
+            throw NativeCallError(operation: "iOS 27 tunnel", code: -1, message: "\(host) is not an IPv4 address")
+        }
+
+        // Same name Ghosted Setup presented when it made the file.
+        let hostname = "Ghosted Setup"
+        do {
+            try withUnsafePointer(to: &address) { pointer in
+                try pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockAddress in
+                    try Self.check(
+                        tunnel_create_rppairing(sockAddress, socklen_t(MemoryLayout<sockaddr_in>.size),
+                                                hostname, file, nil, nil, &adapter, &handshake),
+                        "Open iOS 27 tunnel")
+                }
+            }
+        } catch {
+            closeChannel()
+            throw error
+        }
+    }
+
     func openChannel() throws {
+        if remotePairing != nil {
+            // The tunnel already exists (`openRemoteTunnel`); only the location service is left.
+            guard adapter != nil, handshake != nil else {
+                throw NativeCallError(operation: "Open remote server", code: 19, message: "iOS 27 tunnel is not open")
+            }
+            do {
+                if let simulation { location_simulation_free(simulation) }
+                simulation = nil
+                if let server { remote_server_free(server) }
+                server = nil
+                try Self.check(remote_server_connect_rsd(adapter, handshake, &server), "Open remote server")
+                try Self.check(location_simulation_new(server, &simulation), "Open location simulation")
+            } catch {
+                closeChannel()
+                throw error
+            }
+            return
+        }
         closeChannel()
         do {
             let provider = try makeProvider(label: "Ghosted")
@@ -367,6 +442,7 @@ actor IdeviceNativeBackend: DeveloperServicesBackend {
     private let heartbeatExecutor = ThreadExecutor(name: "ghosted.idevice.heartbeat")
     private var session: NativeSession?
     private var channelOpen = false
+    private var remoteMode = false
 
     init(host: String) { self.host = host }
 
@@ -418,6 +494,7 @@ actor IdeviceNativeBackend: DeveloperServicesBackend {
     func loadPairing(_ data: Data) async throws {
         guard !data.isEmpty else { throw SpoofError.pairingFileMissing }
         await close()
+        remoteMode = false
         session = NativeSession(host: host, pairing: data)
         // Parsing here means a corrupt file fails now, with the right message, instead of
         // surfacing later as a generic network error.
@@ -465,10 +542,27 @@ actor IdeviceNativeBackend: DeveloperServicesBackend {
     }
 
     func openHeartbeat() async throws {
+        if remoteMode {
+            // The tunnel replaces the heartbeat connection; build it on the control thread.
+            try await perform(.heartbeat) { try $0.openRemoteTunnel() }
+            return
+        }
         try await perform(.heartbeat, on: heartbeatExecutor) { try $0.openHeartbeat() }
     }
 
+    func enableRemotePairing(_ data: Data) async -> Bool {
+        guard let session, !data.isEmpty else { return false }
+        session.remotePairing = data
+        remoteMode = true
+        return true
+    }
+
     func runHeartbeat() async throws {
+        if remoteMode {
+            // No separate heartbeat connection on this route; just stay alive until cancelled.
+            while !Task.isCancelled { try await Task.sleep(for: .seconds(60)) }
+            return
+        }
         // `start()` opens the heartbeat before anything else, so this only answers it.
         while !Task.isCancelled {
             try await perform(.heartbeat, on: heartbeatExecutor) { try $0.beat() }
