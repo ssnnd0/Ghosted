@@ -1039,6 +1039,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 self.destination = to
                 self.model.lastOrigin = from
                 let options: [ScoredRoute]
+                var walkedOnRoads = false
                 if how == .fly {
                     // No network: a flight is a straight line.
                     guard let flight = self.flightOption(from: from, to: to) else {
@@ -1054,15 +1055,16 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                         await self.model.session.beforePlan?(from, to)
                         let walked = try await self.model.session.planner.walk(from: from, to: to)
                         options = walked.options.map(Self.paced(for: .walking))
-                        if !walked.onFoot {
-                            Toast.show("Footpath routing is unavailable, so this follows roads.",
-                                       symbol: "exclamationmark.triangle.fill", tint: Theme.camera, in: self.view)
-                        }
+                        walkedOnRoads = !walked.onFoot
                     } else {
                         options = try await self.model.session.compare(from: from, to: to)
                     }
                 }
                 guard !Task.isCancelled, generation == self.model.planningGeneration, how == self.mode else { return }
+                if walkedOnRoads {
+                    Toast.show("Footpath routing is unavailable, so this follows roads.",
+                               symbol: "exclamationmark.triangle.fill", tint: Theme.camera, in: self.view)
+                }
                 self.options = options
                 self.optionsGeneration = generation
                 // Default to the most private option, as the design does.
