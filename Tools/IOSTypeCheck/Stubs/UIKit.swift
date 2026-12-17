@@ -75,7 +75,7 @@ open class UITraitCollection: NSObject, @unchecked Sendable {
     open var userInterfaceStyle: UIUserInterfaceStyle { .unspecified }
 }
 
-public struct UIColor: Sendable {
+public struct UIColor: Sendable, Equatable {
     public init(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) {}
     public init(white: CGFloat, alpha: CGFloat) {}
     public init(dynamicProvider: @escaping @Sendable (UITraitCollection) -> UIColor) {}
@@ -226,6 +226,13 @@ open class UIView: UIResponder {
     open var safeAreaInsets: UIEdgeInsets { UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0) }
     open var overrideUserInterfaceStyle: UIUserInterfaceStyle = .unspecified
     open var translatesAutoresizingMaskIntoConstraints: Bool = true
+    public struct AutoresizingMask: OptionSet, Sendable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static let flexibleWidth = AutoresizingMask(rawValue: 2)
+        public static let flexibleHeight = AutoresizingMask(rawValue: 16)
+    }
+    open var autoresizingMask: AutoresizingMask = []
     open var layer: CALayer { CALayer() }
     open var superview: UIView? { nil }
     open var safeAreaLayoutGuide: UILayoutGuide { UILayoutGuide() }
@@ -278,6 +285,11 @@ open class UIView: UIResponder {
 @MainActor open class UIBezierPath: NSObject {
     public init(roundedRect rect: CGRect, cornerRadius: CGFloat) { super.init() }
     public init(ovalIn rect: CGRect) { super.init() }
+    public override init() { super.init() }
+    open func move(to point: CGPoint) {}
+    open func addLine(to point: CGPoint) {}
+    open func addQuadCurve(to endPoint: CGPoint, controlPoint: CGPoint) {}
+    open func close() {}
     open func fill() {}
     open func addClip() {}
 }
@@ -644,6 +656,7 @@ public struct UIListContentConfiguration: UIContentConfiguration {
 open class UITableViewCell: UIView {
     public enum AccessoryType: Int, Sendable { case none, disclosureIndicator, checkmark }
     public enum SelectionStyle: Int, Sendable { case none, blue, gray, `default` }
+    public enum EditingStyle: Int, Sendable { case none, delete, insert }
     open var accessoryView: UIView?
     open var accessoryType: AccessoryType = .none
     open var selectionStyle: SelectionStyle = .default
@@ -657,6 +670,7 @@ open class UITableView: UIScrollView {
     public enum ScrollPosition: Int, Sendable { case none, top, middle, bottom }
     open func register(_ cellClass: AnyClass?, forCellReuseIdentifier identifier: String) {}
     open func dequeueReusableCell(withIdentifier identifier: String, for indexPath: IndexPath) -> UITableViewCell { UITableViewCell() }
+    open var tableHeaderView: UIView?
     open func reloadData() {}
     open func reloadSections(_ sections: IndexSet, with animation: RowAnimation) {}
     open func scrollToRow(at indexPath: IndexPath, at position: ScrollPosition, animated: Bool) {}
@@ -785,6 +799,9 @@ open class UITableViewController: UIViewController {
     open func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { nil }
     open func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? { nil }
     open func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {}
+    open func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool { true }
+    open func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle,
+                        forRowAt indexPath: IndexPath) {}
 }
 
 open class UIAlertAction: NSObject {
