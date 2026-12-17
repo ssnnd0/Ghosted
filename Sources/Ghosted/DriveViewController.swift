@@ -91,6 +91,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         super.viewDidLoad()
         view.backgroundColor = .black
         buildMap()
+        model.observeCar(self) { [weak self] in self?.refreshCars() }
         buildBanner()
         buildSignAndProgress()
         buildRightControls()

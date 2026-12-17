@@ -52,6 +52,8 @@ final class AppModel {
     private static let lookKey = "GhostedMapLook"
     private static let placesFilterKey = "GhostedPlaceFilter"
     private static let modeKey = "GhostedLocationMode"
+    private static let carKey = "GhostedCarChoice"
+    private static let carTurnsKey = "GhostedCarTurnsByFile"
 
     /// Default start point while nothing better is known: the demo route's origin (Lower
     /// Manhattan), as the old shell screen used.
@@ -184,6 +186,46 @@ final class AppModel {
             UserDefaults.standard.set(newValue.rawValue, forKey: Self.placesFilterKey)
             mapStyleObservers.values.forEach { $0() }
         }
+    }
+
+    /// Where imported 3D car files are kept (Application Support/CarModels).
+    let carStore: CarModelStore = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return CarModelStore(directory: base.appendingPathComponent("CarModels", isDirectory: true))
+    }()
+
+    /// The car shown for the real and simulated positions in Drive. A choice whose file has since
+    /// gone is shown as the default (see `CarSceneBuilder`) without forgetting the choice.
+    var carChoice: CarChoice {
+        get { UserDefaults.standard.string(forKey: Self.carKey).flatMap(CarChoice.init(rawValue:)) ?? .default }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: Self.carKey)
+            carObservers.values.forEach { $0() }
+        }
+    }
+
+    /// Extra quarter-turns (0...3) applied to an imported model whose front doesn't face the way
+    /// this app expects. Files vary, and there is no standard for which end is the front.
+    /// Kept per imported file, so each model remembers its own turn.
+    var carQuarterTurns: Int {
+        get {
+            guard case .custom(let name) = carChoice else { return 0 }
+            let saved = UserDefaults.standard.dictionary(forKey: Self.carTurnsKey) as? [String: Int]
+            return ((saved?[name] ?? 0) % 4 + 4) % 4
+        }
+        set {
+            guard case .custom(let name) = carChoice else { return }
+            var saved = (UserDefaults.standard.dictionary(forKey: Self.carTurnsKey) as? [String: Int]) ?? [:]
+            saved[name] = ((newValue % 4) + 4) % 4
+            UserDefaults.standard.set(saved, forKey: Self.carTurnsKey)
+            carObservers.values.forEach { $0() }
+        }
+    }
+    private var carObservers: [ObjectIdentifier: @MainActor () -> Void] = [:]
+
+    func observeCar(_ owner: AnyObject, _ handler: @escaping @MainActor () -> Void) {
+        carObservers[ObjectIdentifier(owner)] = handler
     }
 
     /// Satellite imagery (with or without labels), for Drive mode and the Settings switch.

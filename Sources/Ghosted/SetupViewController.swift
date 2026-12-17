@@ -29,7 +29,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
 
     private enum AvoidRow: Int, CaseIterable { case alpr, speedCameras, redLightCameras, tolls, highways, buffer }
     private enum CameraRow: Int, CaseIterable { case status, autoImport, redownload, importFile }
-    private enum DrivingRow: Int, CaseIterable { case alertDistance, voice, satellite, traffic, liveETA }
+    private enum DrivingRow: Int, CaseIterable { case alertDistance, voice, satellite, traffic, car, liveETA }
     private enum AboutRow: Int, CaseIterable { case version, ios, routing }
 
     private let model: AppModel
@@ -382,6 +382,13 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
             cell.accessoryView = toggle(model.showsTraffic, label: "Show traffic") { [weak self] on in
                 self?.model.showsTraffic = on
             }
+        case .car:
+            content.text = "Car"
+            content.secondaryText = model.carChoice.displayName
+            content.image = Tile.image("car.side.fill", Theme.simulated)
+            cell.accessoryType = .disclosureIndicator
+            cell.selectionStyle = .default
+            cell.accessibilityTraits = .button
         case .liveETA:
             content.text = "Live traffic times"
             content.secondaryText = "Asks Apple Maps for today's trip time so arrival times and simulated drives slow down in traffic."
@@ -460,6 +467,8 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         case .requirements where indexPath.row == 0:
             showRequirements.toggle()
             tableView.reloadSections(IndexSet(integer: Section.requirements.rawValue), with: .automatic)
+        case .driving where indexPath.row == DrivingRow.car.rawValue:
+            navigationController?.pushViewController(CarPickerViewController(model: model), animated: true)
         case .appIcon where indexPath.row == 0:
             promptAppName()
         case .appIcon:

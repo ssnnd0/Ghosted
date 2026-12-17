@@ -40,7 +40,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 # Order matters: a stub may import the ones before it (MapKit re-exports UIKit and CoreLocation).
-MODULES=(UniformTypeIdentifiers UserNotifications CoreLocation UIKit AVFoundation Network Security MapKit CarPlay)
+MODULES=(UniformTypeIdentifiers UserNotifications CoreLocation UIKit AVFoundation Network Security MapKit CarPlay SceneKit)
 SWIFT_BUILD_OPTIONS=()
 if [ -n "${SWIFT_BUILD_SCRATCH_PATH:-}" ]; then
     SWIFT_BUILD_OPTIONS+=(--scratch-path "$SWIFT_BUILD_SCRATCH_PATH")
