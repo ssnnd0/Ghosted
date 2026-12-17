@@ -58,6 +58,7 @@ final class CarPickerViewController: UITableViewController, UIDocumentPickerDele
 
     private func choose(_ choice: CarChoice) {
         model.carChoice = choice
+        stage.spin()
         Haptics.tick()
         reload()
     }
@@ -156,6 +157,7 @@ final class CarPickerViewController: UITableViewController, UIDocumentPickerDele
             present(picker, animated: true)
         case .orientation:
             model.carQuarterTurns += 1
+            stage.holdFront()   // a turning preview would make "front points up" impossible to judge
             Haptics.tick()
             reload()
         case .none:
@@ -189,7 +191,6 @@ final class CarPickerViewController: UITableViewController, UIDocumentPickerDele
                             message: "The file imported but has no 3D shape that can be shown. It was not kept.")
                 return
             }
-            model.carQuarterTurns = 0
             choose(.custom(fileName: name))
             Toast.show("Now driving “\(CarChoice.title(forFile: name))”", symbol: "car.side.fill", in: view)
         } catch {

@@ -88,11 +88,20 @@ open class SCNNode: NSObject {
     open func addChildNode(_ child: SCNNode) {}
     open func removeFromParentNode() {}
     open func runAction(_ action: SCNAction) {}
+    open func removeAllActions() {}
+}
+
+public enum SCNSceneSource {
+    public struct LoadingOption: Hashable, RawRepresentable, Sendable {
+        public let rawValue: String
+        public init(rawValue: String) { self.rawValue = rawValue }
+        public static let convertToYUp = LoadingOption(rawValue: "convertToYUp")
+    }
 }
 
 open class SCNScene: NSObject {
     public override init() { super.init() }
-    public convenience init(url: URL, options: [String: Any]? = nil) throws { self.init() }
+    public convenience init(url: URL, options: [SCNSceneSource.LoadingOption: Any]? = nil) throws { self.init() }
     open var rootNode = SCNNode()
 }
 

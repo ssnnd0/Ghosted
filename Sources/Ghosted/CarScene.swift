@@ -159,7 +159,7 @@ enum CarSceneBuilder {
     static func canLoad(_ url: URL) -> Bool { importedNode(url: url, quarterTurns: 0) != nil }
 
     private static func importedNode(url: URL, quarterTurns: Int) -> SCNNode? {
-        guard let scene = try? SCNScene(url: url, options: nil) else { return nil }
+        guard let scene = try? SCNScene(url: url, options: [.convertToYUp: true]) else { return nil }
         let content = SCNNode()
         for child in scene.rootNode.childNodes { content.addChildNode(child) }
         let box = content.boundingBox
@@ -287,7 +287,15 @@ final class CarStage {
 
     /// Slow turntable for the Settings preview.
     func spin() {
+        yaw.removeAllActions()
         yaw.runAction(SCNAction.repeatForever(SCNAction.rotateBy(x: 0, y: .pi * 2, z: 0, duration: 14)))
+    }
+
+    /// Stops the turntable with the car facing up the screen.
+    func holdFront() {
+        yaw.removeAllActions()
+        yawDegrees = 0
+        yaw.eulerAngles = SCNVector3(0, 0, 0)
     }
 
     /// A transparent SceneKit view showing this stage.

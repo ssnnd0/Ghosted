@@ -53,7 +53,7 @@ final class AppModel {
     private static let placesFilterKey = "GhostedPlaceFilter"
     private static let modeKey = "GhostedLocationMode"
     private static let carKey = "GhostedCarChoice"
-    private static let carTurnsKey = "GhostedCarQuarterTurns"
+    private static let carTurnsKey = "GhostedCarTurnsByFile"
 
     /// Default start point while nothing better is known: the demo route's origin (Lower
     /// Manhattan), as the old shell screen used.
@@ -207,10 +207,18 @@ final class AppModel {
 
     /// Extra quarter-turns (0...3) applied to an imported model whose front doesn't face the way
     /// this app expects. Files vary, and there is no standard for which end is the front.
+    /// Kept per imported file, so each model remembers its own turn.
     var carQuarterTurns: Int {
-        get { ((UserDefaults.standard.integer(forKey: Self.carTurnsKey) % 4) + 4) % 4 }
+        get {
+            guard case .custom(let name) = carChoice else { return 0 }
+            let saved = UserDefaults.standard.dictionary(forKey: Self.carTurnsKey) as? [String: Int]
+            return ((saved?[name] ?? 0) % 4 + 4) % 4
+        }
         set {
-            UserDefaults.standard.set(((newValue % 4) + 4) % 4, forKey: Self.carTurnsKey)
+            guard case .custom(let name) = carChoice else { return }
+            var saved = (UserDefaults.standard.dictionary(forKey: Self.carTurnsKey) as? [String: Int]) ?? [:]
+            saved[name] = ((newValue % 4) + 4) % 4
+            UserDefaults.standard.set(saved, forKey: Self.carTurnsKey)
             carObservers.values.forEach { $0() }
         }
     }
