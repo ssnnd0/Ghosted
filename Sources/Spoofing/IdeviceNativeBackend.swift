@@ -195,43 +195,68 @@ final class NativeSession: @unchecked Sendable {
 
     /// The device's ECID, which the personalized-image mount needs for its signing request.
     private func uniqueChipID() throws -> UInt64 {
-        let provider = try makeProvider(label: "Ghosted")
-        defer { idevice_provider_free(provider) }
-
         var lockdown: OpaquePointer?
-        try Self.check(lockdownd_connect(provider, &lockdown), "Connect to lockdownd")
+        if remotePairing != nil {
+            // iOS 27 route: lockdownd through the tunnel instead of a direct connection.
+            try Self.check(lockdownd_connect_rsd(adapter, handshake, &lockdown),
+                           "Connect to lockdownd (iOS 27 tunnel)")
+        } else {
+            let provider = try makeProvider(label: "Ghosted")
+            defer { idevice_provider_free(provider) }
+            try Self.check(lockdownd_connect(provider, &lockdown), "Connect to lockdownd")
+        }
         defer { lockdownd_client_free(lockdown) }
 
+        func read() throws -> UInt64 {
+            var node: UnsafeMutableRawPointer?
+            try Self.check(lockdownd_get_value(lockdown, "UniqueChipID", nil, &node), "Read UniqueChipID")
+            defer { plist_free(node) }
+            var value: UInt64 = 0
+            plist_get_uint_val(node, &value)
+            guard value != 0 else {
+                throw NativeCallError(operation: "Read UniqueChipID", code: -1, message: "device returned no chip ID")
+            }
+            return value
+        }
+
+        if remotePairing != nil, let value = try? read() { return value }   // the tunnel may not need a session
         let pairingHandle = try parsePairing()
         defer { idevice_pairing_file_free(pairingHandle) }
         try Self.check(lockdownd_start_session(lockdown, pairingHandle), "Start lockdown session")
-
-        var node: UnsafeMutableRawPointer?
-        try Self.check(lockdownd_get_value(lockdown, "UniqueChipID", nil, &node), "Read UniqueChipID")
-        defer { plist_free(node) }
-
-        var value: UInt64 = 0
-        plist_get_uint_val(node, &value)
-        guard value != 0 else {
-            throw NativeCallError(operation: "Read UniqueChipID", code: -1, message: "device returned no chip ID")
-        }
-        return value
+        return try read()
     }
 
     /// Mounts a personalized DDI. This asks Apple's signing servers to personalize the image for
     /// this device (the library's `tss` feature), so the phone needs internet access for it.
     func mountDDI(from directory: URL) throws {
-        if remotePairing != nil {
-            // The library's personalized mount needs a lockdown provider, which iOS 27 refuses.
-            throw NativeCallError(operation: "Mount developer disk image", code: -1,
-                                  message: "mounting is not supported over the iOS 27 tunnel yet; mount the "
-                                         + "developer disk image once with Xcode or StikDebug, then connect again")
-        }
         let image = try Data(contentsOf: directory.appendingPathComponent("Image.dmg"),
                              options: .mappedIfSafe)
         let trustCache = try Data(contentsOf: directory.appendingPathComponent("Image.dmg.trustcache"))
         let manifest = try Data(contentsOf: directory.appendingPathComponent("BuildManifest.plist"))
         let chipID = try uniqueChipID()
+
+        if remotePairing != nil {
+            // iOS 27 route (EXPERIMENTAL): same mount, but over the tunnel's RSD connection.
+            var mounter: OpaquePointer?
+            try Self.check(image_mounter_connect_rsd(adapter, handshake, &mounter),
+                           "Connect to image mounter (iOS 27 tunnel)")
+            defer { image_mounter_free(mounter) }
+            try image.withUnsafeBytes { imageBytes in
+                try trustCache.withUnsafeBytes { trustBytes in
+                    try manifest.withUnsafeBytes { manifestBytes in
+                        try Self.check(
+                            image_mounter_mount_personalized_rsd(
+                                mounter, adapter, handshake,
+                                imageBytes.bindMemory(to: UInt8.self).baseAddress, imageBytes.count,
+                                trustBytes.bindMemory(to: UInt8.self).baseAddress, trustBytes.count,
+                                manifestBytes.bindMemory(to: UInt8.self).baseAddress, manifestBytes.count,
+                                nil, chipID),
+                            "Mount developer disk image (iOS 27 tunnel)")
+                    }
+                }
+            }
+            return
+        }
 
         let provider = try makeProvider(label: "Ghosted")
         defer { idevice_provider_free(provider) }
