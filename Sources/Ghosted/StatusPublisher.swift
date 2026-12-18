@@ -5,7 +5,7 @@
 import Foundation
 import GhostedCore
 #if canImport(ActivityKit)
-import ActivityKit
+@preconcurrency import ActivityKit
 #endif
 #if canImport(WidgetKit)
 import WidgetKit
