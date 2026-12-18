@@ -11,6 +11,7 @@ extension GhostedStatus {
         case .running: return stability == .steady ? .green : .yellow
         case .recovering: return .orange
         case .blocked: return .red
+        @unknown default: return .gray
         }
     }
 
@@ -21,6 +22,7 @@ extension GhostedStatus {
         case .running: return "location.fill"
         case .recovering: return "arrow.triangle.2.circlepath"
         case .blocked: return "exclamationmark.triangle.fill"
+        @unknown default: return "questionmark.circle"
         }
     }
 
@@ -30,6 +32,7 @@ extension GhostedStatus {
         case .steady: return 3
         case .shaky: return 2
         case .unstable: return 1
+        @unknown default: return 0
         }
     }
 }
