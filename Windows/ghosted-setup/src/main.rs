@@ -13,9 +13,27 @@ mod state;
 
 fn main() -> eframe::Result {
     let _ = isideload::init();
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "warn".into()))
-        .init();
+    // The exe has no console, so everything that would go to one goes to the log file instead.
+    let _ = std::fs::create_dir_all(state::dir());
+    let log_path = state::dir().join("setup.log");
+    if std::fs::metadata(&log_path).map(|m| m.len() > 1_000_000).unwrap_or(false) {
+        let _ = std::fs::remove_file(&log_path);
+    }
+    if let Ok(file) = std::fs::OpenOptions::new().create(true).append(true).open(&log_path) {
+        let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| "warn,isideload=debug".into());
+        tracing_subscriber::fmt()
+            .with_env_filter(filter)
+            .with_ansi(false)
+            .with_writer(std::sync::Mutex::new(file))
+            .init();
+    }
+    std::panic::set_hook(Box::new(move |info| {
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&log_path) {
+            use std::io::Write;
+            let _ = writeln!(f, "PANIC: {info}");
+        }
+    }));
 
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
