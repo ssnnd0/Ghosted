@@ -20,7 +20,6 @@ anyhow = "1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 dirs = "5"
 plist = "1"
-zip = { version = "2", default-features = false, features = ["deflate"] }
 rootcause = "0.13.0"
 uuid = { version = "1", features = ["v4"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
