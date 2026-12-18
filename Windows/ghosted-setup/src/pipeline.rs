@@ -5,7 +5,7 @@
 //! (the app's data and pairing files stay on the phone).
 //!
 //! Pairing, separately: make the pairing file(s) and either copy them into Ghosted's Documents
-//! folder over USB or save them to this computer.
+//! folder over USB or save them to this PC.
 
 use anyhow::{Result, bail};
 use std::{future::Future, sync::Arc, time::Duration};
@@ -13,7 +13,7 @@ use std::{future::Future, sync::Arc, time::Duration};
 use crate::{
     device, github,
     io::{self, Ask, Io, Mode, Reply, StepStatus},
-    rename, sign, state,
+    sign, state,
 };
 
 const BASE_BUNDLE_ID: &str = "com.ssnn.Ghosted";
@@ -63,10 +63,6 @@ async fn install(io: &Arc<dyn Io>, phone: &device::Phone) -> Result<()> {
         let found = github::find_latest().await?;
         io.say(&format!("{} ({})", found.tag, found.published));
         let ipa = github::download(&**io, &found, &state::dir().join("download")).await?;
-        if let Some(name) = st.app_name.as_deref().and_then(rename::clean) {
-            rename::apply(&ipa, &name)?;
-            io.say(&format!("Set the Home Screen name to \"{name}\"."));
-        }
         let detail = format!("Latest build, {}", found.tag);
         Ok(((ipa, found.tag), detail))
     })
