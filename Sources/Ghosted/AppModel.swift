@@ -101,6 +101,7 @@ final class AppModel {
             guard let self else { return }
             // The real tracker must stop listening before the first simulated fix reaches it.
             self.real.setSimulating(position != nil)
+            self.status?.refresh()
             self.notifyLocation()
         }
         real.onChange = { [weak self] in self?.notifyLocation() }

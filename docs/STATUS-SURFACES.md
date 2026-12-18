@@ -12,7 +12,8 @@ Ghosted shows whether it is running, and how steady the connection is, in three 
 |---|---|
 | Off | Nothing simulated; real location. |
 | Connecting | Bringing up tunnel, pairing, disk image, location channel. |
-| Running | Location channel open, heartbeat live. Shows uptime. |
+| Ready | Connected, but no fake location is being sent. Your phone still reports its real position. |
+| Running | Connected and a simulated location is being sent. Shows uptime. |
 | Reconnecting | The connection dropped and Ghosted is repairing it (`LocalSpoofingManager.State.recovering`). |
 | Blocked | Needs the person; the reason is shown. |
 | Not updating | The app has not reported for 2 minutes (iOS froze it). Shown instead of a stale "Running". |

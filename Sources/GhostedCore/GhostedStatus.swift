@@ -11,7 +11,9 @@ public struct GhostedStatus: Codable, Hashable, Sendable {
         case off
         /// Bringing the connection up: tunnel, pairing, disk image, location channel.
         case starting
-        /// The location channel is open and the heartbeat is live.
+        /// The channel is open but no fake location is being sent. The phone still reports its real position.
+        case ready
+        /// The channel is open and a simulated location is being sent.
         case running
         /// The connection dropped and Ghosted is putting it back.
         case recovering
@@ -75,6 +77,7 @@ public struct GhostedStatus: Codable, Hashable, Sendable {
         switch run {
         case .off: return "Off"
         case .starting: return "Connecting"
+        case .ready: return "Ready"
         case .running: return "Running"
         case .recovering: return "Reconnecting"
         case .blocked: return "Blocked"
@@ -99,6 +102,7 @@ public struct GhostedStatus: Codable, Hashable, Sendable {
         switch run {
         case .off: return "Using your real location"
         case .starting: parts.append("Setting up")
+        case .ready: return "Connected. Not changing your location"
         case .running, .recovering, .blocked:
             if recentDrops > 0 { parts.append("\(recentDrops) drop\(recentDrops == 1 ? "" : "s") in 10 min") }
             else { parts.append(stabilityTitle) }
@@ -132,7 +136,7 @@ public struct StabilityTracker: Equatable, Sendable {
     public func stability(for run: GhostedStatus.Run, now: Date) -> GhostedStatus.Stability {
         let recent = recentDrops(now: now)
         switch run {
-        case .off, .starting: return .unknown
+        case .off, .starting, .ready: return .unknown
         case .blocked: return .unstable
         case .running: return recent == 0 ? .steady : recent <= 2 ? .shaky : .unstable
         case .recovering: return recent <= 1 ? .shaky : .unstable

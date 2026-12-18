@@ -8,6 +8,7 @@ extension GhostedStatus {
         switch run {
         case .off: return .gray
         case .starting: return .blue
+        case .ready: return .teal
         case .running: return stability == .steady ? .green : .yellow
         case .recovering: return .orange
         case .blocked: return .red
@@ -19,6 +20,7 @@ extension GhostedStatus {
         switch run {
         case .off: return "location.slash.fill"
         case .starting: return "antenna.radiowaves.left.and.right"
+        case .ready: return "checkmark.circle.fill"
         case .running: return "location.fill"
         case .recovering: return "arrow.triangle.2.circlepath"
         case .blocked: return "exclamationmark.triangle.fill"

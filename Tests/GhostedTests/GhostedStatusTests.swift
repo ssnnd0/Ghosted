@@ -12,6 +12,7 @@ struct GhostedStatusTests {
         #expect(t.stability(for: .running, now: now) == .steady)
         #expect(t.stability(for: .off, now: now) == .unknown)
         #expect(t.stability(for: .starting, now: now) == .unknown)
+        #expect(t.stability(for: .ready, now: now) == .unknown)
     }
 
     @Test("Drops make it shaky, then unstable; old drops age out")

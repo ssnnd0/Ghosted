@@ -52,10 +52,11 @@ final class StatusPublisher {
         let now = Date()
         if newDrop { tracker.recordDrop(at: now) }
 
-        let run = Self.run(phase: session.phase, manager: session.managerState)
+        let run = Self.run(phase: session.phase, manager: session.managerState,
+                           simulating: session.simulatedPosition != nil)
         if run == .starting && lastRun == .off { tracker.reset() }
         if run == .running, lastRun != .running, lastRun != .recovering { runningSince = now }
-        if run == .off || run == .starting || run == .blocked { runningSince = nil }
+        if run == .off || run == .starting || run == .ready || run == .blocked { runningSince = nil }
         lastRun = run
 
         var detail: String?
@@ -79,7 +80,8 @@ final class StatusPublisher {
         else if pulse == nil { startPulse() }
     }
 
-    static func run(phase: SpoofingSession.Phase, manager: LocalSpoofingManager.State) -> GhostedStatus.Run {
+    static func run(phase: SpoofingSession.Phase, manager: LocalSpoofingManager.State,
+                    simulating: Bool) -> GhostedStatus.Run {
         switch phase {
         case .idle: return .off
         case .starting: return .starting
@@ -88,7 +90,7 @@ final class StatusPublisher {
             switch manager {
             case .recovering: return .recovering
             case .failed: return .blocked
-            default: return .running
+            default: return simulating ? .running : .ready
             }
         }
     }
