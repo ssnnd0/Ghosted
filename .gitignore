@@ -10,3 +10,4 @@ DerivedData/
 .netrc
 
 .idevice/
+Updater/ffi/target/

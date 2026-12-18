@@ -1,0 +1,155 @@
+name: Build Ghosted Updater IPA
+
+# Ghosted Updater is a second, small iPhone app. It asks GitHub for the newest Ghosted build
+# (the `native-latest` release), signs it with the user's Apple ID and installs it on the same
+# phone through the loopback tunnel. See Updater/README.md.
+#
+# Built without an Xcode project: swiftc compiles the app plus the four WireGuard-responder files
+# shared with Ghosted, and links the Rust library in Updater/ffi (isideload + idevice).
+# On pushes to master the IPA goes to the rolling `updater-latest` pre-release.
+#
+# STATUS: never run. If a step fails, read its log; the Rust cross-build is the likeliest to need work.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "Updater/**"
+      - ".github/workflows/build-updater.yml"
+      - "Sources/GhostedCore/WireGuardResponder.swift"
+      - "Sources/GhostedCore/LoopbackVPN.swift"
+      - "Sources/GhostedCore/PacketSummary.swift"
+      - "Sources/GhostedCore/BLAKE2s.swift"
+      - "Sources/Spoofing/LoopbackTunnelEndpoint.swift"
+  push:
+    branches: [master, main]
+    paths:
+      - "Updater/**"
+      - ".github/workflows/build-updater.yml"
+      - "Sources/GhostedCore/WireGuardResponder.swift"
+      - "Sources/GhostedCore/LoopbackVPN.swift"
+      - "Sources/GhostedCore/PacketSummary.swift"
+      - "Sources/GhostedCore/BLAKE2s.swift"
+      - "Sources/Spoofing/LoopbackTunnelEndpoint.swift"
+
+permissions:
+  contents: read
+
+env:
+  IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            Updater/ffi/target
+          key: updater-ffi-${{ hashFiles('Updater/ffi/Cargo.lock') }}
+
+      - name: Install Rust iOS target
+        run: rustup target add aarch64-apple-ios
+
+      - name: Build the Rust library for iOS
+        working-directory: Updater/ffi
+        run: |
+          export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$(xcrun --sdk iphoneos --show-sdk-path)"
+          cargo build --release --target aarch64-apple-ios 2>&1 | tee "$GITHUB_WORKSPACE/cargo.log"
+
+      - name: Ask rustc which system libraries it needs
+        working-directory: Updater/ffi
+        run: |
+          export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$(xcrun --sdk iphoneos --show-sdk-path)"
+          touch src/lib.rs
+          cargo rustc --release --target aarch64-apple-ios --lib --crate-type staticlib \
+            -- --print=native-static-libs 2>&1 | tee "$GITHUB_WORKSPACE/native-libs.log"
+          flags="$(grep -o 'native-static-libs:.*' "$GITHUB_WORKSPACE/native-libs.log" | head -1 | sed 's/native-static-libs: //')"
+          if [ -z "$flags" ]; then
+            flags="-lresolv -lc++ -framework Security -framework CoreFoundation -framework SystemConfiguration"
+          fi
+          echo "Link flags: $flags"
+          echo "NATIVE_LIBS=$flags" >> "$GITHUB_ENV"
+
+      - name: Compile the app
+        run: |
+          set -eo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          # The shared files `import GhostedCore`; here they are part of the app's own module.
+          mkdir -p stage/shared
+          for f in Sources/GhostedCore/WireGuardResponder.swift Sources/GhostedCore/LoopbackVPN.swift \
+                   Sources/GhostedCore/PacketSummary.swift Sources/GhostedCore/BLAKE2s.swift \
+                   Sources/Spoofing/LoopbackTunnelEndpoint.swift; do
+            grep -v '^import GhostedCore$' "$f" > "stage/shared/$(basename "$f")"
+          done
+          mkdir -p stage/Payload/GhostedUpdater.app
+          xcrun swiftc \
+            -swift-version 5 -O -parse-as-library \
+            -module-name GhostedUpdater \
+            -sdk "$SDK" -target arm64-apple-ios17.0 \
+            -I Updater/ffi/include \
+            -L Updater/ffi/target/aarch64-apple-ios/release -lghosted_updater_ffi $NATIVE_LIBS \
+            Updater/App/*.swift stage/shared/*.swift \
+            -o stage/Payload/GhostedUpdater.app/GhostedUpdater 2>&1 | tee swiftc.log
+
+      - name: Icon and Info.plist
+        run: |
+          set -eo pipefail
+          APP=stage/Payload/GhostedUpdater.app
+          xcrun actool Updater/App/Assets.xcassets --compile "$APP" \
+            --platform iphoneos --minimum-deployment-target 17.0 --target-device iphone \
+            --app-icon AppIcon --output-partial-info-plist stage/partial.plist
+          cp Updater/App/Info.plist "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Merge stage/partial.plist" "$APP/Info.plist"
+          plutil -lint "$APP/Info.plist"
+          ls "$APP"
+
+      - name: Package unsigned IPA
+        run: |
+          ( cd stage && zip -qry "$GITHUB_WORKSPACE/Ghosted-Updater-unsigned.ipa" Payload )
+          ls -lh Ghosted-Updater-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ghosted-Updater-IPA
+          path: Ghosted-Updater-unsigned.ipa
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Ghosted-Updater-build-logs
+          path: |
+            cargo.log
+            native-libs.log
+            swiftc.log
+          retention-days: 14
+
+  release:
+    needs: build
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ghosted-Updater-IPA
+          path: .
+      - name: Publish to updater-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete updater-latest --cleanup-tag --yes || true
+          gh release create updater-latest Ghosted-Updater-unsigned.ipa \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Ghosted Updater (rolling)" \
+            --notes "Unsigned IPA of Ghosted Updater, from commit $GITHUB_SHA. Install it once with Sideloadly; it then installs the newest Ghosted from GitHub."
