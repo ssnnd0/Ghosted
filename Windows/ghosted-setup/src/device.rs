@@ -1,4 +1,4 @@
-//! Talking to the iPhone over USB through usbmuxd (Apple Mobile Device Service on Windows).
+//! Talking to the iPhone over USB through usbmuxd (Apple Mobile Device Service on Windows, built in on macOS, usbmuxd on Linux).
 
 use anyhow::{Context, Result, anyhow, bail};
 use idevice::{
@@ -27,12 +27,18 @@ impl Phone {
     }
 }
 
+#[cfg(windows)]
+const HINT: &str = "Install iTunes or the \"Apple Devices\" app from the Microsoft Store, open it once, then run this again.";
+#[cfg(target_os = "macos")]
+const HINT: &str = "macOS provides it; unplug and replug the iPhone, then run this again.";
+#[cfg(not(any(windows, target_os = "macos")))]
+const HINT: &str = "Install usbmuxd (sudo apt install usbmuxd), make sure it is running, then run this again.";
+
 async fn mux(addr: &UsbmuxdAddr) -> Result<UsbmuxdConnection> {
     addr.connect(1).await.map_err(|e| {
         anyhow!(
-            "Can't reach Apple Mobile Device Service ({e}).\n\
-             Install iTunes or the \"Apple Devices\" app from the Microsoft Store, \
-             open it once, then run this again."
+            "Can't reach the USB service that talks to iPhones ({e}).\n{}",
+            HINT
         )
     })
 }
@@ -56,7 +62,7 @@ pub async fn pairing_record(io: &dyn crate::io::Io, phone: &Phone) -> Result<Vec
         return existing.serialize().map_err(|e| anyhow!("{e}"));
     }
 
-    io.say("No pairing record on this PC yet. Unlock the iPhone and tap Trust.");
+    io.say("No pairing record on this computer yet. Unlock the iPhone and tap Trust.");
     let provider = phone.provider();
     let mut lockdown = LockdownClient::connect(&provider)
         .await

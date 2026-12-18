@@ -13,6 +13,8 @@ Ghosted is an iPhone app that sets a simulated GPS location on the device itself
 | What | Link |
 | --- | --- |
 | **Windows setup tool** (installs the app on your iPhone) | [ghosted-setup.exe](https://github.com/ssnnd0/Ghosted/releases/tag/windows-setup-latest) |
+| **Mac setup tool** (Apple silicon and Intel) | [ghosted-setup-mac.zip](https://github.com/ssnnd0/Ghosted/releases/tag/mac-setup-latest) |
+| **Linux setup tool** | [ghosted-setup-linux.tar.gz](https://github.com/ssnnd0/Ghosted/releases/tag/linux-setup-latest) |
 | **iPhone app** (unsigned IPA, latest build) | [Ghosted-native-unsigned.ipa](https://github.com/ssnnd0/Ghosted/releases/tag/native-latest) |
 | Tagged versions | [All releases](https://github.com/ssnnd0/Ghosted/releases) |
 
@@ -20,13 +22,13 @@ Use the `windows-setup-latest` and `native-latest` links above. The older `v2026
 
 ## Install
 
-1. Install iTunes or Apple Devices on your PC and plug in your iPhone once.
-2. Download and run the [Windows setup tool](https://github.com/ssnnd0/Ghosted/releases/tag/windows-setup-latest). It signs the app with your Apple ID and installs it, and it copies the pairing file to the phone.
+1. Windows: install iTunes or Apple Devices and plug in your iPhone once. Mac: nothing to install. Linux: install and start `usbmuxd`.
+2. Download and run the setup tool for your computer: [Windows](https://github.com/ssnnd0/Ghosted/releases/tag/windows-setup-latest), [Mac](https://github.com/ssnnd0/Ghosted/releases/tag/mac-setup-latest) (not notarized, so right-click and choose Open the first time) or [Linux](https://github.com/ssnnd0/Ghosted/releases/tag/linux-setup-latest). It signs the app with your Apple ID and installs it, and it copies the pairing file to the phone.
 3. Turn on Developer Mode on the iPhone (Settings, Privacy & Security).
 4. Keep the iPhone on Wi-Fi (any network, internet or not). iOS refuses the connection when Wi-Fi is off and mobile data is on. To connect on mobile data only, make two Shortcuts: "Ghosted Data Off" (Set Mobile Data to Off, then Open App Ghosted) and "Ghosted Data On" (Set Mobile Data to On, then Open App Ghosted). With Wi-Fi off, Connect runs the first, connects while data is off, then runs the second. This is untested on a phone.
 5. Turn on the WireGuard loopback tunnel, then open Ghosted and tap **Start session**. The app names whichever step is blocking you.
 
-No Windows PC? Sign the [IPA](https://github.com/ssnnd0/Ghosted/releases/tag/native-latest) yourself with Sideloadly or xtool (see [xtool_instructions.md](xtool_instructions.md)). You will still need a pairing file from a computer.
+No computer to run it? Sign the [IPA](https://github.com/ssnnd0/Ghosted/releases/tag/native-latest) yourself with Sideloadly or xtool (see [xtool_instructions.md](xtool_instructions.md)). You will still need a pairing file from a computer.
 
 Requires iOS 17.4 or newer.
 
