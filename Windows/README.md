@@ -1,6 +1,6 @@
-# Ghosted Setup (Windows, Mac and Linux)
+# Ghosted Setup (Windows)
 
-One program that takes a Windows, Mac or Linux computer, a USB cable and a free Apple ID to a working Ghosted install.
+One program that takes a Windows PC, a USB cable and a free Apple ID to a working Ghosted install.
 
 ## What it does
 1. Finds your iPhone over USB.
@@ -16,14 +16,11 @@ Run it again whenever you like. It remembers when it last installed and re-signs
 - iPhone: Settings > Privacy & Security > **Developer Mode** on.
 - After the first install: Settings > General > VPN & Device Management > trust your Apple ID.
 
-## Mac and Linux
-The same code builds for all three. **Mac**: nothing to install, since macOS already runs the USB service; download `mac-setup-latest` (universal, ad-hoc signed, not notarized: right-click, Open the first time). **Linux**: install and start `usbmuxd` (`sudo apt install usbmuxd`), download `linux-setup-latest`, and `chmod +x` it. The Mac and Linux builds are built by the "Build Mac and Linux setup apps" workflow and have not been run on real hardware.
-
 ## Download
 Latest build: the `windows-setup-latest` release of this repo, or the `ghosted-setup-windows` artifact of the "Build Windows setup app" workflow.
 
 ## Build
-`cd Windows/ghosted-setup && cargo build --release` on Windows (MSVC toolchain), macOS or Linux.
+`cd Windows/ghosted-setup && cargo build --release` on Windows (MSVC toolchain).
 
 ## Notes
 - Your Apple password is typed into the console, sent to Apple only, and never saved. The signing certificate and session are kept in `%LOCALAPPDATA%\GhostedSetup`.

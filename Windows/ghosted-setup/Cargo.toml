@@ -2,7 +2,7 @@
 name = "ghosted-setup"
 version = "0.1.0"
 edition = "2024"
-description = "Windows, Mac and Linux app for Ghosted: downloads the latest IPA, signs and installs it over USB, and hands the iPhone app its pairing file."
+description = "Windows app for Ghosted: downloads the latest IPA, signs and installs it over USB, and hands the iPhone app its pairing file."
 license = "MIT"
 
 [[bin]]
@@ -24,7 +24,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 rootcause = "0.13.0"
 uuid = { version = "1", features = ["v4"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
-eframe = { version = "=0.38.1", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+eframe = { version = "=0.38.1", default-features = false, features = ["glow", "default_fonts"] }
 
 [profile.release]
 opt-level = "s"

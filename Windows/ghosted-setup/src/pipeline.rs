@@ -5,7 +5,7 @@
 //! (the app's data and pairing files stay on the phone).
 //!
 //! Pairing, separately: make the pairing file(s) and either copy them into Ghosted's Documents
-//! folder over USB or save them to this computer.
+//! folder over USB or save them to this PC.
 
 use anyhow::{Result, bail};
 use std::{future::Future, sync::Arc, time::Duration};

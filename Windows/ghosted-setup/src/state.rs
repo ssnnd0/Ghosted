@@ -21,7 +21,7 @@ pub fn dir() -> PathBuf {
     dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("GhostedSetup")
 }
 
-/// Where "Save a copy to this computer" puts the pairing files.
+/// Where "Save a copy to this PC" puts the pairing files.
 pub fn pairing_dir() -> PathBuf {
     dirs::download_dir().unwrap_or_else(std::env::temp_dir).join("Ghosted pairing")
 }
