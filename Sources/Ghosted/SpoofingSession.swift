@@ -70,6 +70,11 @@ final class SpoofingSession {
     #endif
 
     var onPhaseChange: (@MainActor (Phase) -> Void)?
+    /// The manager's own state, which `phase` hides: it says `.ready` while the connection is
+    /// being repaired. The widget and Live Activity need the difference.
+    private(set) var managerState: LocalSpoofingManager.State = .idle
+    /// Fired when `managerState` changes, and once per connection drop.
+    var onHealthChange: (@MainActor (_ newDrop: Bool) -> Void)?
     var onAlert: (@MainActor (ProximityAlertManager.Alert) -> Void)?
     /// Fired when a route finishes planning, successfully or not.
     var onRoutePlanned: (@MainActor (Result<PlannedRoute, Error>) -> Void)?
@@ -150,6 +155,24 @@ final class SpoofingSession {
         #if canImport(CryptoKit)
         tunnelEndpoint.start()
         #endif
+
+        watchManager()
+    }
+
+    /// Follows the manager's state stream so drops and repairs reach the status surfaces.
+    private func watchManager() {
+        let states = manager.states
+        Task { @MainActor [weak self] in
+            for await state in states {
+                guard let self else { return }
+                let previous = self.managerState
+                self.managerState = state
+                // The first repair attempt of a run is the moment the connection dropped.
+                var newDrop = false
+                if case .recovering(let attempt) = state, attempt == 1 { newDrop = true }
+                if state != previous { self.onHealthChange?(newDrop) }
+            }
+        }
     }
 
     private func makeAlerts(_ cameras: CameraQuadtree, radius: Double) -> ProximityAlertManager? {

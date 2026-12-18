@@ -21,7 +21,7 @@ import sys
 from collections import Counter
 
 PBXPROJ = "Ghosted.xcodeproj/project.pbxproj"
-SOURCE_DIRS = ["Sources/GhostedCore", "Sources/Ghosted", "Sources/Spoofing", "Sources/Alerts"]
+SOURCE_DIRS = ["Sources/GhostedCore", "Sources/Ghosted", "Sources/Spoofing", "Sources/Alerts", "GhostedWidgets"]
 HEX = r"[0-9A-F]{16}"
 
 src = open(PBXPROJ).read()

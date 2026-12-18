@@ -93,6 +93,7 @@ final class AppModel {
         }
         session.speaksAlerts = loaded.speakAlerts
         session.onPhaseChange = { [weak self] phase in
+            self?.status?.refresh()
             self?.applyPending()
             self?.phaseObservers.values.forEach { $0(phase) }
         }
@@ -103,7 +104,15 @@ final class AppModel {
             self.notifyLocation()
         }
         real.onChange = { [weak self] in self?.notifyLocation() }
+
+        // Widget and Live Activity: follow the session, including repairs the phase hides.
+        let publisher = StatusPublisher(session: session, mode: { [weak self] in self?.mode ?? .drive })
+        status = publisher
+        session.onHealthChange = { [weak publisher] newDrop in publisher?.refresh(newDrop: newDrop) }
     }
+
+    /// Publishes run state and stability to the widget, Lock Screen and Dynamic Island.
+    private(set) var status: StatusPublisher?
 
     // MARK: Real and simulated position
 
@@ -151,7 +160,10 @@ final class AppModel {
     /// The mode last used, so the app opens on it.
     var mode: LocationMode {
         get { UserDefaults.standard.string(forKey: Self.modeKey).flatMap(LocationMode.init(rawValue:)) ?? .drive }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: Self.modeKey) }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: Self.modeKey)
+            status?.refresh()
+        }
     }
 
     var hasCameras: Bool { cameras.count > 0 }
