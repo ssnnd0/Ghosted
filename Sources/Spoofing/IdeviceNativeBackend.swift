@@ -55,6 +55,9 @@ struct NativeCallError: Error, Sendable, CustomStringConvertible {
     var description: String { "\(operation) failed (code \(code)): \(message)" }
 }
 
+/// PIN handed to the library's pair-setup fallback on the iOS 27 route. The library never frees it.
+private nonisolated(unsafe) let remotePairingPIN: UnsafeMutablePointer<CChar> = strdup("000000")!
+
 // MARK: - Session (thread-confined)
 
 /// Owns every C handle. Each method must be called from the executor that owns this session;
@@ -101,6 +104,13 @@ final class NativeSession: @unchecked Sendable {
         let message = error.pointee.message.map { String(cString: $0) } ?? "no message"
         idevice_error_free(error)
         throw NativeCallError(operation: operation, code: code, message: message)
+    }
+
+    private static func serialize(_ file: OpaquePointer?, _ bytes: inout UnsafeMutablePointer<UInt8>?,
+                                  _ count: inout UInt) -> Bool {
+        guard let error = rp_pairing_file_to_bytes(file, &bytes, &count) else { return true }
+        idevice_error_free(error)
+        return false
     }
 
     private func parsePairing() throws -> OpaquePointer {
@@ -315,7 +325,12 @@ final class NativeSession: @unchecked Sendable {
                 try pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockAddress in
                     try Self.check(
                         tunnel_create_rppairing(sockAddress, socklen_t(MemoryLayout<sockaddr_in>.size),
-                                                hostname, file, nil, nil, &adapter, &handshake),
+                                                hostname, file,
+                                                // If the phone no longer recognises the file, the library falls
+                                                // back to a fresh pair-setup on the same connection and asks for
+                                                // a PIN. 000000 is what the library uses for iOS over USB.
+                                                { _ in UnsafePointer(remotePairingPIN) }, nil,
+                                                &adapter, &handshake),
                         "Open iOS 27 tunnel")
                 }
             }
@@ -323,6 +338,19 @@ final class NativeSession: @unchecked Sendable {
             closeChannel()
             throw error
         }
+        saveUpdatedRemotePairing(file)
+    }
+
+    /// The library updates the file in place when it had to pair again; keep that version, or the
+    /// next connection would start from the stale one.
+    private func saveUpdatedRemotePairing(_ file: OpaquePointer?) {
+        var bytes: UnsafeMutablePointer<UInt8>?
+        var count: UInt = 0
+        guard Self.serialize(file, &bytes, &count) else { return }
+        defer { idevice_data_free(bytes, count) }
+        guard let bytes else { return }
+        let data = Data(bytes: bytes, count: Int(count))
+        if data != remotePairing, PairingStore.saveRemoteChecked(data) { remotePairing = data }
     }
 
     func openChannel() throws {
