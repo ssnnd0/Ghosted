@@ -12,6 +12,8 @@ mod sign;
 mod state;
 
 fn main() -> eframe::Result {
+    // Both aws-lc-rs and ring end up enabled in the dependency tree, so rustls can't pick a default.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let _ = isideload::init();
     // The exe has no console, so everything that would go to one goes to the log file instead.
     let _ = std::fs::create_dir_all(state::dir());

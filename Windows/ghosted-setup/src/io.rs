@@ -3,7 +3,23 @@
 
 use std::sync::Arc;
 
-pub const STEP_TITLES: [&str; 4] = ["Find your iPhone", "Get Ghosted", "Sign and install", "Pairing file"];
+/// What a run does; each has its own list of steps.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Mode {
+    Install,
+    SendPairing,
+    SavePairing,
+}
+
+impl Mode {
+    pub fn steps(self) -> [&'static str; 3] {
+        match self {
+            Mode::Install => ["Find your iPhone", "Get Ghosted", "Sign and install"],
+            Mode::SendPairing => ["Find your iPhone", "Make the pairing file", "Send to Ghosted"],
+            Mode::SavePairing => ["Find your iPhone", "Make the pairing file", "Save to this PC"],
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum StepStatus {
@@ -40,7 +56,7 @@ pub enum Reply {
 pub trait Io: Send + Sync {
     /// One line for the details log.
     fn say(&self, msg: &str);
-    /// Moves step `idx` (0-based, see `STEP_TITLES`) to a status, with a one-line detail.
+    /// Moves step `idx` (0-based, see `Mode::steps`) to a status, with a one-line detail.
     fn step(&self, idx: usize, status: StepStatus, detail: &str);
     /// Download or install progress, 0..=1; `None` while the length is unknown.
     fn progress(&self, frac: Option<f32>);
