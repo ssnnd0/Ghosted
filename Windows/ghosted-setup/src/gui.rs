@@ -1,31 +1,45 @@
-//! The window. Dark, one column, four steps. The pipeline runs on its own thread and talks to this
-//! through `Shared`; this file only draws and answers its questions.
+//! The window. Dark, one column, two sections (Install, Pairing). The run happens on its own
+//! thread and talks to this through `Shared`; this file only draws and answers its questions.
 
 use eframe::egui::{
-    self, Align, Align2, Button, Color32, CornerRadius, FontId, Frame, Layout, Rect, RichText, Sense, Stroke,
-    StrokeKind, TextEdit, Ui, pos2, vec2,
+    self, Align, Align2, Button, Color32, CornerRadius, FontFamily, FontId, Frame, Layout, Rect, RichText, Sense,
+    Stroke, TextEdit, Ui, pos2, vec2,
 };
 use std::{
     io::Write,
-    sync::{Arc, Mutex, mpsc},
+    sync::{
+        Arc, Mutex, mpsc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
 use crate::{
-    device, pipeline, state,
-    io::{Ask, Io, Reply, STEP_TITLES, StepStatus},
+    device,
+    io::{Ask, Io, Mode, Reply, StepStatus},
+    pipeline, state,
 };
 
-const BG: Color32 = Color32::from_rgb(0x0B, 0x0E, 0x14);
-const CARD: Color32 = Color32::from_rgb(0x14, 0x19, 0x22);
-const CARD_HI: Color32 = Color32::from_rgb(0x1B, 0x21, 0x2C);
-const LINE: Color32 = Color32::from_rgb(0x25, 0x2C, 0x39);
-const TEXT: Color32 = Color32::from_rgb(0xE8, 0xEC, 0xF3);
-const MUTED: Color32 = Color32::from_rgb(0x8A, 0x94, 0xA6);
+const BG: Color32 = Color32::from_rgb(0x0A, 0x0D, 0x13);
+const CARD: Color32 = Color32::from_rgb(0x13, 0x18, 0x21);
+const CARD_HI: Color32 = Color32::from_rgb(0x1A, 0x20, 0x2B);
+const LINE: Color32 = Color32::from_rgb(0x24, 0x2B, 0x38);
+const TEXT: Color32 = Color32::from_rgb(0xEC, 0xEF, 0xF5);
+const MUTED: Color32 = Color32::from_rgb(0x8B, 0x95, 0xA7);
 const ACCENT: Color32 = Color32::from_rgb(0x0A, 0x84, 0xFF);
+const ACCENT_SOFT: Color32 = Color32::from_rgb(0x12, 0x2B, 0x4D);
 const GREEN: Color32 = Color32::from_rgb(0x30, 0xD1, 0x58);
 const AMBER: Color32 = Color32::from_rgb(0xFF, 0xB5, 0x34);
 const RED: Color32 = Color32::from_rgb(0xFF, 0x45, 0x3A);
+
+/// Set when a bold Segoe UI could be loaded; otherwise "bold" text just uses the normal font.
+static HAVE_BOLD: AtomicBool = AtomicBool::new(false);
+
+#[derive(Clone, Copy, PartialEq)]
+enum Tab {
+    Install,
+    Pairing,
+}
 
 #[derive(Clone, PartialEq)]
 enum Phone {
@@ -36,6 +50,7 @@ enum Phone {
 }
 
 struct Shared {
+    mode: Mode,
     steps: Vec<(StepStatus, String)>,
     log: Vec<String>,
     progress: Option<f32>,
@@ -45,10 +60,8 @@ struct Shared {
     phone: Phone,
 }
 
-impl Shared {
-    fn fresh_steps() -> Vec<(StepStatus, String)> {
-        STEP_TITLES.iter().map(|_| (StepStatus::Pending, String::new())).collect()
-    }
+fn fresh_steps() -> Vec<(StepStatus, String)> {
+    vec![(StepStatus::Pending, String::new()); 3]
 }
 
 struct GuiIo {
@@ -73,7 +86,8 @@ impl Io for GuiIo {
 
     fn step(&self, idx: usize, status: StepStatus, detail: &str) {
         if status == StepStatus::Failed {
-            self.say(&format!("{}: {detail}", STEP_TITLES[idx]));
+            let title = self.lock().mode.steps().get(idx).copied().unwrap_or("Step");
+            self.say(&format!("{title}: {detail}"));
         }
         if let Some(s) = self.lock().steps.get_mut(idx) {
             *s = (status, detail.lines().next().unwrap_or("").to_string());
@@ -98,6 +112,7 @@ impl Io for GuiIo {
 pub struct App {
     shared: Arc<Mutex<Shared>>,
     ctx: egui::Context,
+    tab: Tab,
     apple_id: String,
     password: String,
     code: String,
@@ -107,9 +122,11 @@ pub struct App {
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let ctx = cc.egui_ctx.clone();
+        fonts(&ctx);
         style(&ctx);
         let shared = Arc::new(Mutex::new(Shared {
-            steps: Shared::fresh_steps(),
+            mode: Mode::Install,
+            steps: fresh_steps(),
             log: Vec::new(),
             progress: None,
             ask: None,
@@ -121,6 +138,7 @@ impl App {
         App {
             shared,
             ctx,
+            tab: Tab::Install,
             apple_id: state::load().apple_id.unwrap_or_default(),
             password: String::new(),
             code: String::new(),
@@ -128,19 +146,19 @@ impl App {
         }
     }
 
-    fn start(&mut self, only_pairing: bool) {
+    fn start(&mut self, mode: Mode) {
         {
             let mut s = self.shared.lock().unwrap_or_else(|p| p.into_inner());
             if s.running {
                 return;
             }
-            s.steps = Shared::fresh_steps();
+            s.mode = mode;
+            s.steps = fresh_steps();
             s.log.clear();
             s.progress = None;
             s.outcome = None;
             s.running = true;
         }
-        let _ = std::fs::create_dir_all(state::dir());
         io_mark_run();
         let io = Arc::new(GuiIo { shared: self.shared.clone(), ctx: self.ctx.clone() });
         let shared = self.shared.clone();
@@ -149,7 +167,7 @@ impl App {
             // A panic must end the run visibly, not leave the window on "Working…" forever.
             let work = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
-                    Ok(rt) => rt.block_on(pipeline::run(io.clone(), only_pairing)).map_err(|e| format!("{e:#}")),
+                    Ok(rt) => rt.block_on(pipeline::run(io.clone(), mode)).map_err(|e| format!("{e:#}")),
                     Err(e) => Err(e.to_string()),
                 }
             }));
@@ -187,7 +205,7 @@ fn io_mark_run() {
     }
 }
 
-/// Looks for the phone every couple of seconds while no install is running.
+/// Looks for the phone every couple of seconds while no run is going.
 fn spawn_phone_watcher(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
     std::thread::spawn(move || {
         let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
@@ -211,22 +229,41 @@ fn spawn_phone_watcher(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
     });
 }
 
+/// Segoe UI is on every Windows PC and looks native; egui's built-in font is the fallback.
+fn fonts(ctx: &egui::Context) {
+    let mut defs = egui::FontDefinitions::default();
+    let dir = std::path::Path::new(r"C:\Windows\Fonts");
+    if let Ok(bytes) = std::fs::read(dir.join("segoeui.ttf")) {
+        defs.font_data.insert("segoe".into(), Arc::new(egui::FontData::from_owned(bytes)));
+        if let Some(f) = defs.families.get_mut(&FontFamily::Proportional) {
+            f.insert(0, "segoe".into());
+        }
+    }
+    if let Ok(bytes) = std::fs::read(dir.join("segoeuib.ttf")) {
+        defs.font_data.insert("segoe-bold".into(), Arc::new(egui::FontData::from_owned(bytes)));
+        defs.families.insert(FontFamily::Name("bold".into()), vec!["segoe-bold".into()]);
+        HAVE_BOLD.store(true, Ordering::Relaxed);
+    }
+    ctx.set_fonts(defs);
+}
+
 fn style(ctx: &egui::Context) {
     ctx.set_theme(egui::Theme::Dark);
     ctx.all_styles_mut(|style| {
-        use egui::{FontFamily::Proportional, TextStyle};
-        style.text_styles.insert(TextStyle::Heading, FontId::new(26.0, Proportional));
-        style.text_styles.insert(TextStyle::Body, FontId::new(14.5, Proportional));
-        style.text_styles.insert(TextStyle::Button, FontId::new(14.5, Proportional));
-        style.text_styles.insert(TextStyle::Small, FontId::new(12.0, Proportional));
+        use egui::TextStyle;
+        let f = |s: f32| FontId::new(s, FontFamily::Proportional);
+        style.text_styles.insert(TextStyle::Heading, f(26.0));
+        style.text_styles.insert(TextStyle::Body, f(15.0));
+        style.text_styles.insert(TextStyle::Button, f(15.0));
+        style.text_styles.insert(TextStyle::Small, f(12.5));
         style.spacing.item_spacing = vec2(10.0, 10.0);
-        style.spacing.button_padding = vec2(14.0, 8.0);
-        style.spacing.interact_size.y = 32.0;
+        style.spacing.button_padding = vec2(16.0, 9.0);
+        style.spacing.interact_size.y = 34.0;
         style.spacing.text_edit_width = 280.0;
         let v = &mut style.visuals;
         v.panel_fill = BG;
         v.window_fill = BG;
-        v.extreme_bg_color = Color32::from_rgb(0x0F, 0x13, 0x1A);
+        v.extreme_bg_color = Color32::from_rgb(0x0E, 0x12, 0x19);
         v.override_text_color = Some(TEXT);
         v.selection.bg_fill = ACCENT.gamma_multiply(0.45);
         v.selection.stroke = Stroke::new(1.0, ACCENT);
@@ -243,41 +280,49 @@ fn style(ctx: &egui::Context) {
     });
 }
 
+fn bold(text: impl Into<String>, size: f32) -> RichText {
+    let t = RichText::new(text.into()).size(size);
+    if HAVE_BOLD.load(Ordering::Relaxed) { t.family(FontFamily::Name("bold".into())) } else { t.strong() }
+}
+
+fn muted(text: impl Into<String>) -> RichText {
+    RichText::new(text.into()).color(MUTED).size(13.5)
+}
+
 fn card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     Frame::new()
         .fill(CARD)
         .stroke(Stroke::new(1.0, LINE))
-        .corner_radius(14)
-        .inner_margin(16)
+        .corner_radius(16)
+        .inner_margin(18)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             add(ui);
         });
 }
 
-fn muted(text: impl Into<String>) -> RichText {
-    RichText::new(text.into()).color(MUTED).size(13.0)
-}
-
 fn primary(text: &str) -> Button<'static> {
-    Button::new(RichText::new(text).size(16.0).strong().color(Color32::WHITE))
+    Button::new(RichText::new(text).size(16.0).color(Color32::WHITE))
         .fill(ACCENT)
         .stroke(Stroke::NONE)
         .corner_radius(12)
         .min_size(vec2(0.0, 46.0))
 }
 
+fn secondary(text: &str) -> Button<'static> {
+    Button::new(RichText::new(text).size(15.0)).corner_radius(12).min_size(vec2(0.0, 44.0))
+}
+
 /// The app's mark: a ghost on an accent tile.
 fn logo(ui: &mut Ui, size: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, (size * 0.26) as u8, ACCENT);
+    p.rect_filled(rect, (size * 0.28) as u8, ACCENT);
     let c = rect.center();
     let r = size * 0.24;
     let body = Color32::WHITE;
     p.circle_filled(pos2(c.x, c.y - r * 0.25), r, body);
     p.rect_filled(Rect::from_min_max(pos2(c.x - r, c.y - r * 0.25), pos2(c.x + r, c.y + r * 0.95)), 0, body);
-    // scalloped hem
     for i in 0..3 {
         let x = c.x - r + r * (2.0 / 3.0) * (i as f32 + 0.5);
         p.circle_filled(pos2(x, c.y + r * 0.95 + 0.5), r / 3.0, ACCENT);
@@ -292,29 +337,40 @@ fn dot(ui: &mut Ui, color: Color32) {
     ui.painter().circle_filled(rect.center(), 5.0, color);
 }
 
+/// A rounded label with a coloured dot, e.g. the phone status in the header.
+fn pill(ui: &mut Ui, color: Color32, text: &str) {
+    Frame::new().fill(CARD).stroke(Stroke::new(1.0, LINE)).corner_radius(20).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            dot(ui, color);
+            ui.label(RichText::new(text).size(13.5));
+        });
+    });
+}
+
 fn step_icon(ui: &mut Ui, status: &StepStatus, n: usize) {
-    let (rect, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
     let c = rect.center();
     let p = ui.painter();
     match status {
         StepStatus::Pending => {
-            p.circle_stroke(c, 12.0, Stroke::new(1.5, LINE));
-            p.text(c, Align2::CENTER_CENTER, (n + 1).to_string(), FontId::proportional(12.0), MUTED);
+            p.circle_stroke(c, 13.0, Stroke::new(1.5, LINE));
+            p.text(c, Align2::CENTER_CENTER, (n + 1).to_string(), FontId::proportional(12.5), MUTED);
         }
         StepStatus::Running => {
-            ui.put(rect, egui::Spinner::new().size(22.0).color(ACCENT));
+            ui.put(rect, egui::Spinner::new().size(24.0).color(ACCENT));
         }
         StepStatus::Done => {
-            p.circle_filled(c, 12.0, GREEN);
-            let s = Stroke::new(2.2, BG);
-            p.line_segment([c + vec2(-4.5, 0.5), c + vec2(-1.5, 3.5)], s);
-            p.line_segment([c + vec2(-1.5, 3.5), c + vec2(4.5, -3.0)], s);
+            p.circle_filled(c, 13.0, GREEN);
+            let s = Stroke::new(2.4, BG);
+            p.line_segment([c + vec2(-5.0, 0.5), c + vec2(-1.5, 4.0)], s);
+            p.line_segment([c + vec2(-1.5, 4.0), c + vec2(5.0, -3.5)], s);
         }
         StepStatus::Failed => {
-            p.circle_filled(c, 12.0, RED);
-            let s = Stroke::new(2.2, BG);
-            p.line_segment([c + vec2(-3.5, -3.5), c + vec2(3.5, 3.5)], s);
-            p.line_segment([c + vec2(-3.5, 3.5), c + vec2(3.5, -3.5)], s);
+            p.circle_filled(c, 13.0, RED);
+            let s = Stroke::new(2.4, BG);
+            p.line_segment([c + vec2(-4.0, -4.0), c + vec2(4.0, 4.0)], s);
+            p.line_segment([c + vec2(-4.0, 4.0), c + vec2(4.0, -4.0)], s);
         }
     }
 }
@@ -338,99 +394,148 @@ fn bar(ui: &mut Ui, frac: Option<f32>) {
     if fill.width() > 0.0 {
         p.rect_filled(fill, 3, ACCENT);
     }
-    let _ = StrokeKind::Inside;
+}
+
+/// Two-segment switch between the sections. Returns the chosen tab.
+fn tabs(ui: &mut Ui, current: Tab, enabled: bool) -> Tab {
+    let mut chosen = current;
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::hover());
+    ui.painter().rect_filled(rect, 14, CARD);
+    ui.painter().rect_stroke(rect, 14, Stroke::new(1.0, LINE), egui::StrokeKind::Inside);
+    let half = rect.width() / 2.0;
+    for (i, (tab, label)) in [(Tab::Install, "Install"), (Tab::Pairing, "Pairing file")].into_iter().enumerate() {
+        let seg = Rect::from_min_size(pos2(rect.min.x + half * i as f32, rect.min.y), vec2(half, rect.height())).shrink(4.0);
+        let resp = ui.interact(seg, ui.scope_id().with(("tab", i)), if enabled { Sense::click() } else { Sense::hover() });
+        let active = tab == current;
+        if active {
+            ui.painter().rect_filled(seg, 10, ACCENT_SOFT);
+        } else if resp.hovered() && enabled {
+            ui.painter().rect_filled(seg, 10, CARD_HI);
+        }
+        let color = if active { Color32::from_rgb(0x6C, 0xB4, 0xFF) } else if enabled { TEXT } else { MUTED };
+        ui.painter().text(seg.center(), Align2::CENTER_CENTER, label, FontId::proportional(15.0), color);
+        if resp.clicked() {
+            chosen = tab;
+        }
+    }
+    chosen
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         // Snapshot, so no lock is held while drawing.
-        let (steps, log, progress, ask_kind, running, outcome, phone) = {
+        let (run_mode, run_steps, log, progress, ask_kind, running, outcome, phone) = {
             let s = self.shared.lock().unwrap_or_else(|p| p.into_inner());
             let kind = s.ask.as_ref().map(|(a, _)| match a {
                 Ask::Credentials { apple_id } => (0, apple_id.clone().unwrap_or_default(), String::new()),
                 Ask::Code { error, sms, unknown, numbers } => (
                     if *unknown { 3 } else { 1 },
-                    format!("{}|{}", if *sms { "sms" } else { "dev" }, numbers.iter().map(|(i, n)| format!("{i}={n}")).collect::<Vec<_>>().join(";")),
+                    format!(
+                        "{}|{}",
+                        if *sms { "sms" } else { "dev" },
+                        numbers.iter().map(|(i, n)| format!("{i}={n}")).collect::<Vec<_>>().join(";")
+                    ),
                     error.clone().unwrap_or_default(),
                 ),
                 Ask::Ready { message } => (2, String::new(), message.clone()),
             });
-            (s.steps.clone(), s.log.clone(), s.progress, kind, s.running, s.outcome.clone(), s.phone.clone())
+            (s.mode, s.steps.clone(), s.log.clone(), s.progress, kind, s.running, s.outcome.clone(), s.phone.clone())
         };
         if running {
             ui.ctx().request_repaint_after(Duration::from_millis(33));
         }
+        // A run belongs to the section that started it; the other section shows a clean slate.
+        let tab_mode = if self.tab == Tab::Install { Mode::Install } else { Mode::SendPairing };
+        let mine = (run_mode == Mode::Install) == (self.tab == Tab::Install);
+        let (steps, outcome, log, progress) =
+            if mine { (run_steps, outcome, log, progress) } else { (fresh_steps(), None, Vec::new(), None) };
+        let titles = if mine { run_mode.steps() } else { tab_mode.steps() };
+
         let mut reply: Option<Reply> = None;
-        let mut start: Option<bool> = None;
+        let mut start: Option<Mode> = None;
+        let mut next_tab = self.tab;
 
         egui::CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(24)).show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 12.0;
+                ui.spacing_mut().item_spacing.y = 14.0;
+
                 // Header
                 ui.horizontal(|ui| {
-                    logo(ui, 44.0);
+                    logo(ui, 48.0);
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
-                        ui.label(RichText::new("Ghosted Setup").size(22.0).strong());
-                        ui.label(muted("Install Ghosted on your iPhone"));
+                        ui.label(bold("Ghosted", 24.0));
+                        ui.label(muted("Setup for Windows"));
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let (c, t) = match &phone {
+                            Phone::Checking => (MUTED, "Looking for iPhone".to_string()),
+                            Phone::Connected(_) => (GREEN, "iPhone connected".to_string()),
+                            Phone::NoPhone => (AMBER, "No iPhone found".to_string()),
+                            Phone::NoService => (RED, "Apple Devices missing".to_string()),
+                        };
+                        pill(ui, c, &t);
                     });
                 });
-                ui.add_space(6.0);
 
-                // Phone
-                card(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        let (color, title, sub) = match &phone {
-                            Phone::Checking => (MUTED, "Looking for your iPhone".to_string(), "One moment".to_string()),
-                            Phone::Connected(udid) => {
-                                let short: String = udid.chars().take(8).collect();
-                                (GREEN, "iPhone connected".to_string(), format!("Device {short}…"))
-                            }
-                            Phone::NoPhone => (
-                                AMBER,
-                                "No iPhone found".to_string(),
-                                "Plug it in, unlock it, and tap Trust".to_string(),
-                            ),
-                            Phone::NoService => (
-                                RED,
-                                "Apple Devices is missing".to_string(),
-                                "Install iTunes or Apple Devices from the Microsoft Store".to_string(),
-                            ),
-                        };
-                        dot(ui, color);
-                        ui.vertical(|ui| {
-                            ui.spacing_mut().item_spacing.y = 2.0;
-                            ui.label(RichText::new(title).strong());
-                            ui.label(muted(sub));
-                        });
-                    });
+                match &phone {
+                    Phone::NoPhone => {
+                        ui.label(muted("Plug in your iPhone, unlock it, and tap Trust This Computer."));
+                    }
+                    Phone::NoService => {
+                        ui.label(muted("Install iTunes or Apple Devices from the Microsoft Store, open it once, then come back."));
+                    }
+                    _ => {}
+                }
+
+                next_tab = tabs(ui, self.tab, !running && ask_kind.is_none());
+
+                ui.label(muted(match self.tab {
+                    Tab::Install => "Downloads the latest Ghosted, signs it with your Apple ID, and installs it over USB.",
+                    Tab::Pairing => "Ghosted needs a pairing file from this PC to talk to your iPhone. Send it straight to the app, or save a copy.",
+                }));
+
+                // Install-only: signature countdown
+                if self.tab == Tab::Install {
                     if let Some(left) = state::days_left(&state::load()) {
-                        ui.add_space(2.0);
-                        ui.separator();
-                        ui.horizontal(|ui| {
-                            let (c, t) = if left <= 0 {
-                                (RED, "Signature expired. Install again to bring Ghosted back.".to_string())
-                            } else if left <= 2 {
-                                (AMBER, format!("Signature runs out in {left} day{}", if left == 1 { "" } else { "s" }))
-                            } else {
-                                (GREEN, format!("Signature good for {left} more days"))
-                            };
-                            dot(ui, c);
-                            ui.label(muted(t));
+                        card(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                let (c, t) = if left <= 0 {
+                                    (RED, "Signature expired. Install again to bring Ghosted back.".to_string())
+                                } else if left <= 2 {
+                                    (AMBER, format!("Signature runs out in {left} day{}", if left == 1 { "" } else { "s" }))
+                                } else {
+                                    (GREEN, format!("Signature good for {left} more days"))
+                                };
+                                dot(ui, c);
+                                ui.label(RichText::new(t).size(14.0));
+                            });
                         });
                     }
-                });
+                } else {
+                    let st = state::load();
+                    card(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let (c, t) = match &st.installed_tag {
+                                Some(tag) => (GREEN, format!("Ghosted installed ({tag})")),
+                                None => (AMBER, "Ghosted not installed from here yet. You can still save a copy.".to_string()),
+                            };
+                            dot(ui, c);
+                            ui.label(RichText::new(t).size(14.0));
+                        });
+                    });
+                }
 
                 // Steps
                 card(ui, |ui| {
-                    for (i, title) in STEP_TITLES.iter().enumerate() {
+                    for (i, title) in titles.iter().enumerate() {
                         let (status, detail) = &steps[i];
                         ui.horizontal(|ui| {
                             step_icon(ui, status, i);
                             ui.vertical(|ui| {
                                 ui.spacing_mut().item_spacing.y = 1.0;
                                 let color = if *status == StepStatus::Pending { MUTED } else { TEXT };
-                                ui.label(RichText::new(*title).color(color).strong());
+                                ui.label(RichText::new(*title).color(color).size(15.0));
                                 if !detail.is_empty() {
                                     let c = if *status == StepStatus::Failed { RED } else { MUTED };
                                     ui.label(RichText::new(detail.as_str()).color(c).size(12.5));
@@ -440,31 +545,24 @@ impl eframe::App for App {
                         if *status == StepStatus::Running && ask_kind.is_none() {
                             bar(ui, progress);
                         }
-                        if i + 1 < STEP_TITLES.len() {
+                        if i + 1 < titles.len() {
                             ui.add_space(2.0);
                         }
                     }
                 });
 
-                // A question from the pipeline
-                if let Some((kind, a, b)) = &ask_kind {
+                // A question from the run
+                if let (true, Some((kind, a, b))) = (mine, &ask_kind) {
                     card(ui, |ui| match kind {
                         0 => {
                             if self.apple_id.is_empty() {
                                 self.apple_id = a.clone();
                             }
-                            ui.label(RichText::new("Sign in with your Apple ID").strong().size(16.0));
+                            ui.label(bold("Sign in with your Apple ID", 16.0));
                             ui.label(muted("A free account works. It goes to Apple only and is never saved."));
-                            ui.add(
-                                TextEdit::singleline(&mut self.apple_id)
-                                    .hint_text("Apple ID (email)")
-                                    .desired_width(f32::INFINITY),
-                            );
+                            ui.add(TextEdit::singleline(&mut self.apple_id).hint_text("Apple ID (email)").desired_width(f32::INFINITY));
                             let pw = ui.add(
-                                TextEdit::singleline(&mut self.password)
-                                    .password(true)
-                                    .hint_text("Password")
-                                    .desired_width(f32::INFINITY),
+                                TextEdit::singleline(&mut self.password).password(true).hint_text("Password").desired_width(f32::INFINITY),
                             );
                             let enter = pw.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                             let ready = !self.apple_id.trim().is_empty() && !self.password.is_empty();
@@ -475,7 +573,7 @@ impl eframe::App for App {
                                         password: std::mem::take(&mut self.password),
                                     });
                                 }
-                                if ui.button("Cancel").clicked() {
+                                if ui.add(secondary("Cancel")).clicked() {
                                     reply = Some(Reply::Cancel);
                                 }
                             });
@@ -487,7 +585,7 @@ impl eframe::App for App {
                                 .filter_map(|p| p.split_once('='))
                                 .filter_map(|(i, n)| Some((i.parse().ok()?, n)))
                                 .collect();
-                            ui.label(RichText::new("Enter the code from Apple").strong().size(16.0));
+                            ui.label(bold("Enter the code from Apple", 16.0));
                             if *kind == 3 {
                                 ui.label(muted("Choose where Apple should send your code."));
                             } else if method == "sms" {
@@ -508,17 +606,13 @@ impl eframe::App for App {
                                 );
                                 let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                                 let ready = self.code.trim().len() == 6;
-                                if ui.add_enabled(ready, primary("Verify")).clicked() || (enter && ready) {
+                                if ui.add_enabled(ready, primary("Verify").min_size(vec2(ui.available_width(), 46.0))).clicked() || (enter && ready) {
                                     reply = Some(Reply::Code(std::mem::take(&mut self.code)));
                                 }
                             }
                             ui.label(muted("Didn't get a code?"));
                             ui.horizontal_wrapped(|ui| {
-                                if method == "sms" {
-                                    if ui.button("Send again").clicked() {
-                                        reply = Some(Reply::Resend);
-                                    }
-                                } else if *kind == 1 && ui.button("Send again").clicked() {
+                                if *kind == 1 && ui.button("Send again").clicked() {
                                     reply = Some(Reply::Resend);
                                 }
                                 if ui.button("Use my Apple devices").clicked() {
@@ -535,13 +629,13 @@ impl eframe::App for App {
                             });
                         }
                         _ => {
-                            ui.label(RichText::new("One thing on your iPhone").strong().size(16.0));
+                            ui.label(bold("One thing on your iPhone", 16.0));
                             ui.label(muted(b.as_str()));
                             ui.horizontal(|ui| {
                                 if ui.add(primary("Continue")).clicked() {
                                     reply = Some(Reply::Ready);
                                 }
-                                if ui.button("Cancel").clicked() {
+                                if ui.add(secondary("Cancel")).clicked() {
                                     reply = Some(Reply::Cancel);
                                 }
                             });
@@ -555,8 +649,26 @@ impl eframe::App for App {
                         ui.horizontal(|ui| {
                             dot(ui, GREEN);
                             ui.vertical(|ui| {
-                                ui.label(RichText::new("All set").strong().size(16.0));
-                                ui.label(muted("Open Ghosted on your iPhone. If asked, trust your Apple ID in Settings > General > VPN & Device Management and turn on Developer Mode."));
+                                match run_mode {
+                                    Mode::Install => {
+                                        ui.label(bold("Installed", 16.0));
+                                        ui.label(muted("Next, give Ghosted its pairing file. If asked on the iPhone, trust your Apple ID in Settings > General > VPN & Device Management and turn on Developer Mode."));
+                                        if ui.add(primary("Next: pairing file")).clicked() {
+                                            next_tab = Tab::Pairing;
+                                        }
+                                    }
+                                    Mode::SendPairing => {
+                                        ui.label(bold("All set", 16.0));
+                                        ui.label(muted("Open Ghosted on your iPhone; it picks the file up by itself."));
+                                    }
+                                    Mode::SavePairing => {
+                                        ui.label(bold("Saved", 16.0));
+                                        ui.label(muted(state::pairing_dir().display().to_string()));
+                                        if ui.add(secondary("Show in folder")).clicked() {
+                                            let _ = std::process::Command::new("explorer").arg(state::pairing_dir()).spawn();
+                                        }
+                                    }
+                                }
                             });
                         });
                     }),
@@ -564,7 +676,7 @@ impl eframe::App for App {
                         ui.horizontal(|ui| {
                             dot(ui, RED);
                             ui.vertical(|ui| {
-                                ui.label(RichText::new("That didn't work").strong().size(16.0));
+                                ui.label(bold("That didn't work", 16.0));
                                 ui.label(RichText::new(e.as_str()).color(MUTED).size(13.0));
                             });
                         });
@@ -574,33 +686,38 @@ impl eframe::App for App {
 
                 // Actions
                 if ask_kind.is_none() {
-                    let label = match (&outcome, running) {
-                        (_, true) => "Working…",
-                        (Some(Ok(())), _) => "Install again",
-                        (Some(Err(_)), _) => "Try again",
-                        _ => "Install Ghosted",
-                    };
                     let can = !running && matches!(phone, Phone::Connected(_));
-                    if ui.add_enabled(can, primary(label).min_size(vec2(ui.available_width(), 46.0))).clicked() {
-                        start = Some(false);
-                    }
-                    if !running && state::load().bundle_id.is_some() {
-                        ui.vertical_centered(|ui| {
-                            if ui
-                                .add_enabled(can, Button::new(muted("Only refresh the pairing file")).frame(false))
-                                .clicked()
-                            {
-                                start = Some(true);
+                    let width = ui.available_width();
+                    match self.tab {
+                        Tab::Install => {
+                            let label = match (&outcome, running) {
+                                (_, true) => "Working…",
+                                (Some(Ok(())), _) => "Install again",
+                                (Some(Err(_)), _) => "Try again",
+                                _ => "Install Ghosted",
+                            };
+                            if ui.add_enabled(can, primary(label).min_size(vec2(width, 46.0))).clicked() {
+                                start = Some(Mode::Install);
                             }
-                        });
+                        }
+                        Tab::Pairing => {
+                            let sending = if running { "Working…" } else { "Send to Ghosted" };
+                            let can_send = can && state::load().bundle_id.is_some();
+                            if ui.add_enabled(can_send, primary(sending).min_size(vec2(width, 46.0))).clicked() {
+                                start = Some(Mode::SendPairing);
+                            }
+                            if ui.add_enabled(can, secondary("Save a copy to this PC").min_size(vec2(width, 44.0))).clicked() {
+                                start = Some(Mode::SavePairing);
+                            }
+                        }
                     }
                 }
 
                 // Details
                 if !log.is_empty() {
                     ui.horizontal(|ui| {
-                        let arrow = if self.show_details { "Hide details" } else { "Show details" };
-                        if ui.add(Button::new(muted(arrow)).frame(false)).clicked() {
+                        let label = if self.show_details { "Hide details" } else { "Show details" };
+                        if ui.add(Button::new(muted(label)).frame(false)).clicked() {
                             self.show_details = !self.show_details;
                         }
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -610,7 +727,7 @@ impl eframe::App for App {
                         });
                     });
                     if self.show_details {
-                        Frame::new().fill(Color32::from_rgb(0x0F, 0x13, 0x1A)).corner_radius(10).inner_margin(12).show(ui, |ui| {
+                        Frame::new().fill(Color32::from_rgb(0x0E, 0x12, 0x19)).corner_radius(12).inner_margin(12).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             for line in &log {
                                 ui.label(RichText::new(line.as_str()).monospace().size(12.0).color(MUTED));
@@ -621,14 +738,15 @@ impl eframe::App for App {
             });
         });
 
+        self.tab = next_tab;
         if let Some(r) = reply {
             let ask = self.shared.lock().unwrap_or_else(|p| p.into_inner()).ask.take();
             if let Some((_, tx)) = ask {
                 let _ = tx.send(r);
             }
         }
-        if let Some(only_pairing) = start {
-            self.start(only_pairing);
+        if let Some(mode) = start {
+            self.start(mode);
         }
     }
 }

@@ -1588,6 +1588,7 @@ dependencies = [
  "plist",
  "reqwest 0.12.28",
  "rootcause",
+ "rustls",
  "serde",
  "serde_json",
  "tokio",
