@@ -21,8 +21,10 @@ fn main() -> eframe::Result {
     }
     if let Ok(file) = std::fs::OpenOptions::new().create(true).append(true).open(&log_path) {
         let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-            .unwrap_or_else(|_| "warn,isideload=debug".into());
+            .unwrap_or_else(|_| "warn,isideload=debug,isideload::anisette=info,isideload::auth::two_factor=info".into());
         tracing_subscriber::fmt()
+            // Debug for sign-in progress, but not for anisette provisioning messages (they carry the
+            // device key) or the trusted phone numbers.
             .with_env_filter(filter)
             .with_ansi(false)
             .with_writer(std::sync::Mutex::new(file))

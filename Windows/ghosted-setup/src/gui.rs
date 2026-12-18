@@ -161,6 +161,12 @@ impl App {
                     .unwrap_or_default();
                 Err(format!("The app hit an internal error ({what}). The details log has more."))
             });
+            // The step that was mid-flight never got to report; show it as failed.
+            for step in shared.lock().unwrap_or_else(|p| p.into_inner()).steps.iter_mut() {
+                if step.0 == StepStatus::Running {
+                    step.0 = StepStatus::Failed;
+                }
+            }
             if let Err(e) = &outcome {
                 io.say(&format!("Failed: {e}"));
             }
