@@ -89,6 +89,16 @@
         9C000000000000C1 /* CarModelStore.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D000000000000C1 /* CarModelStore.swift */; };
         9C000000000000C2 /* CarScene.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D000000000000C2 /* CarScene.swift */; };
         9C000000000000C3 /* CarPickerViewController.swift in Sources */ = { isa = PBXBuildFile; fileRef = 9D000000000000C3 /* CarPickerViewController.swift */; };
+        AB00000000000001 /* GhostedStatus.swift in Sources */ = { isa = PBXBuildFile; fileRef = AA00000000000001 /* GhostedStatus.swift */; };
+        AB00000000000002 /* GhostedStatusStore.swift in Sources */ = { isa = PBXBuildFile; fileRef = AA00000000000002 /* GhostedStatusStore.swift */; };
+        AB00000000000003 /* GhostedActivityAttributes.swift in Sources */ = { isa = PBXBuildFile; fileRef = AA00000000000003 /* GhostedActivityAttributes.swift */; };
+        AB00000000000004 /* StatusPublisher.swift in Sources */ = { isa = PBXBuildFile; fileRef = AA00000000000004 /* StatusPublisher.swift */; };
+        AB00000000000010 /* GhostedWidgetsBundle.swift in Sources */ = { isa = PBXBuildFile; fileRef = AA00000000000010 /* GhostedWidgetsBundle.swift */; };
+        AB00000000000011 /* StatusStyle.swift in Sources */ = { isa = PBXBuildFile; fileRef = AA00000000000011 /* StatusStyle.swift */; };
+        AB00000000000012 /* StatusWidget.swift in Sources */ = { isa = PBXBuildFile; fileRef = AA00000000000012 /* StatusWidget.swift */; };
+        AB00000000000013 /* GhostedLiveActivity.swift in Sources */ = { isa = PBXBuildFile; fileRef = AA00000000000013 /* GhostedLiveActivity.swift */; };
+        AB00000000000020 /* GhostedCore.framework in Frameworks */ = { isa = PBXBuildFile; fileRef = 1100000000000000 /* GhostedCore.framework */; };
+        AB00000000000021 /* GhostedWidgets.appex in Embed Foundation Extensions */ = { isa = PBXBuildFile; fileRef = AA00000000000020 /* GhostedWidgets.appex */; settings = { ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
         /* End PBXBuildFile section */
 
         /* Begin PBXFileReference section */
@@ -177,6 +187,16 @@
         9D000000000000C1 /* CarModelStore.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarModelStore.swift; sourceTree = "<group>"; };
         9D000000000000C2 /* CarScene.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarScene.swift; sourceTree = "<group>"; };
         9D000000000000C3 /* CarPickerViewController.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPickerViewController.swift; sourceTree = "<group>"; };
+        AA00000000000001 /* GhostedStatus.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhostedStatus.swift; sourceTree = "<group>"; };
+        AA00000000000002 /* GhostedStatusStore.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhostedStatusStore.swift; sourceTree = "<group>"; };
+        AA00000000000003 /* GhostedActivityAttributes.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhostedActivityAttributes.swift; sourceTree = "<group>"; };
+        AA00000000000004 /* StatusPublisher.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusPublisher.swift; sourceTree = "<group>"; };
+        AA00000000000010 /* GhostedWidgetsBundle.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhostedWidgetsBundle.swift; sourceTree = "<group>"; };
+        AA00000000000011 /* StatusStyle.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusStyle.swift; sourceTree = "<group>"; };
+        AA00000000000012 /* StatusWidget.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusWidget.swift; sourceTree = "<group>"; };
+        AA00000000000013 /* GhostedLiveActivity.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhostedLiveActivity.swift; sourceTree = "<group>"; };
+        AA00000000000014 /* Info.plist */ = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+        AA00000000000020 /* GhostedWidgets.appex */ = { isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = GhostedWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
         /* End PBXFileReference section */
 
         /* Begin PBXCopyFilesBuildPhase section */
@@ -189,21 +209,32 @@
             name = "Embed Frameworks";
             runOnlyForDeploymentPostprocessing = 0;
         };
+        AC0000000000000A /* Embed Foundation Extensions */ = {
+            isa = PBXCopyFilesBuildPhase;
+            buildActionMask = 2147483647;
+            dstPath = "";
+            dstSubfolderSpec = 13;
+            files = (AB00000000000021);
+            name = "Embed Foundation Extensions";
+            runOnlyForDeploymentPostprocessing = 0;
+        };
         /* End PBXCopyFilesBuildPhase section */
 
         /* Begin PBXFrameworksBuildPhase section */
         2100000000000000 /* Frameworks */ = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
         2200000000000000 /* Frameworks */ = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (0100000000000000, 0600000000000000); runOnlyForDeploymentPostprocessing = 0; };
+        AC00000000000003 /* Frameworks */ = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (AB00000000000020); runOnlyForDeploymentPostprocessing = 0; };
         /* End PBXFrameworksBuildPhase section */
 
         /* Begin PBXGroup section */
-        3000000000000000 /* GhostedCoreGroup */ = { isa = PBXGroup; children = (1700000000000000, 1800000000000000, 1900000000000000, 1A00000000000000, 1B00000000000000, 1C00000000000000, 3B00000000000001, 3D00000000000001, 3D00000000000002, 3D00000000000003, 3D00000000000004, 3D00000000000005, 3D00000000000030, 3D00000000000031, 3D00000000000006, 3D00000000000007, 3D00000000000008, 3D00000000000009, 3D00000000000020, 3D00000000000021, 3D00000000000023, 3D00000000000024, 9D00000000000001, 9D00000000000002, 9F00000000000001, 9F00000000000060, 3D00000000000028, 9F00000000000070, 9F00000000000080, 9D000000000000C0, 9D000000000000C1); name = GhostedCore; path = Sources/GhostedCore; sourceTree = "<group>"; };
+        3000000000000000 /* GhostedCoreGroup */ = { isa = PBXGroup; children = (1700000000000000, 1800000000000000, 1900000000000000, 1A00000000000000, 1B00000000000000, 1C00000000000000, 3B00000000000001, 3D00000000000001, 3D00000000000002, 3D00000000000003, 3D00000000000004, 3D00000000000005, 3D00000000000030, 3D00000000000031, 3D00000000000006, 3D00000000000007, 3D00000000000008, 3D00000000000009, 3D00000000000020, 3D00000000000021, 3D00000000000023, 3D00000000000024, 9D00000000000001, 9D00000000000002, 9F00000000000001, 9F00000000000060, 3D00000000000028, 9F00000000000070, 9F00000000000080, 9D000000000000C0, 9D000000000000C1, AA00000000000001, AA00000000000002, AA00000000000003); name = GhostedCore; path = Sources/GhostedCore; sourceTree = "<group>"; };
         3200000000000000 /* GhostedResources */ = { isa = PBXGroup; children = (1300000000000000, 1400000000000000, 1500000000000000, 9F00000000000005, 9F00000000000006, 9F00000000000007, 9F00000000000008, 9F00000000000040, 9F00000000000041, 9F00000000000046, 9F00000000000047); name = Ghosted; path = Ghosted; sourceTree = "<group>"; };
-        3300000000000000 /* Root */ = { isa = PBXGroup; children = (3000000000000000, 3400000000000000, 3900000000000000, 3B00000000000000, 4A00000000000000, 3200000000000000); sourceTree = "<group>"; };
-        3400000000000000 /* AppSharedGroup */ = { isa = PBXGroup; children = (1F00000000000000, 1200000000000000, 3800000000000000, 3A00000000000000, 3B00000000000002, 9D00000000000010, 9D00000000000011, 9D00000000000012, 9D00000000000013, 9D00000000000014, 9D00000000000015, 9D00000000000016, 9D00000000000017, 9D00000000000018, 9D00000000000019, 9D0000000000001A, 9D0000000000001B, 9D0000000000001C, 9D0000000000001D, 9D0000000000001E, 9F00000000000002, 9F00000000000003, 9F00000000000004, 9F000000000000A0, 9F000000000000A1, 3D00000000000025, 3D00000000000026, 9F00000000000061, 9F00000000000071, 9D000000000000C2, 9D000000000000C3); name = Ghosted; path = Sources/Ghosted; sourceTree = "<group>"; };
+        3300000000000000 /* Root */ = { isa = PBXGroup; children = (3000000000000000, 3400000000000000, 3900000000000000, 3B00000000000000, 4A00000000000000, 3200000000000000, AC0000000000000B); sourceTree = "<group>"; };
+        3400000000000000 /* AppSharedGroup */ = { isa = PBXGroup; children = (1F00000000000000, 1200000000000000, 3800000000000000, 3A00000000000000, 3B00000000000002, 9D00000000000010, 9D00000000000011, 9D00000000000012, 9D00000000000013, 9D00000000000014, 9D00000000000015, 9D00000000000016, 9D00000000000017, 9D00000000000018, 9D00000000000019, 9D0000000000001A, 9D0000000000001B, 9D0000000000001C, 9D0000000000001D, 9D0000000000001E, 9F00000000000002, 9F00000000000003, 9F00000000000004, 9F000000000000A0, 9F000000000000A1, 3D00000000000025, 3D00000000000026, 9F00000000000061, 9F00000000000071, 9D000000000000C2, 9D000000000000C3, AA00000000000004); name = Ghosted; path = Sources/Ghosted; sourceTree = "<group>"; };
         3900000000000000 /* SpoofingGroup */ = { isa = PBXGroup; children = (2E00000000000000, 2F00000000000000, 3600000000000000, 3B00000000000003, 3B00000000000004, 3D00000000000022, 3D00000000000027); name = Spoofing; path = Sources/Spoofing; sourceTree = "<group>"; };
         3B00000000000000 /* AlertsGroup */ = { isa = PBXGroup; children = (3700000000000000); name = Alerts; path = Sources/Alerts; sourceTree = "<group>"; };
         4A00000000000000 /* ConfigGroup */ = { isa = PBXGroup; children = (4B00000000000000); name = Config; path = Config; sourceTree = "<group>"; };
+        AC0000000000000B /* GhostedWidgets */ = { isa = PBXGroup; children = (AA00000000000010, AA00000000000011, AA00000000000012, AA00000000000013, AA00000000000014); name = GhostedWidgets; path = GhostedWidgets; sourceTree = "<group>"; };
         /* End PBXGroup section */
 
         /* Begin PBXNativeTarget section */
@@ -221,13 +252,24 @@
         4100000000000000 /* Ghosted */ = {
             isa = PBXNativeTarget;
             buildConfigurationList = 5100000000000000 /* Build configuration list for PBXNativeTarget "Ghosted" */;
-            buildPhases = ( 6100000000000000 /* Sources */, 6200000000000000 /* Resources */, 2200000000000000 /* Frameworks */, 6300000000000000 /* Embed Frameworks */ );
+            buildPhases = ( 6100000000000000 /* Sources */, 6200000000000000 /* Resources */, 2200000000000000 /* Frameworks */, 6300000000000000 /* Embed Frameworks */, AC0000000000000A /* Embed Foundation Extensions */ );
             buildRules = ();
-            dependencies = ( 7000000000000000 /* PBXTargetDependency */ );
+            dependencies = ( 7000000000000000 /* PBXTargetDependency */, AC00000000000008 /* PBXTargetDependency */ );
             name = Ghosted;
             productName = Ghosted;
             productReference = 1D00000000000000 /* Ghosted.app */;
             productType = "com.apple.product-type.application";
+        };
+        AC00000000000001 /* GhostedWidgets */ = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = AC00000000000005 /* Build configuration list for PBXNativeTarget "GhostedWidgets" */;
+            buildPhases = ( AC00000000000002 /* Sources */, AC00000000000003 /* Frameworks */, AC00000000000004 /* Resources */ );
+            buildRules = ();
+            dependencies = ( AC0000000000000C /* PBXTargetDependency */ );
+            name = GhostedWidgets;
+            productName = GhostedWidgets;
+            productReference = AA00000000000020 /* GhostedWidgets.appex */;
+            productType = "com.apple.product-type.app-extension";
         };
         /* End PBXNativeTarget section */
 
@@ -239,6 +281,7 @@
                 LastUpgradeCheck = 1520;
                 TargetAttributes = {
                     4100000000000000 = { CreatedOnToolsVersion = 15.0; };
+                    AC00000000000001 = { CreatedOnToolsVersion = 15.0; };
                     4000000000000000 = { CreatedOnToolsVersion = 15.0; };
                 };
             };
@@ -251,22 +294,28 @@
             productRefGroup = 3300000000000000 /* Root */;
             projectDirPath = "";
             projectRoot = "";
-            targets = (4000000000000000, 4100000000000000);
+            targets = (4000000000000000, 4100000000000000, AC00000000000001);
         };
         /* End PBXProject section */
 
         /* Begin PBXResourcesBuildPhase section */
         6200000000000000 /* Resources */ = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (0300000000000000, 0500000000000000, 9E00000000000005, 9E00000000000006, 9E00000000000007, 9E00000000000008, 9E00000000000040, 9E00000000000041, 9E00000000000046, 9E00000000000047); runOnlyForDeploymentPostprocessing = 0; };
+        AC00000000000004 /* Resources */ = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
         /* End PBXResourcesBuildPhase section */
 
         /* Begin PBXSourcesBuildPhase section */
-        6000000000000000 /* Sources */ = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (0700000000000000, 0800000000000000, 0900000000000000, 0A00000000000000, 0B00000000000000, 0C00000000000000, 2F00000000000003, 3C00000000000001, 3C00000000000002, 3C00000000000003, 3C00000000000004, 3C00000000000005, 3C00000000000030, 3C00000000000031, 3C00000000000006, 3C00000000000007, 3C00000000000008, 3C00000000000009, 3C00000000000020, 3C00000000000021, 3C00000000000023, 3C00000000000024, 9C00000000000001, 9C00000000000002, 9E00000000000001, 9E00000000000060, 3C00000000000028, 9E00000000000070, 9E00000000000080, 9C000000000000C0, 9C000000000000C1); runOnlyForDeploymentPostprocessing = 0; };
-        6100000000000000 /* Sources */ = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (0200000000000000, 0D00000000000000, 0F00000000000000, 1E00000000000000, 2A00000000000000, 2B00000000000000, 2C00000000000000, 2D00000000000000, 2F00000000000001, 2F00000000000002, 2F00000000000004, 9C00000000000010, 9C00000000000011, 9C00000000000012, 9C00000000000013, 9C00000000000014, 9C00000000000015, 9C00000000000016, 9C00000000000017, 9C00000000000018, 9C00000000000019, 9C0000000000001A, 9C0000000000001B, 9C0000000000001C, 9C0000000000001D, 9C0000000000001E, 9E00000000000002, 9E00000000000003, 9E00000000000004, 9E000000000000A0, 9E000000000000A1, 3C00000000000022, 3C00000000000025, 3C00000000000026, 3C00000000000027, 9E00000000000061, 9E00000000000071, 9C000000000000C2, 9C000000000000C3); runOnlyForDeploymentPostprocessing = 0; };
+        6000000000000000 /* Sources */ = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (0700000000000000, 0800000000000000, 0900000000000000, 0A00000000000000, 0B00000000000000, 0C00000000000000, 2F00000000000003, 3C00000000000001, 3C00000000000002, 3C00000000000003, 3C00000000000004, 3C00000000000005, 3C00000000000030, 3C00000000000031, 3C00000000000006, 3C00000000000007, 3C00000000000008, 3C00000000000009, 3C00000000000020, 3C00000000000021, 3C00000000000023, 3C00000000000024, 9C00000000000001, 9C00000000000002, 9E00000000000001, 9E00000000000060, 3C00000000000028, 9E00000000000070, 9E00000000000080, 9C000000000000C0, 9C000000000000C1, AB00000000000001, AB00000000000002, AB00000000000003); runOnlyForDeploymentPostprocessing = 0; };
+        6100000000000000 /* Sources */ = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (0200000000000000, 0D00000000000000, 0F00000000000000, 1E00000000000000, 2A00000000000000, 2B00000000000000, 2C00000000000000, 2D00000000000000, 2F00000000000001, 2F00000000000002, 2F00000000000004, 9C00000000000010, 9C00000000000011, 9C00000000000012, 9C00000000000013, 9C00000000000014, 9C00000000000015, 9C00000000000016, 9C00000000000017, 9C00000000000018, 9C00000000000019, 9C0000000000001A, 9C0000000000001B, 9C0000000000001C, 9C0000000000001D, 9C0000000000001E, 9E00000000000002, 9E00000000000003, 9E00000000000004, 9E000000000000A0, 9E000000000000A1, 3C00000000000022, 3C00000000000025, 3C00000000000026, 3C00000000000027, 9E00000000000061, 9E00000000000071, 9C000000000000C2, 9C000000000000C3, AB00000000000004); runOnlyForDeploymentPostprocessing = 0; };
+        AC00000000000002 /* Sources */ = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AB00000000000010, AB00000000000011, AB00000000000012, AB00000000000013); runOnlyForDeploymentPostprocessing = 0; };
         /* End PBXSourcesBuildPhase section */
 
         /* Begin PBXTargetDependency section */
         7000000000000000 /* PBXTargetDependency */ = { isa = PBXTargetDependency; target = 4000000000000000 /* GhostedCore */; targetProxy = 7100000000000000 /* PBXContainerItemProxy */; };
         7100000000000000 /* PBXContainerItemProxy */ = { isa = PBXContainerItemProxy; containerPortal = 8000000000000000 /* Project object */; proxyType = 1; remoteGlobalIDString = 4000000000000000; remoteInfo = GhostedCore; };
+        AC00000000000008 /* PBXTargetDependency */ = { isa = PBXTargetDependency; target = AC00000000000001 /* GhostedWidgets */; targetProxy = AC00000000000009 /* PBXContainerItemProxy */; };
+        AC00000000000009 /* PBXContainerItemProxy */ = { isa = PBXContainerItemProxy; containerPortal = 8000000000000000 /* Project object */; proxyType = 1; remoteGlobalIDString = AC00000000000001; remoteInfo = GhostedWidgets; };
+        AC0000000000000C /* PBXTargetDependency */ = { isa = PBXTargetDependency; target = 4000000000000000 /* GhostedCore */; targetProxy = AC0000000000000D /* PBXContainerItemProxy */; };
+        AC0000000000000D /* PBXContainerItemProxy */ = { isa = PBXContainerItemProxy; containerPortal = 8000000000000000 /* Project object */; proxyType = 1; remoteGlobalIDString = 4000000000000000; remoteInfo = GhostedCore; };
         /* End PBXTargetDependency section */
 
         /* Begin XCBuildConfiguration section */
@@ -396,6 +445,44 @@
             };
             name = Release;
         };
+        AC00000000000006 /* Debug */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                DEVELOPMENT_TEAM = "";
+                INFOPLIST_FILE = GhostedWidgets/Info.plist;
+                LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+                MARKETING_VERSION = 1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = "com.ssnn.Ghosted.GhostedWidgets";
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SDKROOT = iphoneos;
+                SKIP_INSTALL = YES;
+                SWIFT_EMIT_LOC_STRINGS = YES;
+                SWIFT_VERSION = 6.0;
+                TARGETED_DEVICE_FAMILY = 1;
+            };
+            name = Debug;
+        };
+        AC00000000000007 /* Release */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                DEVELOPMENT_TEAM = "";
+                INFOPLIST_FILE = GhostedWidgets/Info.plist;
+                LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+                MARKETING_VERSION = 1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = "com.ssnn.Ghosted.GhostedWidgets";
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SDKROOT = iphoneos;
+                SKIP_INSTALL = YES;
+                SWIFT_EMIT_LOC_STRINGS = YES;
+                SWIFT_VERSION = 6.0;
+                TARGETED_DEVICE_FAMILY = 1;
+            };
+            name = Release;
+        };
         /* End XCBuildConfiguration section */
 
         /* Begin XCConfigurationList section */
@@ -414,6 +501,12 @@
         5200000000000000 /* Build configuration list for PBXProject "Ghosted" */ = {
             isa = XCConfigurationList;
             buildConfigurations = (9000000000000000, 9100000000000000);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        AC00000000000005 /* Build configuration list for PBXNativeTarget "GhostedWidgets" */ = {
+            isa = XCConfigurationList;
+            buildConfigurations = (AC00000000000006, AC00000000000007);
             defaultConfigurationIsVisible = 0;
             defaultConfigurationName = Release;
         };
