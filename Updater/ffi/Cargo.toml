@@ -1,0 +1,22 @@
+[package]
+name = "ghosted-updater-ffi"
+version = "0.1.0"
+edition = "2024"
+description = "Signs the downloaded Ghosted IPA with an Apple ID and installs it on this iPhone over the loopback tunnel. C ABI for the Swift app."
+license = "MIT"
+
+[lib]
+name = "ghosted_updater_ffi"
+crate-type = ["staticlib", "lib"]
+
+[dependencies]
+isideload = { version = "0.6.4", default-features = false, features = ["install", "fs-storage", "tokio-mt"] }
+idevice = { version = "0.1.68", features = ["installation_proxy", "afc", "tcp"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+anyhow = "1"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

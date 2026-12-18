@@ -1,0 +1,4 @@
+module GhostedUpdaterFFI {
+    header "gu_ffi.h"
+    export *
+}
