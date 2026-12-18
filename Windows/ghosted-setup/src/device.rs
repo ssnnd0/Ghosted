@@ -145,40 +145,68 @@ pub async fn push_pairing(phone: &Phone, bundle_id: &str, record: &[u8]) -> Resu
     push_document(phone, bundle_id, PAIRING_FILE_NAME, record).await
 }
 
-/// Writes a file into the installed app's Documents folder (house arrest).
-pub async fn push_document(phone: &Phone, bundle_id: &str, name: &str, data: &[u8]) -> Result<()> {
+/// Where a file named `name` can end up in the app's Documents folder. The phone's AFC root differs
+/// between "VendDocuments" (some iOS versions root at Documents, others at the app container, where
+/// anything outside /Documents is "Permission denied") so each spelling is tried in turn.
+fn locations(name: &str) -> [(bool, String); 3] {
+    [
+        (false, format!("/Documents/{name}")),
+        (false, format!("/{name}")),
+        (true, format!("/Documents/{name}")),
+    ]
+}
+
+async fn open_afc(phone: &Phone, bundle_id: &str, container: bool) -> Result<idevice::afc::AfcClient> {
     let provider = phone.provider();
     let house = HouseArrestClient::connect(&provider)
         .await
         .map_err(|e| anyhow!("house_arrest unavailable: {e}"))?;
-    let mut afc = house.vend_documents(bundle_id).await.map_err(|e| {
+    let afc = if container { house.vend_container(bundle_id).await } else { house.vend_documents(bundle_id).await };
+    afc.map_err(|e| {
         anyhow!(
             "Couldn't open the Ghosted app's Documents folder ({e}).\n\
              On the iPhone: Settings > General > VPN & Device Management > trust your Apple ID, \
              then run this again."
         )
-    })?;
-    let path = format!("/{name}");
-    let mut file = afc
-        .open(path, AfcFopenMode::WrOnly)
-        .await
-        .map_err(|e| anyhow!("can't create {name}: {e}"))?;
-    file.write_entire(data).await.map_err(|e| anyhow!("{e}"))?;
-    file.close().await.map_err(|e| anyhow!("{e}"))?;
-    Ok(())
+    })
 }
 
-/// Reads back the file size so the wizard can confirm the push.
-pub async fn pairing_pushed(phone: &Phone, bundle_id: &str) -> Result<bool> {
-    let provider = phone.provider();
-    let house = HouseArrestClient::connect(&provider).await.map_err(|e| anyhow!("{e}"))?;
-    let mut afc = house.vend_documents(bundle_id).await.map_err(|e| anyhow!("{e}"))?;
-    let names = afc.list_dir("/").await.map_err(|e| anyhow!("{e}"))?;
-    if names.iter().any(|n| n == PAIRING_FILE_NAME) {
-        Ok(true)
-    } else if names.is_empty() {
-        bail!("Documents folder looked empty")
-    } else {
-        Ok(false)
+/// Writes a file into the installed app's Documents folder (house arrest).
+pub async fn push_document(phone: &Phone, bundle_id: &str, name: &str, data: &[u8]) -> Result<()> {
+    let mut errors: Vec<String> = Vec::new();
+    for (container, path) in locations(name) {
+        let attempt: Result<()> = async {
+            let mut afc = open_afc(phone, bundle_id, container).await?;
+            let mut file = afc
+                .open(path.clone(), AfcFopenMode::WrOnly)
+                .await
+                .map_err(|e| anyhow!("can't create {name}: {e}"))?;
+            file.write_entire(data).await.map_err(|e| anyhow!("{e}"))?;
+            file.close().await.map_err(|e| anyhow!("{e}"))?;
+            Ok(())
+        }
+        .await;
+        match attempt {
+            Ok(()) => return Ok(()),
+            Err(e) => errors.push(format!("{path} ({}): {e:#}", if container { "app container" } else { "Documents" })),
+        }
     }
+    Err(anyhow!("{}", errors.join("\n")))
+}
+
+/// Looks for the file where `push_document` could have put it, so the wizard can confirm the push.
+pub async fn pairing_pushed(phone: &Phone, bundle_id: &str) -> Result<bool> {
+    let mut seen_any = false;
+    for (container, path) in locations(PAIRING_FILE_NAME) {
+        let Ok(mut afc) = open_afc(phone, bundle_id, container).await else { continue };
+        let (dir, _) = path.rsplit_once('/').unwrap_or(("", ""));
+        let dir = if dir.is_empty() { "/" } else { dir };
+        if let Ok(names) = afc.list_dir(dir).await {
+            seen_any |= !names.is_empty();
+            if names.iter().any(|n| n == PAIRING_FILE_NAME) {
+                return Ok(true);
+            }
+        }
+    }
+    if seen_any { Ok(false) } else { bail!("Documents folder looked empty") }
 }
