@@ -141,15 +141,32 @@ impl App {
             s.running = true;
         }
         let _ = std::fs::create_dir_all(state::dir());
-        let _ = std::fs::write(state::dir().join("setup.log"), "");
+        io_mark_run();
         let io = Arc::new(GuiIo { shared: self.shared.clone(), ctx: self.ctx.clone() });
         let shared = self.shared.clone();
         let ctx = self.ctx.clone();
         std::thread::spawn(move || {
-            let outcome = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
-                Ok(rt) => rt.block_on(pipeline::run(io.clone(), only_pairing)).map_err(|e| format!("{e:#}")),
-                Err(e) => Err(e.to_string()),
-            };
+            // A panic must end the run visibly, not leave the window on "Working…" forever.
+            let work = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+                    Ok(rt) => rt.block_on(pipeline::run(io.clone(), only_pairing)).map_err(|e| format!("{e:#}")),
+                    Err(e) => Err(e.to_string()),
+                }
+            }));
+            let outcome = work.unwrap_or_else(|p| {
+                let what = p
+                    .downcast_ref::<&str>()
+                    .map(|s| s.to_string())
+                    .or_else(|| p.downcast_ref::<String>().cloned())
+                    .unwrap_or_default();
+                Err(format!("The app hit an internal error ({what}). The details log has more."))
+            });
+            // The step that was mid-flight never got to report; show it as failed.
+            for step in shared.lock().unwrap_or_else(|p| p.into_inner()).steps.iter_mut() {
+                if step.0 == StepStatus::Running {
+                    step.0 = StepStatus::Failed;
+                }
+            }
             if let Err(e) = &outcome {
                 io.say(&format!("Failed: {e}"));
             }
@@ -160,6 +177,13 @@ impl App {
             drop(s);
             ctx.request_repaint();
         });
+    }
+}
+
+/// Separates runs in the log file; the log is never truncated, so older runs stay readable.
+fn io_mark_run() {
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(state::dir().join("setup.log")) {
+        let _ = writeln!(f, "\n=== run {} ===", state::now());
     }
 }
 
