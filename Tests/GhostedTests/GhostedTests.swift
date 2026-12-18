@@ -594,6 +594,22 @@ struct MovementSimulatorTests {
         #expect(lastUpdate?.finished == true, "Simulator should finish the route")
     }
 
+    @Test("Lane wander stays on the road at high speed-ups")
+    func wanderStaysBoundedWhenSpedUp() {
+        for multiplier in [1.0, 5.0, 10.0, 25.0, 50.0] {
+            var profile = MovementProfile(stopsPerKm: 0)
+            profile.multiplier = multiplier
+            var sim = MovementSimulator(path: samplePath, profile: profile, seed: 11)
+            for _ in 0..<400 {
+                let u = sim.step(dt: multiplier)
+                // The road runs along longitude -74; wander must stay within metres of it.
+                let off = Geo.haversine(u.coordinate, Coordinate(latitude: u.coordinate.latitude, longitude: -74.0))
+                #expect(off < 12, "\(multiplier)x drifted \(off) m off the road")
+                if u.finished { break }
+            }
+        }
+    }
+
     @Test("Speed never exceeds cruise + reasonable noise")
     func speedBounded() {
         var profile = MovementProfile()

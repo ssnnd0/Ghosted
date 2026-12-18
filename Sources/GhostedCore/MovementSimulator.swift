@@ -134,8 +134,15 @@ public struct MovementSimulator: Sendable {
         }
 
         let (base, bearing) = path.sample(at: s, hint: &hint)
-        lateral += -theta * lateral * totalDt
-                 + profile.lateralNoiseSD * (2 * theta).squareRoot() * totalDt.squareRoot() * rng.gaussian()
+        // Same sub-steps as the speed above. One big Euler step diverges once theta * dt passes 2
+        // (a multiplier of 4x or more): the wander flips sign and grows each tick until it throws
+        // the position metres, then kilometres, then half way round the world.
+        for _ in 0..<steps {
+            lateral += -theta * lateral * dt
+                     + profile.lateralNoiseSD * (2 * theta).squareRoot() * dt.squareRoot() * rng.gaussian()
+        }
+        // Lane wander is a few metres at most, whatever the noise setting says.
+        lateral = max(-8, min(8, lateral))
         let wander = v < 0.3 ? 0.25 : 1.0
         let point = Geo.destination(from: base, bearing: bearing + 90, meters: lateral * wander)
 
