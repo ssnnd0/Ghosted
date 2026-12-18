@@ -17,7 +17,7 @@ use std::{
 use crate::{
     device,
     io::{Ask, Io, Mode, Reply, StepStatus},
-    pipeline, state,
+    pipeline, rename, state,
 };
 
 const BG: Color32 = Color32::from_rgb(0x0A, 0x0D, 0x13);
@@ -115,6 +115,7 @@ pub struct App {
     tab: Tab,
     apple_id: String,
     password: String,
+    app_name: String,
     code: String,
     show_details: bool,
 }
@@ -141,6 +142,7 @@ impl App {
             tab: Tab::Install,
             apple_id: state::load().apple_id.unwrap_or_default(),
             password: String::new(),
+            app_name: state::load().app_name.unwrap_or_default(),
             code: String::new(),
             show_details: false,
         }
@@ -523,6 +525,24 @@ impl eframe::App for App {
                             dot(ui, c);
                             ui.label(RichText::new(t).size(14.0));
                         });
+                    });
+                }
+
+                // Install-only: the Home Screen name
+                if self.tab == Tab::Install {
+                    card(ui, |ui| {
+                        ui.label(bold("Name under the icon", 15.0));
+                        ui.label(muted("iOS fixes the Home Screen name when an app is installed, so it is set here. Leave empty for Ghosted. Install again to apply a change."));
+                        let editable = !running && ask_kind.is_none();
+                        let resp = ui.add_enabled(
+                            editable,
+                            TextEdit::singleline(&mut self.app_name).hint_text("Ghosted").char_limit(rename::MAX_LEN).desired_width(f32::INFINITY),
+                        );
+                        if resp.changed() {
+                            let mut st = state::load();
+                            st.app_name = rename::clean(&self.app_name);
+                            state::save(&st);
+                        }
                     });
                 }
 

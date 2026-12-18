@@ -8,6 +8,7 @@ mod github;
 mod gui;
 mod io;
 mod pipeline;
+mod rename;
 mod sign;
 mod state;
 
