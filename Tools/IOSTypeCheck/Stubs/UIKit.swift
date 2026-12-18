@@ -22,6 +22,7 @@
 // `Selector` is declared locally because corelibs-Foundation has no Objective-C runtime on Linux.
 
 @_exported import Foundation
+import LinkPresentation
 @_exported import UniformTypeIdentifiers
 
 public struct Selector: Hashable, Sendable { public init() {} }
@@ -816,6 +817,17 @@ open class UIAlertController: UIViewController {
     open func addAction(_ action: UIAlertAction) {}
     open var textFields: [UITextField]? { nil }
     open func addTextField(configurationHandler: (@MainActor (UITextField) -> Void)? = nil) {}
+}
+
+open class UIActivity: NSObject {
+    public struct ActivityType: Hashable, Sendable { public init(_ rawValue: String) {} }
+}
+
+@MainActor public protocol UIActivityItemSource: NSObjectProtocol {
+    func activityViewControllerPlaceholderItem(_ activityViewController: UIActivityViewController) -> Any
+    func activityViewController(_ activityViewController: UIActivityViewController, itemForActivityType activityType: UIActivity.ActivityType?) -> Any?
+    func activityViewController(_ activityViewController: UIActivityViewController, dataTypeIdentifierForActivityType activityType: UIActivity.ActivityType?) -> String
+    func activityViewControllerLinkMetadata(_ activityViewController: UIActivityViewController) -> LPLinkMetadata?
 }
 
 open class UIActivityViewController: UIViewController {
