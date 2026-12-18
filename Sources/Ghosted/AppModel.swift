@@ -101,7 +101,9 @@ final class AppModel {
             guard let self else { return }
             // The real tracker must stop listening before the first simulated fix reaches it.
             self.real.setSimulating(position != nil)
-            self.status?.refresh()
+            // Only the on/off change matters to the status; route ticks fire this every second.
+            let simulating = position != nil
+            if simulating != self.wasSimulating { self.wasSimulating = simulating; self.status?.refresh() }
             self.notifyLocation()
         }
         real.onChange = { [weak self] in self?.notifyLocation() }
@@ -114,6 +116,7 @@ final class AppModel {
 
     /// Publishes run state and stability to the widget, Lock Screen and Dynamic Island.
     private(set) var status: StatusPublisher?
+    private var wasSimulating = false
 
     // MARK: Real and simulated position
 

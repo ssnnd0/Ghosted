@@ -55,7 +55,7 @@ final class StatusPublisher {
         let run = Self.run(phase: session.phase, manager: session.managerState,
                            simulating: session.simulatedPosition != nil)
         if run == .starting && lastRun == .off { tracker.reset() }
-        if run == .running, lastRun != .running, lastRun != .recovering { runningSince = now }
+        if run == .running, runningSince == nil { runningSince = now }
         if run == .off || run == .starting || run == .ready || run == .blocked { runningSince = nil }
         lastRun = run
 
