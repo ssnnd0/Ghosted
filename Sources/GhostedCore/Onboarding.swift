@@ -63,7 +63,7 @@ public enum OnboardingStep: Int, CaseIterable, Sendable {
         case .wireGuard:
             return ["Install WireGuard from the App Store.",
                     "Tap Share config below and open it in WireGuard to add the Ghosted tunnel.",
-                    "Stay connected to Wi-Fi (the loopback needs it), switch to WireGuard and turn the tunnel on, then come back here. Ghosted stays alive while you "
+                    "Stay connected to Wi-Fi (any network, internet or not), or set up the two Shortcuts in the README to connect on mobile data only. Switch to WireGuard and turn the tunnel on, then come back here. Ghosted stays alive while you "
                     + "switch."]
         case .background:
             return BackgroundLimits.lines

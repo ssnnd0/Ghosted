@@ -18,12 +18,13 @@ enum SpoofError: Error, LocalizedError, Equatable {
     case developerModeOff
     case ddiMountFailed(String)     // includes "BadBuildManifest"-style mismatches
     case tunnelDropped(String)
+    case cellularBlocksLoopback     // no Wi-Fi and mobile data on: iOS refuses its own services
     case backendNotLinked
 
     /// Terminal errors need the user to do something. Retrying them just burns battery.
     var isTerminal: Bool {
         switch self {
-        case .loopbackVPNDown, .tunnelDropped: return false
+        case .loopbackVPNDown, .tunnelDropped, .cellularBlocksLoopback: return false
         default: return true
         }
     }
@@ -42,6 +43,9 @@ enum SpoofError: Error, LocalizedError, Equatable {
             return "Couldn't set up the developer disk image: \(why) Ghosted downloads it by itself, so make sure " +
                    "you're online and tap Try again. If it keeps failing, restart the iPhone and try once more."
         case .tunnelDropped(let why): return "Developer tunnel dropped: \(why)"
+        case .cellularBlocksLoopback:
+            return "Wi-Fi is off and mobile data is on, so iOS refuses Ghosted's connection to the device. "
+                 + "Turn mobile data off (the \"\(CellularAssist.dataOffShortcut)\" shortcut does it), or join any Wi-Fi."
         case .backendNotLinked:
             return "This is the wrong build of Ghosted: it has no device backend, so it can never connect. "
                  + "Delete it and install \"Ghosted native build (latest)\" from the project's GitHub releases "
@@ -245,6 +249,9 @@ actor LocalSpoofingManager {
         /// What the loopback tunnel has carried so far; added to the "can't reach" error.
         var tunnelDiagnostics: (@Sendable () -> String)?
         var maxRecoveryAttempts = 6
+        /// When set, `start()` fails fast with `.cellularBlocksLoopback` instead of waiting out the
+        /// loopback timeout while Wi-Fi is off and mobile data is on.
+        var detectCellularBlock = false
     }
 
     let states: AsyncStream<State>
@@ -276,6 +283,9 @@ actor LocalSpoofingManager {
             try requireSupportedOS()
             state = .checkingNetwork
             try await backend.loadPairing(PairingStore.load())
+            if config.detectCellularBlock, CellularAssist.blocksLoopback(await networkSnapshot()) {
+                throw SpoofError.cellularBlocksLoopback
+            }
             try await waitForLoopback(timeout: 10)
 
             // Heartbeat first, and keep answering it while the rest comes up: the device drops other
@@ -473,6 +483,16 @@ actor LocalSpoofingManager {
         let wifi = await wifiState()
         throw SpoofError.loopbackVPNDown(
             "TCP to \(config.loopbackHost):\(config.loopbackProbePort) — \(lastProbe); \(tunnel); \(wifi)")
+    }
+
+    /// Which of Wi-Fi and cellular the phone has up right now.
+    private nonisolated func networkSnapshot() async -> CellularAssist.Network {
+        let monitor = NWPathMonitor()
+        monitor.start(queue: DispatchQueue(label: "ghosted.snapshot"))
+        try? await Task.sleep(for: .milliseconds(300))
+        let path = monitor.currentPath
+        monitor.cancel()
+        return .init(wifi: path.usesInterfaceType(.wifi), cellular: path.usesInterfaceType(.cellular))
     }
 
     /// Whether the phone is on Wi-Fi right now. The device's own services are only reachable through the

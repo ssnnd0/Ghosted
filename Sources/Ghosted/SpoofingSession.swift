@@ -6,6 +6,7 @@
 
 #if os(iOS)
 import Foundation
+import UIKit
 import GhostedCore
 
 /// Composition root for the on-device spoofing stack.
@@ -127,6 +128,8 @@ final class SpoofingSession {
         var config = LocalSpoofingManager.Config(ddiDirectory: ddiDirectory, prepareDiskImage: {
             try await DiskImageProvisioner.ensureInstalled(at: ddiDirectory)
         })
+
+        config.detectCellularBlock = Self.cellularAssistEnabled
 
         #if canImport(CryptoKit)
         let endpoint = LoopbackTunnelEndpoint()
@@ -372,6 +375,21 @@ final class SpoofingSession {
         connectCancelled = true
     }
 
+    /// Whether Ghosted may switch mobile data off through Shortcuts to connect with Wi-Fi off.
+    static let cellularAssistKey = "cellularAssistEnabled"
+    static var cellularAssistEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: cellularAssistKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: cellularAssistKey) }
+    }
+
+    /// Mobile data was switched off by the shortcut during this Connect, so it is switched back on after.
+    private var dataTurnedOff = false
+
+    private func runShortcut(_ name: String) {
+        guard let url = CellularAssist.runURL(name) else { return }
+        UIApplication.shared.open(url)
+    }
+
     /// Bring the device session up, then arm the background privileges.
     ///
     /// Keeps trying once a second until it connects. Errors that retrying cannot fix (no pairing
@@ -384,6 +402,8 @@ final class SpoofingSession {
         await manager.resetDiagnostics()
         connectAttempt = 0
         lastAttemptError = nil
+        dataTurnedOff = false
+        var blockedAttempts = 0
         while true {
             connectAttempt += 1
             phase = .starting
@@ -396,6 +416,7 @@ final class SpoofingSession {
 
                 lastAttemptError = nil
                 phase = .ready
+                if dataTurnedOff { dataTurnedOff = false; runShortcut(CellularAssist.dataOnShortcut) }
                 // A position retained from before a reconnect is held again.
                 if let held = simulatedPosition, streamer == nil { startHold(at: held) }
                 return
@@ -411,6 +432,18 @@ final class SpoofingSession {
                     }
                     phase = .failed(connectCancelled && !terminal ? "Stopped. Last error: \(message)" : message)
                     return
+                }
+                if case SpoofError.cellularBlocksLoopback = error {
+                    blockedAttempts += 1
+                    if blockedAttempts == 1 {
+                        dataTurnedOff = true
+                        runShortcut(CellularAssist.dataOffShortcut)
+                    } else if blockedAttempts > 20 {
+                        // The shortcut never ran or never switched data off: say how to set it up.
+                        dataTurnedOff = false
+                        phase = .failed(message + " " + CellularAssist.setupSteps.joined(separator: " "))
+                        return
+                    }
                 }
                 lastAttemptError = message
                 // Tell observers the attempt count and error changed; the phase itself stays `.starting`.
