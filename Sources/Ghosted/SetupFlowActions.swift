@@ -4,6 +4,7 @@
 
 #if os(iOS)
 import UIKit
+import LinkPresentation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -134,13 +135,20 @@ final class SetupFlowActions: NSObject, UIDocumentPickerDelegate {
             return
         }
         guard let presenter else { return }
-        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        // An item source with ready-made link metadata stops the share sheet fetching a preview of a
+        // ".conf" file it has no type for, which left the screen frozen on a spinner.
+        let sheet = UIActivityViewController(activityItems: [WireGuardConfigItem(url: url)],
+                                             applicationActivities: nil)
         // iPad presents share sheets as popovers and crashes without an anchor.
         sheet.popoverPresentationController?.sourceView = presenter.view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: presenter.view.bounds.midX,
                                                                  y: presenter.view.bounds.midY,
                                                                  width: 0, height: 0)
-        presenter.present(sheet, animated: true)
+        // The first-launch walkthrough is itself a modal; presenting from a controller that is already
+        // presenting something does nothing, so present from the top of the stack.
+        var top: UIViewController = presenter
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        top.present(sheet, animated: true)
     }
 
     /// Opens the WireGuard app's App Store page.
@@ -156,6 +164,34 @@ final class SetupFlowActions: NSObject, UIDocumentPickerDelegate {
         guard let presenter else { return }
         Modal.error(from: presenter, title: title,
                     message: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+    }
+}
+#endif
+
+
+#if os(iOS)
+/// The WireGuard config as a share-sheet item that names its own type and preview, so the sheet
+/// opens at once instead of inspecting the file.
+private final class WireGuardConfigItem: NSObject, UIActivityItemSource {
+    private let url: URL
+    init(url: URL) { self.url = url }
+
+    func activityViewControllerPlaceholderItem(_ activityViewController: UIActivityViewController) -> Any { url }
+
+    func activityViewController(_ activityViewController: UIActivityViewController,
+                                itemForActivityType activityType: UIActivity.ActivityType?) -> Any? { url }
+
+    func activityViewController(_ activityViewController: UIActivityViewController,
+                                dataTypeIdentifierForActivityType activityType: UIActivity.ActivityType?) -> String {
+        "public.data"
+    }
+
+    func activityViewControllerLinkMetadata(_ activityViewController: UIActivityViewController) -> LPLinkMetadata? {
+        let metadata = LPLinkMetadata()
+        metadata.title = "Ghosted WireGuard config"
+        metadata.originalURL = url
+        metadata.url = url
+        return metadata
     }
 }
 #endif

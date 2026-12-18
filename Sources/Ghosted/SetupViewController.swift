@@ -648,8 +648,10 @@ final class ConnectGuideViewController: UIViewController {
         stack.addArrangedSubview(tunnelLabel)
         stack.addArrangedSubview(Theme.button("Share WireGuard config", symbol: "square.and.arrow.up",
                                               kind: .tinted) { [weak self] in
-            try? self?.model.session.holdForTunnelSetup()
             self?.actions.shareWireGuardConfig()
+            // Arm background running after the sheet is up. Starting the audio engine and location
+            // updates takes a moment on the main thread and made the tap look frozen.
+            DispatchQueue.main.async { try? self?.model.session.holdForTunnelSetup() }
         })
 
         let phase = model.session.phase
