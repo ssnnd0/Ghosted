@@ -13,6 +13,8 @@ pub struct State {
     pub installed_at_unix: Option<u64>,
     pub installed_tag: Option<String>,
     pub bundle_id: Option<String>,
+    /// Home Screen name to install with; `None` keeps Ghosted's own.
+    pub app_name: Option<String>,
 }
 
 pub fn dir() -> PathBuf {
