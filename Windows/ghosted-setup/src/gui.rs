@@ -214,7 +214,7 @@ fn spawn_phone_watcher(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
             if !running {
                 let found = match rt.block_on(device::find_phone()) {
                     Ok(p) => Phone::Connected(p.device.udid.clone()),
-                    Err(e) if e.to_string().contains("Apple Mobile Device Service") => Phone::NoService,
+                    Err(e) if e.to_string().contains("USB service") => Phone::NoService,
                     Err(_) => Phone::NoPhone,
                 };
                 if let Ok(mut s) = shared.lock() {

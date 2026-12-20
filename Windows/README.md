@@ -17,7 +17,7 @@ Run it again whenever you like. It remembers when it last installed and re-signs
 - After the first install: Settings > General > VPN & Device Management > trust your Apple ID.
 
 ## Mac and Linux
-The same code builds for all three. **Mac**: nothing to install, since macOS already runs the USB service; download `mac-setup-latest` (universal, ad-hoc signed, not notarized: right-click, Open the first time). **Linux**: install and start `usbmuxd` (`sudo apt install usbmuxd`), download `linux-setup-latest`, and `chmod +x` it. The Mac and Linux builds are built by the "Build Mac and Linux setup apps" workflow and have not been run on real hardware.
+The same code builds for all three. **Mac**: nothing to install, since macOS already runs the USB service; download `mac-setup-latest` (universal, ad-hoc signed, not notarized: try to open it, then go to System Settings > Privacy & Security and click Open Anyway). **Linux**: install and start `usbmuxd` (`sudo apt install usbmuxd`), download `linux-setup-latest`, and extract it (`tar xzf ghosted-setup-linux.tar.gz`) before running `ghosted-setup-linux`. The Mac and Linux builds are built by the "Build Mac and Linux setup apps" workflow and have not been run on real hardware.
 
 ## Download
 Latest build: the `windows-setup-latest` release of this repo, or the `ghosted-setup-windows` artifact of the "Build Windows setup app" workflow.
