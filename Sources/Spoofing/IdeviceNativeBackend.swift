@@ -74,6 +74,8 @@ final class NativeSession: @unchecked Sendable {
     /// Ghosted Setup. When set, the tunnel comes from `tunnel_create_rppairing` instead of
     /// CoreDeviceProxy, and the classic lockdown services are not used at all.
     var remotePairing: Data?
+    /// Overrides `host` for the iOS 27 tunnel (the direct route's local forwarder).
+    var remoteHost: String?
     private static let remoteTunnelPort: UInt16 = 49152
 
     // Heartbeat connection (a separate lockdown connection, driven from its own thread).
@@ -304,8 +306,9 @@ final class NativeSession: @unchecked Sendable {
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
         address.sin_port = Self.remoteTunnelPort.bigEndian
-        guard inet_pton(AF_INET, host, &address.sin_addr) == 1 else {
-            throw NativeCallError(operation: "iOS 27 tunnel", code: -1, message: "\(host) is not an IPv4 address")
+        let tunnelHost = remoteHost ?? host
+        guard inet_pton(AF_INET, tunnelHost, &address.sin_addr) == 1 else {
+            throw NativeCallError(operation: "iOS 27 tunnel", code: -1, message: "\(tunnelHost) is not an IPv4 address")
         }
 
         // Same name Ghosted Setup presented when it made the file.
@@ -573,6 +576,11 @@ actor IdeviceNativeBackend: DeveloperServicesBackend {
             return
         }
         try await perform(.heartbeat, on: heartbeatExecutor) { try $0.openHeartbeat() }
+    }
+
+    func useRemoteHost(_ host: String?) async {
+        session?.remoteHost = host
+        if host == nil { remoteMode = false; session?.remotePairing = nil }
     }
 
     func enableRemotePairing(_ data: Data) async -> Bool {
