@@ -534,6 +534,18 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             onDirections: { [weak self] place in self?.directions(to: place.coordinate, label: place.name) },
             onTeleport: { [weak self] place in self?.go(.teleport, to: place.coordinate, label: place.name) }))
 
+        if !model.recents.items.isEmpty {
+            stack.addArrangedSubview(sectionHeader("Recent"))
+            for recent in model.recents.items.prefix(3) {
+                let row = infoRow(symbol: "clock.arrow.circlepath", tint: .secondaryLabel,
+                                  title: recent.name, detail: "Tap for directions")
+                row.accessibilityTraits = .button
+                row.addGestureRecognizer(ClosureTap { [weak self] in
+                    self?.directions(to: recent.coordinate, label: recent.name)
+                })
+                stack.addArrangedSubview(row)
+            }
+        }
         let nearby = model.places.nearest(to: map.region.center.ghosted, limit: 3)
         stack.addArrangedSubview(sectionHeader(nearby.isEmpty ? "Tip" : "Saved nearby"))
         if nearby.isEmpty {
@@ -1121,6 +1133,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         guard optionsGeneration == model.planningGeneration else {
             findRoutes()
             return
+        }
+        if let destination, let name = toField.text {
+            model.recordRecent(name: name, coordinate: destination)
         }
         driveTask?.cancel()
         driveTask = Task { [weak self] in
