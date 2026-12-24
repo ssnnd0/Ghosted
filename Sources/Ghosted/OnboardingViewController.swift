@@ -289,6 +289,14 @@ final class OnboardingViewController: UIViewController {
                                                     symbol: "folder.fill", kind: saved ? .tinted : .primary) { [weak self] in
                 self?.actions.pickPairingFolder()
             })
+            content.addArrangedSubview(Theme.button(actions.isPairingOnDevice ? "Cancel pairing" : "Pair on this iPhone, no computer (iOS 27)…",
+                                                    symbol: "iphone.gen3", kind: .tinted) { [weak self] in
+                guard let self else { return }
+                if self.actions.isPairingOnDevice { self.actions.cancelPairingOnThisPhone() } else { self.actions.pairOnThisPhone() }
+            })
+            if let pairing = actions.onDevicePairingStatus {
+                content.addArrangedSubview(status(pairing, good: pairing.hasPrefix("Paired")))
+            }
 
         case .wireGuard:
             content.addArrangedSubview(Theme.button("Get WireGuard from the App Store", symbol: "arrow.down.app.fill",

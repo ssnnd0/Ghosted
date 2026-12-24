@@ -309,7 +309,7 @@ final class NativeSession: @unchecked Sendable {
         }
 
         // Same name Ghosted Setup presented when it made the file.
-        let hostname = "Ghosted Setup"
+        let hostname = RemotePairingHost.hostName
         do {
             try withUnsafePointer(to: &address) { pointer in
                 try pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockAddress in
@@ -573,6 +573,12 @@ actor IdeviceNativeBackend: DeveloperServicesBackend {
             return
         }
         try await perform(.heartbeat, on: heartbeatExecutor) { try $0.openHeartbeat() }
+    }
+
+    func beginRemoteOnlySession() async {
+        await close()
+        remoteMode = false
+        session = NativeSession(host: host, pairing: Data())
     }
 
     func enableRemotePairing(_ data: Data) async -> Bool {

@@ -621,6 +621,14 @@ final class ConnectGuideViewController: UIViewController {
                                               kind: pairingSaved ? .tinted : .primary) { [weak self] in
             self?.actions.pickPairingFolder()
         })
+        stack.addArrangedSubview(Theme.button(actions.isPairingOnDevice ? "Cancel pairing" : "Pair on this iPhone, no computer (iOS 27)…",
+                                              symbol: "iphone.gen3", kind: .tinted) { [weak self] in
+            guard let self else { return }
+            if self.actions.isPairingOnDevice { self.actions.cancelPairingOnThisPhone() } else { self.actions.pairOnThisPhone() }
+        })
+        if let pairing = actions.onDevicePairingStatus {
+            stack.addArrangedSubview(Theme.label(pairing, .caption1, color: .secondaryLabel))
+        }
         let ddiMissing = actions.diskImageMissing
         stack.addArrangedSubview(Theme.label(ddiMissing.isEmpty ? "Disk image: all 3 files are on this iPhone."
                                                                 : "Disk image: \(3 - ddiMissing.count) of 3 files imported.",

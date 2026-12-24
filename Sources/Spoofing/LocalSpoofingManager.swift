@@ -79,10 +79,15 @@ protocol DeveloperServicesBackend: Sendable {
     /// whether the backend switched to that way; after a `true`, `openHeartbeat()` builds the
     /// tunnel. EXPERIMENTAL: never run against an iOS 27 phone.
     func enableRemotePairing(_ data: Data) async -> Bool
+
+    /// Starts a session with no classic pairing file, for a phone that paired with itself and has
+    /// only the iOS 27 remote-pairing file. Only `enableRemotePairing` and the tunnel work after it.
+    func beginRemoteOnlySession() async
 }
 
 extension DeveloperServicesBackend {
     func enableRemotePairing(_ data: Data) async -> Bool { false }
+    func beginRemoteOnlySession() async {}
 }
 
 // MARK: - Pairing storage (Keychain — a pairing record grants developer-level control of the device)
@@ -282,7 +287,15 @@ actor LocalSpoofingManager {
         do {
             try requireSupportedOS()
             state = .checkingNetwork
-            try await backend.loadPairing(PairingStore.load())
+            var remoteOnly = false
+            if let classic = try? PairingStore.load() {
+                try await backend.loadPairing(classic)
+            } else {
+                // No file from a computer: the phone may have paired with itself (iOS 27).
+                guard PairingStore.loadRemote() != nil else { throw SpoofError.pairingFileMissing }
+                await backend.beginRemoteOnlySession()
+                remoteOnly = true
+            }
             if config.detectCellularBlock, CellularAssist.blocksLoopback(await networkSnapshot()) {
                 throw SpoofError.cellularBlocksLoopback
             }
@@ -291,6 +304,11 @@ actor LocalSpoofingManager {
             // Heartbeat first, and keep answering it while the rest comes up: the device drops other
             // service connections from a network peer that is not beating.
             do {
+                if remoteOnly, let remote = PairingStore.loadRemote() {
+                    guard await backend.enableRemotePairing(remote) else {
+                        throw SpoofError.tunnelDropped("the device backend has no iOS 27 route")
+                    }
+                }
                 do { try await backend.openHeartbeat() } catch SpoofError.tunnelDropped(let why) {
                     // iOS 27 closes the classic connection. If Ghosted Setup left a remote-pairing
                     // file, switch the backend to the tunnel that uses it and go again.

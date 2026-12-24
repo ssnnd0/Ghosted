@@ -704,7 +704,7 @@ final class AppModel {
         } else if session.tunnelIsUp {
             overrides["loopback-vpn"] = .ready
         }
-        if (try? PairingStore.load()) != nil { overrides["pairing-file"] = .ready }
+        if (try? PairingStore.load()) != nil || PairingStore.loadRemote() != nil { overrides["pairing-file"] = .ready }
         if hasCameras { overrides["proximity-alerts"] = .ready }
         switch session.phase {
         case .ready: overrides["location-channel"] = .ready
