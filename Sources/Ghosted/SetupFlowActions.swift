@@ -9,6 +9,7 @@ import LinkPresentation
 import FoundationNetworking
 #endif
 import UniformTypeIdentifiers
+import UserNotifications
 import GhostedCore
 
 @MainActor
@@ -32,7 +33,7 @@ final class SetupFlowActions: NSObject, UIDocumentPickerDelegate {
     private(set) var diskImageStatus: String?
     var isDownloadingDiskImage: Bool { diskImageProgress != nil }
 
-    var pairingSaved: Bool { (try? PairingStore.load()) != nil }
+    var pairingSaved: Bool { (try? PairingStore.load()) != nil || PairingStore.loadRemote() != nil }
 
     /// Name of the chosen pairing folder, or nil if none was chosen.
     var pairingFolderName: String? { PairingFolder.displayName }
@@ -70,6 +71,67 @@ final class SetupFlowActions: NSObject, UIDocumentPickerDelegate {
 
     private struct ImportFailure: LocalizedError {
         let errorDescription: String?
+    }
+
+    // MARK: Pair on this iPhone (iOS 27, no computer)
+
+    private var onDevicePairing: OnDevicePairing?
+    /// What the pairing is waiting for, or its result. Nil when nothing was started.
+    private(set) var onDevicePairingStatus: String?
+    /// The code to type into Settings while pairing is waiting for it.
+    private(set) var onDevicePairingPIN: String?
+    var isPairingOnDevice: Bool { onDevicePairing != nil }
+
+    /// Pairs this iPhone with itself through Settings > Developer Mode. Ghosted must stay running
+    /// while the user is in Settings, so it holds its background privileges meanwhile, and the code
+    /// also arrives as a notification because Settings covers the screen.
+    func pairOnThisPhone() {
+        guard onDevicePairing == nil else { return }
+        let pairing = OnDevicePairing()
+        onDevicePairing = pairing
+        onDevicePairingPIN = nil
+        onDevicePairingStatus = "Starting…"
+        try? model.session.holdForTunnelSetup()
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        onChange?()
+        Task { [weak self] in
+            var failure: Error?
+            do {
+                try await pairing.run(onStatus: { text in
+                    Task { @MainActor in self?.onDevicePairingStatus = text; self?.onChange?() }
+                }, onPIN: { pin in
+                    Task { @MainActor in
+                        self?.onDevicePairingPIN = pin
+                        self?.onDevicePairingStatus = "Type \(pin) into Settings."
+                        self?.postPIN(pin)
+                        self?.onChange?()
+                    }
+                })
+            } catch { failure = error }
+            guard let self else { return }
+            self.onDevicePairing = nil
+            self.onDevicePairingPIN = nil
+            self.model.session.releaseTunnelHold()
+            if let failure, !(failure is CancellationError) {
+                let text = (failure as? LocalizedError)?.errorDescription ?? "\(failure)"
+                self.onDevicePairingStatus = "Pairing failed: \(text)"
+            }
+            self.onChange?()
+        }
+    }
+
+    func cancelPairingOnThisPhone() {
+        onDevicePairing?.cancel()
+    }
+
+    private func postPIN(_ pin: String) {
+        let content = UNMutableNotificationContent()
+        content.title = "Pairing code \(pin)"
+        content.body = "Type this code into Settings to finish pairing Ghosted."
+        content.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(
+            identifier: "ghosted.pairing.pin", content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)))
     }
 
     // MARK: Disk image
