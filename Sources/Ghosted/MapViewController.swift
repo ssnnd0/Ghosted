@@ -837,7 +837,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         let avoided = Set(fastest.hits.map(\.camera.id)).subtracting(option.hits.map(\.camera.id)).count
         var parts = [option.cameraCount == 0 ? "No mapped cameras" : Format.count(option.cameraCount, "camera") + " on route"]
         if avoided > 0 { parts.append("avoids \(avoided)") }
-        parts.append("\(Format.local(model.settings.avoidanceRadiusMeters)) buffer")
+        parts.append("\(Format.localPrecise(model.settings.avoidanceRadiusMeters)) buffer")
         var detail: String? = nil
         if let same = option.sameAs { detail = "Same route as \(same.title)." }
         else if option.cameraCount > 0 && option.kind == .lowExposure { detail = "No detour found that avoids them." }
@@ -1134,9 +1134,6 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             findRoutes()
             return
         }
-        if let destination, let name = toField.text {
-            model.recordRecent(name: name, coordinate: destination)
-        }
         driveTask?.cancel()
         driveTask = Task { [weak self] in
             guard let self else { return }
@@ -1164,6 +1161,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
                 self.show(.failed(message: reason, offerDemo: false, offerSetup: true))
                 return
             }
+            if let destination = self.destination, let name = self.toField.text {
+                self.model.recordRecent(name: name, coordinate: destination)
+            }
             session.drive(option: option, travel: self.mode.travel ?? .driving)
             self.presentDrive(option)
         }
@@ -1184,6 +1184,9 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         guard !model.session.isStreaming else {
             Toast.show("End the simulation first — it replaces your real location.", symbol: "exclamationmark.triangle.fill", tint: Theme.camera, in: view)
             return
+        }
+        if let destination, let name = toField.text {
+            model.recordRecent(name: name, coordinate: destination)
         }
         let nav = DriveViewController(model: model, option: option, mode: mode, source: .real)
         nav.onFinish = { [weak self] _ in self?.show(.options) }

@@ -45,8 +45,9 @@ final class ProximityAlertManager {
     private func fire(_ alert: Alert) {
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
         if speaks {
-            let rounded = max(50, Int((alert.distance / 50).rounded()) * 50)
-            synthesizer.speak(AVSpeechUtterance(string: "Camera ahead, \(rounded) meters"))
+            let imperial = Format.usesMilesPerHour(regionCode: Locale.current.region?.identifier)
+            synthesizer.speak(AVSpeechUtterance(
+                string: "Camera ahead, \(NavigationSpeech.distance(alert.distance, imperial: imperial))"))
         }
         onAlert?(alert)                                   // drive the on-screen banner from here
     }

@@ -463,5 +463,10 @@ extension Format {
 
     /// A distance in the user's units. Use this on screen; `Format.distance(_:)` stays metric.
     static func local(_ meters: Double) -> String { distance(meters, imperial: usesImperialUnits) }
+
+    /// A short radius for settings: whole metres, or whole feet, so each 25 m step shows.
+    static func localPrecise(_ meters: Double) -> String {
+        usesImperialUnits ? "\(Int((meters * 3.28084).rounded())) ft" : "\(Int(meters.rounded())) m"
+    }
 }
 #endif
