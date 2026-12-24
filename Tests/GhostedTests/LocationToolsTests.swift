@@ -181,3 +181,37 @@ struct JoystickReadingTests {
         #expect(Joystick.reading(dx: 1, dy: 1, radius: 0) == nil)
     }
 }
+
+@Suite("Speed formatting")
+struct SpeedFormatTests {
+    @Test func convertsToKmhAndMph() {
+        #expect(Format.speed(10, mph: false) == (36, "km/h"))
+        #expect(Format.speed(10, mph: true) == (22, "mph"))
+    }
+    @Test func invalidSpeedsReadAsZero() {
+        #expect(Format.speed(-1, mph: false).value == 0)
+        #expect(Format.speed(.nan, mph: true).value == 0)
+    }
+    @Test func mphRegions() {
+        #expect(Format.usesMilesPerHour(regionCode: "us"))
+        #expect(Format.usesMilesPerHour(regionCode: "GB"))
+        #expect(!Format.usesMilesPerHour(regionCode: "GE"))
+        #expect(!Format.usesMilesPerHour(regionCode: nil))
+    }
+}
+
+@Suite("Trip stats")
+struct TripStatsTests {
+    @Test func tracksTopAndAverageOfMovingSamples() {
+        var stats = TripStats()
+        [0, 10, 20, 0.1, .nan, -5].forEach { stats.record(speed: $0) }
+        #expect(stats.topSpeed == 20)
+        #expect(stats.averageSpeed == 15)
+        #expect(stats.hasData)
+    }
+    @Test func emptyTripHasNoData() {
+        let stats = TripStats()
+        #expect(stats.averageSpeed == 0)
+        #expect(!stats.hasData)
+    }
+}

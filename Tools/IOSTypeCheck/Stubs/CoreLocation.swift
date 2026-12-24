@@ -29,6 +29,7 @@ open class CLLocation: NSObject {
     open var horizontalAccuracy: CLLocationAccuracy { 0 }
     open var timestamp: Date { Date() }
     open var course: CLLocationDirection { -1 }
+    open var speed: CLLocationSpeed { -1 }
 }
 
 open class CLLocationManager: NSObject {
@@ -56,6 +57,7 @@ public protocol CLLocationManagerDelegate: NSObjectProtocol {
 public typealias CLLocationDegrees = Double
 public typealias CLLocationDistance = Double
 public typealias CLLocationDirection = Double
+public typealias CLLocationSpeed = Double
 
 public struct CLLocationCoordinate2D: Sendable {
     public var latitude: CLLocationDegrees

@@ -98,7 +98,10 @@ final class RealLocationTracker: NSObject, CLLocationManagerDelegate {
     private func ingest(_ incoming: RealFix) {
         guard !frozen, incoming.horizontalAccuracy >= 0 else { return }
         fix = incoming
-        if let data = try? JSONEncoder().encode(incoming) {
+        // Speed is only for the live display; the stored fix keeps just where and when.
+        var stored = incoming
+        stored.speed = nil
+        if let data = try? JSONEncoder().encode(stored) {
             UserDefaults.standard.set(data, forKey: Self.lastFixKey)
         }
         onChange?()
@@ -117,7 +120,8 @@ final class RealLocationTracker: NSObject, CLLocationManagerDelegate {
         let fix = RealFix(coordinate: Coordinate(latitude: last.coordinate.latitude,
                                                  longitude: last.coordinate.longitude),
                           horizontalAccuracy: last.horizontalAccuracy, timestamp: last.timestamp,
-                          course: last.course >= 0 ? last.course : nil)
+                          course: last.course >= 0 ? last.course : nil,
+                          speed: last.speed >= 0 ? last.speed : nil)
         Task { @MainActor [weak self] in
             self?.ingest(fix)
         }

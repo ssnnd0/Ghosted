@@ -13,7 +13,7 @@ fidelity. See that directory's README for the exact boundary.
 
 ## Build status
 
-- **[D]** `GhostedCore` has 157 tests (25 suites), counted statically. The last verified run (52 tests, all passing under Swift 6.3) predates the current suite; CI cannot currently run `swift build` (libxml2 on the runner), so the full 157 are unverified.
+- **[D]** `GhostedCore` has a large Swift Testing suite. Check CI for the current result instead of a count that goes stale.
 - **[V]** `Sources/Spoofing`, `Sources/Alerts` and the `#if os(iOS)` branch of
   `Sources/Ghosted` type-check clean under both `-swift-version 5` and `-swift-version 6`
   against the stub SDK. Not a build: no link, no codegen, no `@objc`.
@@ -201,7 +201,7 @@ did not catch this, because Xcode has all of it in one target. Both files are no
 
 ## Risk assessment
 - Program structure: **[D]** coherent; the core/app split is real and enforced by the target graph.
-- Core logic: **[D]** 157 tests counted statically; the last verified run was 52 tests, all passing. This is the one layer with real test coverage.
+- Core logic: **[D]** tests exist in `Tests/GhostedTests`; see CI for the current result. This is the one layer with real test coverage.
 - App shell: **[V]** single entry point, no duplicated `@main`, and type-checks clean in both language modes.
 - Native device integration: **[U]** abstraction present and now compiled into the app, but the FFI is unwritten and nothing is hardware-validated.
 - Overall: **compiles, tested, type-checked — and still not a working app.** The gap is entirely device-bound.
