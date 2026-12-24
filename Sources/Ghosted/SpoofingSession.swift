@@ -130,6 +130,7 @@ final class SpoofingSession {
         })
 
         config.detectCellularBlock = Self.cellularAssistEnabled
+        config.directLink = Self.directLinkEnabled
 
         #if canImport(CryptoKit)
         let endpoint = LoopbackTunnelEndpoint()
@@ -380,6 +381,13 @@ final class SpoofingSession {
     static var cellularAssistEnabled: Bool {
         get { UserDefaults.standard.object(forKey: cellularAssistKey) as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: cellularAssistKey) }
+    }
+
+    /// Whether Ghosted tries the VPN-free route first (iOS 26.4+, needs the remote-pairing file).
+    static let directLinkKey = "directLinkEnabled"
+    static var directLinkEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: directLinkKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: directLinkKey) }
     }
 
     /// Mobile data was switched off by the shortcut during this Connect, so it is switched back on after.

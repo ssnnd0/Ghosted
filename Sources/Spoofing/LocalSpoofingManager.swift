@@ -79,10 +79,15 @@ protocol DeveloperServicesBackend: Sendable {
     /// whether the backend switched to that way; after a `true`, `openHeartbeat()` builds the
     /// tunnel. EXPERIMENTAL: never run against an iOS 27 phone.
     func enableRemotePairing(_ data: Data) async -> Bool
+
+    /// Where the iOS 27 tunnel connects. `nil` goes back to the loopback VPN's address. The direct
+    /// route points it at the local forwarder (127.0.0.1) instead.
+    func useRemoteHost(_ host: String?) async
 }
 
 extension DeveloperServicesBackend {
     func enableRemotePairing(_ data: Data) async -> Bool { false }
+    func useRemoteHost(_ host: String?) async {}
 }
 
 // MARK: - Pairing storage (Keychain — a pairing record grants developer-level control of the device)
@@ -252,6 +257,8 @@ actor LocalSpoofingManager {
         /// When set, `start()` fails fast with `.cellularBlocksLoopback` instead of waiting out the
         /// loopback timeout while Wi-Fi is off and mobile data is on.
         var detectCellularBlock = false
+        /// Try the VPN-free route first (iOS 26.4+ with a remote-pairing file and a local interface).
+        var directLink = false
     }
 
     let states: AsyncStream<State>
@@ -262,6 +269,11 @@ actor LocalSpoofingManager {
     private var state: State = .idle { didSet { stateSink.yield(state) } }
     private var heartbeat: Task<Void, Never>?
     private var pathMonitor: NWPathMonitor?
+    private let forwarder = LocalInterfaceForwarder()
+    /// True while this session runs over the direct route instead of the loopback VPN.
+    private var directActive = false
+    /// Why the direct route was not used or failed, added to later errors.
+    private var directNote = ""
     private var recoveryTask: Task<Void, Error>?
     private var lastPushed: Coordinate?
     /// What a plain connection to lockdownd did, measured once per session and added to connection errors.
@@ -283,6 +295,10 @@ actor LocalSpoofingManager {
             try requireSupportedOS()
             state = .checkingNetwork
             try await backend.loadPairing(PairingStore.load())
+            directActive = false
+            directNote = ""
+            if config.directLink { directActive = await tryDirectRoute() }
+            if !directActive {
             if config.detectCellularBlock, CellularAssist.blocksLoopback(await networkSnapshot()) {
                 throw SpoofError.cellularBlocksLoopback
             }
@@ -308,7 +324,9 @@ actor LocalSpoofingManager {
                 // Other errors (a rejected pairing file, say) keep their own, more specific message.
                 let probe = await rawProbeSummary()
                 throw SpoofError.tunnelDropped(
-                    "\(why) [\(config.tunnelDiagnostics?() ?? "no tunnel info")] [plain probe: \(probe)]")
+                    "\(why) [\(config.tunnelDiagnostics?() ?? "no tunnel info")] [plain probe: \(probe)]"
+                    + (directNote.isEmpty ? "" : " [direct route: \(directNote)]"))
+            }
             }
             beginHeartbeat()
 
@@ -343,6 +361,7 @@ actor LocalSpoofingManager {
     ///   simulated position until it is reconnected or restarted.
     @discardableResult
     func stop() async -> Bool {
+        forwarder.stop(); directActive = false
         heartbeat?.cancel(); heartbeat = nil
         pathMonitor?.cancel(); pathMonitor = nil
         var cleared = true
@@ -387,7 +406,7 @@ actor LocalSpoofingManager {
         for attempt in 1...config.maxRecoveryAttempts {
             state = .recovering(attempt: attempt)
             do {
-                try await waitForLoopback(timeout: 5)
+                if directActive { try await refreshDirectRoute() } else { try await waitForLoopback(timeout: 5) }
                 try await backend.openHeartbeat()
                 try await backend.openLocationChannel()
                 if let c = lastPushed { try await backend.setLocation(lat: c.latitude, lon: c.longitude) }
@@ -437,8 +456,50 @@ actor LocalSpoofingManager {
 
     private func networkChanged() async {
         guard state == .ready else { return }
+        // The direct route has no VPN address to probe; a changed interface surfaces as a tunnel drop.
+        if directActive { return }
         let reachable = await probeLoopback(timeout: 2).reached
         if !reachable { try? await recover() }
+    }
+
+    // MARK: Direct route
+
+    /// Opens the iOS 27 tunnel through the local forwarder, with no VPN app. Returns false (and
+    /// leaves `directNote` saying why) when it cannot, so the caller falls back to the VPN route.
+    private func tryDirectRoute() async -> Bool {
+        guard let remote = PairingStore.loadRemote() else {
+            directNote = "no rp_pairing.plist on this iPhone"
+            return false
+        }
+        guard let via = DirectLink.pick(from: LocalInterfaceForwarder.interfaces()) else {
+            directNote = DirectLink.noInterfaceAdvice
+            return false
+        }
+        do {
+            try forwarder.start(via: via, port: DirectLink.tunnelPort)
+            await backend.useRemoteHost("127.0.0.1")
+            guard await backend.enableRemotePairing(remote) else {
+                throw SpoofError.tunnelDropped("the device backend has no iOS 27 route")
+            }
+            try await backend.openHeartbeat()
+            return true
+        } catch {
+            let detail = forwarder.diagnostics
+            directNote = ((error as? LocalizedError)?.errorDescription ?? "\(error)")
+                + (detail.isEmpty ? "" : " (\(detail))")
+            forwarder.stop()
+            await backend.close()
+            await backend.useRemoteHost(nil)
+            return false
+        }
+    }
+
+    /// Before a repair on the direct route: make sure an interface still exists and the forwarder runs.
+    private func refreshDirectRoute() async throws {
+        guard let via = DirectLink.pick(from: LocalInterfaceForwarder.interfaces()) else {
+            throw SpoofError.tunnelDropped(DirectLink.noInterfaceAdvice)
+        }
+        try forwarder.start(via: via, port: DirectLink.tunnelPort)
     }
 
     // MARK: Helpers
