@@ -825,7 +825,6 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         let avoided = Set(fastest.hits.map(\.camera.id)).subtracting(option.hits.map(\.camera.id)).count
         var parts = [option.cameraCount == 0 ? "No mapped cameras" : Format.count(option.cameraCount, "camera") + " on route"]
         if avoided > 0 { parts.append("avoids \(avoided)") }
-        if option.kind != .fastest, let cost = option.timeCostText(versus: fastest) { parts.append(cost) }
         parts.append("\(Int(model.settings.avoidanceRadiusMeters)) m buffer")
         var detail: String? = nil
         if let same = option.sameAs { detail = "Same route as \(same.title)." }

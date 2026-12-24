@@ -76,18 +76,4 @@ struct RouteComparisonTests {
     @Test func emptyInputGivesNothing() {
         #expect(RouteComparison.options(alternatives: [], avoided: nil, analyzer: nil, anchors: []).isEmpty)
     }
-
-    @Test func timeCostTextRoundsAndHidesTinyDifferences() {
-        func route(_ seconds: Double) -> ScoredRoute {
-            ScoredRoute(kind: .fastest,
-                        candidate: RouteCandidate(polyline: [origin, destination], distanceMeters: 1000,
-                                                  durationSeconds: seconds),
-                        hits: [])
-        }
-        #expect(route(100 + 240).timeCostText(versus: route(100)) == "+4 min")
-        #expect(route(130).timeCostText(versus: route(100)) == nil)
-        #expect(route(100).timeCostText(versus: route(200)) == nil)
-        #expect(route(100 + 3600).timeCostText(versus: route(100)) == "+1 h")
-        #expect(route(100 + 5400).timeCostText(versus: route(100)) == "+1 h 30 min")
-    }
 }
