@@ -120,7 +120,7 @@ final class OnDevicePairing: NSObject, NetServiceDelegate, @unchecked Sendable {
         address.sin6_addr = in6addr_any
         let bound = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
             bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in6>.size)) } }
-        guard bound == 0, listen(fd, 1) == 0 else {
+        guard bound == 0, Darwin.listen(fd, 1) == 0 else {
             let why = String(cString: strerror(errno)); close(fd)
             throw OnDevicePairingError.failed("listen: \(why)")
         }
