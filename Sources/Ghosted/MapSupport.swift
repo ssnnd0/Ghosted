@@ -455,8 +455,6 @@ enum PlaceFilter: String, CaseIterable {
     }
 }
 
-#endif
-
 // MARK: - Units
 
 extension Format {
@@ -466,3 +464,4 @@ extension Format {
     /// A distance in the user's units. Use this on screen; `Format.distance(_:)` stays metric.
     static func local(_ meters: Double) -> String { distance(meters, imperial: usesImperialUnits) }
 }
+#endif
