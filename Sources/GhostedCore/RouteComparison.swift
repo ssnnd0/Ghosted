@@ -39,6 +39,16 @@ public struct ScoredRoute: Sendable {
     public var cameraCount: Int { hits.count }
     public var durationSeconds: Double { candidate.durationSeconds }
     public var distanceMeters: Double { candidate.distanceMeters }
+
+    /// How much longer this route takes than `other`, as short text such as "+4 min", or nil when
+    /// the difference is under a minute (not worth showing) or this route is not slower.
+    public func timeCostText(versus other: ScoredRoute) -> String? {
+        let minutes = Int(((durationSeconds - other.durationSeconds) / 60).rounded())
+        guard minutes >= 1 else { return nil }
+        if minutes < 60 { return "+\(minutes) min" }
+        let h = minutes / 60, m = minutes % 60
+        return m == 0 ? "+\(h) h" : "+\(h) h \(m) min"
+    }
 }
 
 /// Builds the Fastest / Balanced / Private comparison from provider alternatives and an optional
