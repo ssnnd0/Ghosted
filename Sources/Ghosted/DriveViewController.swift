@@ -433,7 +433,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     }
 
     private func apply(_ update: MovementUpdate) {
-        showSpeed(update.speed)
+        showSpeed(paused ? 0 : update.speed)
         along = max(0, total - update.distanceRemaining)
         car.coordinate = update.coordinate.cl
         car.heading = update.bearing
@@ -454,6 +454,8 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     }
 
     private func handleReal(_ coordinate: Coordinate) {
+        // Speed follows every fix, even ones too close to the last to move the map.
+        showSpeed(model.real.fix?.speed)
         var heading = 0.0
         if let last = lastReal, Geo.haversine(last, coordinate) > 4 {
             heading = Geo.bearing(last, coordinate)
@@ -463,7 +465,6 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
             heading = Geo.bearing(option.candidate.polyline[0], option.candidate.polyline[1])
         }
         lastReal = coordinate
-        showSpeed(model.real.fix?.speed)
         car.coordinate = coordinate.cl
         car.heading = model.real.fix?.course ?? heading
         follow(coordinate, heading: car.heading ?? heading, animated: !firstFix)
@@ -637,6 +638,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
 
     private func driveEnded(_ ending: RouteStreamer.Ending) {
         ended = true
+        showSpeed(0)
         pauseButton.isEnabled = false
         speedButton.isEnabled = false
         switch ending {
