@@ -24,6 +24,8 @@ final class AppModel {
     let session: SpoofingSession
     private(set) var settings: AppSettings
     private(set) var places: LocationBook
+    /// Destinations used recently, offered again on the home sheet.
+    private(set) var recents: RecentPlaces
     /// Saved paths (favourite routes), one JSON file each in Documents.
     let paths = RouteLibrary.documentsDefault()
     let real = RealLocationTracker()
@@ -46,6 +48,7 @@ final class AppModel {
 
     private static let settingsKey = "GhostedSettings"
     private static let placesKey = "GhostedPlaces"
+    private static let recentsKey = "GhostedRecentPlaces"
     private static let lastOriginKey = "GhostedLastOrigin"
     private static let satelliteKey = "GhostedSatelliteMap"
     private static let trafficKey = "GhostedShowsTraffic"
@@ -76,6 +79,7 @@ final class AppModel {
         loaded.normalize()
         settings = loaded
         places = defaults.data(forKey: Self.placesKey).map(LocationBook.decodeOrEmpty) ?? LocationBook()
+        recents = defaults.data(forKey: Self.recentsKey).map(RecentPlaces.decodeOrEmpty) ?? RecentPlaces()
         schedule = defaults.data(forKey: Self.scheduleKey).map(TripSchedule.decodeOrEmpty) ?? TripSchedule()
 
         // A missing cameras.geojson must not stop the app; avoidance and alerts go inert.
@@ -397,6 +401,23 @@ final class AppModel {
         place.kind = kind
         places.upsert(place)
         persistPlaces()
+    }
+
+    func recordRecent(name: String, coordinate: Coordinate) {
+        recents.record(name: name, coordinate: coordinate)
+        persistRecents()
+    }
+
+    func clearRecents() {
+        recents.clear()
+        persistRecents()
+    }
+
+    private func persistRecents() {
+        if let data = try? JSONEncoder().encode(recents) {
+            UserDefaults.standard.set(data, forKey: Self.recentsKey)
+        }
+        placesObservers.values.forEach { $0() }
     }
 
     private func persistPlaces() {

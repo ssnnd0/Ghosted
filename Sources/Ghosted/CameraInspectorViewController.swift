@@ -176,7 +176,7 @@ final class CameraInspectorViewController: UIViewController {
         case .onRoute(let passes, let kind):
             return infoRow(symbol: "video.fill", tint: Theme.camera,
                            title: "On the \(kind.title) route",
-                           detail: "Passes \(Format.distance(passes)) on this route.")
+                           detail: "Passes \(Format.local(passes)) on this route.")
         case .avoided(let kind):
             return infoRow(symbol: "video.slash", tint: .systemGreen,
                            title: "Avoided by the \(kind.title) route",

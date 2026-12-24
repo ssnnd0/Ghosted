@@ -57,7 +57,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
             ("magnifyingglass", "Place search",
              "Typed place names go to Apple's search. Coordinates and saved places don't."),
             ("internaldrive", "Stored on this iPhone",
-             "Camera data, saved places and settings stay on the device."),
+             "Camera data, saved places, recent destinations and settings stay on the device."),
             ("location.slash", "Real location",
              "Ending a drive clears the simulated position so other apps see real GPS again."),
         ]
@@ -141,7 +141,7 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         case .avoidance: return AvoidRow.allCases.count
         case .driving: return DrivingRow.allCases.count
         case .appIcon: return 2
-        case .privacy: return privacyLines.count
+        case .privacy: return privacyLines.count + 1   // +1: clear recent destinations
         case .about: return AboutRow.allCases.count
         case .none: return 0
         }
@@ -205,6 +205,13 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
                 content.image = Tile.image("app.badge.fill", Theme.route)
             }
             cell.accessoryType = .disclosureIndicator
+            cell.selectionStyle = .default
+            cell.accessibilityTraits = .button
+        case .privacy where indexPath.row == privacyLines.count:
+            content.text = "Clear recent destinations"
+            content.secondaryText = model.recents.items.isEmpty
+                ? "Nothing to clear" : Format.count(model.recents.items.count, "place") + " remembered on this iPhone"
+            content.image = Tile.image("clock.arrow.circlepath", .systemGray)
             cell.selectionStyle = .default
             cell.accessibilityTraits = .button
         case .privacy:
@@ -338,10 +345,10 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
             }
         case .buffer:
             content.text = "Camera buffer"
-            content.secondaryText = "\(Int(settings.avoidanceRadiusMeters)) m around each camera"
+            content.secondaryText = "\(Format.localPrecise(settings.avoidanceRadiusMeters)) around each camera"
             content.image = Tile.image("circle.dashed", Theme.camera)
             cell.accessoryView = stepper(value: settings.avoidanceRadiusMeters, label: "Camera buffer", cell: cell,
-                                         subtitle: { "\(Int($0)) m around each camera" }) { [weak self] v in
+                                         subtitle: { "\(Format.localPrecise($0)) around each camera" }) { [weak self] v in
                 self?.model.update { $0.avoidanceRadiusMeters = v }
             }
         case .none:
@@ -355,10 +362,10 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         switch row {
         case .alertDistance:
             content.text = "Alert distance"
-            content.secondaryText = "Warn \(Int(settings.alertRadiusMeters)) m before a camera"
+            content.secondaryText = "Warn \(Format.localPrecise(settings.alertRadiusMeters)) before a camera"
             content.image = Tile.image("bell.badge.fill", .systemRed)
             cell.accessoryView = stepper(value: settings.alertRadiusMeters, label: "Alert distance", cell: cell,
-                                         subtitle: { "Warn \(Int($0)) m before a camera" }) { [weak self] v in
+                                         subtitle: { "Warn \(Format.localPrecise($0)) before a camera" }) { [weak self] v in
                 self?.model.update { $0.alertRadiusMeters = v }
             }
         case .voice:
@@ -469,6 +476,11 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
             tableView.reloadSections(IndexSet(integer: Section.requirements.rawValue), with: .automatic)
         case .driving where indexPath.row == DrivingRow.car.rawValue:
             navigationController?.pushViewController(CarPickerViewController(model: model), animated: true)
+        case .privacy where indexPath.row == privacyLines.count:
+            model.clearRecents()
+            Haptics.tap()
+            Toast.show("Recent destinations cleared", symbol: "checkmark.circle.fill", in: view)
+            reload()
         case .appIcon where indexPath.row == 0:
             promptAppName()
         case .appIcon:

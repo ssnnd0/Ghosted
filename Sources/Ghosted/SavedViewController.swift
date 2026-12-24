@@ -151,6 +151,36 @@ final class SavedViewController: UITableViewController, UIDocumentPickerDelegate
         }
     }
 
+    // MARK: Swipe to delete
+
+    override func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
+        switch Section(rawValue: indexPath.section) {
+        case .pins: return indexPath.row < pins.count
+        case .scheduled: return indexPath.row < trips.count
+        default: return indexPath.row < paths.count   // not the import row
+        }
+    }
+
+    override func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle,
+                            forRowAt indexPath: IndexPath) {
+        guard editingStyle == .delete, self.tableView(tableView, canEditRowAt: indexPath) else { return }
+        switch Section(rawValue: indexPath.section) {
+        case .pins:
+            model.deletePlace(id: pins[indexPath.row].id)
+        case .scheduled:
+            model.cancelTrip(id: trips[indexPath.row].id)
+        default:
+            do {
+                try model.deletePath(named: paths[indexPath.row].name)
+            } catch {
+                showError("Couldn't delete the path", error)
+                return
+            }
+            reload()
+        }
+        Haptics.tap()
+    }
+
     // MARK: Menus
 
     private func presentPinMenu(_ pin: SavedLocation) {

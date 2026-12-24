@@ -351,6 +351,17 @@ public enum Format {
         return String(format: "%.1f km", meters / 1000)
     }
 
+    /// Distance for people who think in feet and miles: feet under a tenth of a mile
+    /// (rounded to 10), otherwise miles with one decimal below ten and none above.
+    public static func distance(_ meters: Double, imperial: Bool) -> String {
+        guard imperial else { return distance(meters) }
+        guard meters.isFinite else { return "—" }
+        let feet = meters * 3.28084
+        if abs(feet) < 528 { return "\(Int((feet / 10).rounded()) * 10) ft" }
+        let miles = meters / 1609.344
+        return miles < 10 ? String(format: "%.1f mi", miles) : "\(Int(miles.rounded())) mi"
+    }
+
     /// Duration as `1 h 05 min` / `12 min` / `45 s`, so a long drive does not read as "80 min".
     public static func duration(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "—" }
