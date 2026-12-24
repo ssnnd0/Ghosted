@@ -214,7 +214,7 @@ fn spawn_phone_watcher(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
             if !running {
                 let found = match rt.block_on(device::find_phone()) {
                     Ok(p) => Phone::Connected(p.device.udid.clone()),
-                    Err(e) if e.to_string().contains("Apple Mobile Device Service") => Phone::NoService,
+                    Err(e) if e.to_string().contains("USB service") => Phone::NoService,
                     Err(_) => Phone::NoPhone,
                 };
                 if let Ok(mut s) = shared.lock() {
@@ -229,19 +229,64 @@ fn spawn_phone_watcher(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
     });
 }
 
-/// Segoe UI is on every Windows PC and looks native; egui's built-in font is the fallback.
+/// The system UI font looks native: Segoe UI on Windows, Arial on macOS, DejaVu Sans on Linux.
+/// egui's built-in font is the fallback when none of them can be read.
+#[cfg(windows)]
+const PLATFORM: &str = "Windows";
+#[cfg(target_os = "macos")]
+const PLATFORM: &str = "Mac";
+#[cfg(not(any(windows, target_os = "macos")))]
+const PLATFORM: &str = "Linux";
+
+#[cfg(windows)]
+const OPEN_CMD: &str = "explorer";
+#[cfg(target_os = "macos")]
+const OPEN_CMD: &str = "open";
+#[cfg(not(any(windows, target_os = "macos")))]
+const OPEN_CMD: &str = "xdg-open";
+
+#[cfg(windows)]
+const NO_SERVICE_HINT: &str = "Install iTunes or Apple Devices from the Microsoft Store, open it once, then come back.";
+#[cfg(target_os = "macos")]
+const NO_SERVICE_HINT: &str = "The Mac's USB service isn't answering. Unplug and replug the iPhone, then come back.";
+#[cfg(not(any(windows, target_os = "macos")))]
+const NO_SERVICE_HINT: &str = "Install usbmuxd (sudo apt install usbmuxd, or your distro's package), start it, then come back.";
+
 fn fonts(ctx: &egui::Context) {
+    #[cfg(windows)]
+    const REGULAR: &[&str] = &[r"C:\Windows\Fonts\segoeui.ttf"];
+    #[cfg(windows)]
+    const BOLD: &[&str] = &[r"C:\Windows\Fonts\segoeuib.ttf"];
+    #[cfg(target_os = "macos")]
+    const REGULAR: &[&str] = &["/System/Library/Fonts/Supplemental/Arial.ttf", "/Library/Fonts/Arial.ttf"];
+    #[cfg(target_os = "macos")]
+    const BOLD: &[&str] = &["/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/Library/Fonts/Arial Bold.ttf"];
+    #[cfg(not(any(windows, target_os = "macos")))]
+    const REGULAR: &[&str] = &[
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+    ];
+    #[cfg(not(any(windows, target_os = "macos")))]
+    const BOLD: &[&str] = &[
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+    ];
+    let first = |paths: &[&str]| paths.iter().find_map(|p| std::fs::read(p).ok());
+
     let mut defs = egui::FontDefinitions::default();
-    let dir = std::path::Path::new(r"C:\Windows\Fonts");
-    if let Ok(bytes) = std::fs::read(dir.join("segoeui.ttf")) {
-        defs.font_data.insert("segoe".into(), Arc::new(egui::FontData::from_owned(bytes)));
+    if let Some(bytes) = first(REGULAR) {
+        defs.font_data.insert("system".into(), Arc::new(egui::FontData::from_owned(bytes)));
         if let Some(f) = defs.families.get_mut(&FontFamily::Proportional) {
-            f.insert(0, "segoe".into());
+            f.insert(0, "system".into());
         }
     }
-    if let Ok(bytes) = std::fs::read(dir.join("segoeuib.ttf")) {
-        defs.font_data.insert("segoe-bold".into(), Arc::new(egui::FontData::from_owned(bytes)));
-        defs.families.insert(FontFamily::Name("bold".into()), vec!["segoe-bold".into()]);
+    if let Some(bytes) = first(BOLD) {
+        defs.font_data.insert("system-bold".into(), Arc::new(egui::FontData::from_owned(bytes)));
+        defs.families.insert(FontFamily::Name("bold".into()), vec!["system-bold".into()]);
         HAVE_BOLD.store(true, Ordering::Relaxed);
     }
     ctx.set_fonts(defs);
@@ -465,7 +510,7 @@ impl eframe::App for App {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         ui.label(bold("Ghosted", 24.0));
-                        ui.label(muted("Setup for Windows"));
+                        ui.label(muted(format!("Setup for {PLATFORM}")));
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let (c, t) = match &phone {
@@ -483,7 +528,7 @@ impl eframe::App for App {
                         ui.label(muted("Plug in your iPhone, unlock it, and tap Trust This Computer."));
                     }
                     Phone::NoService => {
-                        ui.label(muted("Install iTunes or Apple Devices from the Microsoft Store, open it once, then come back."));
+                        ui.label(muted(NO_SERVICE_HINT));
                     }
                     _ => {}
                 }
@@ -492,7 +537,7 @@ impl eframe::App for App {
 
                 ui.label(muted(match self.tab {
                     Tab::Install => "Downloads the latest Ghosted, signs it with your Apple ID, and installs it over USB.",
-                    Tab::Pairing => "Ghosted needs a pairing file from this PC to talk to your iPhone. Send it straight to the app, or save a copy.",
+                    Tab::Pairing => "Ghosted needs a pairing file from this computer to talk to your iPhone. Send it straight to the app, or save a copy.",
                 }));
 
                 // Install-only: signature countdown
@@ -665,7 +710,7 @@ impl eframe::App for App {
                                         ui.label(bold("Saved", 16.0));
                                         ui.label(muted(state::pairing_dir().display().to_string()));
                                         if ui.add(secondary("Show in folder")).clicked() {
-                                            let _ = std::process::Command::new("explorer").arg(state::pairing_dir()).spawn();
+                                            let _ = std::process::Command::new(OPEN_CMD).arg(state::pairing_dir()).spawn();
                                         }
                                     }
                                 }
@@ -706,7 +751,7 @@ impl eframe::App for App {
                             if ui.add_enabled(can_send, primary(sending).min_size(vec2(width, 46.0))).clicked() {
                                 start = Some(Mode::SendPairing);
                             }
-                            if ui.add_enabled(can, secondary("Save a copy to this PC").min_size(vec2(width, 44.0))).clicked() {
+                            if ui.add_enabled(can, secondary("Save a copy to this computer").min_size(vec2(width, 44.0))).clicked() {
                                 start = Some(Mode::SavePairing);
                             }
                         }

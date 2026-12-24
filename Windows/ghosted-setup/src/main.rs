@@ -1,4 +1,4 @@
-//! Ghosted Setup: one window takes a Windows PC + USB cable + free Apple ID to a working install.
+//! Ghosted Setup: one window takes a Windows, Mac or Linux computer + USB cable + free Apple ID to a working install.
 //! The steps live in `pipeline.rs`; `gui.rs` is the window.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]

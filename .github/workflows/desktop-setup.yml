@@ -1,0 +1,121 @@
+name: Build Mac and Linux setup apps
+
+# Builds Windows/ghosted-setup for macOS (Apple silicon + Intel) and Linux. On master it also
+# publishes them to the rolling `mac-setup-latest` and `linux-setup-latest` pre-releases.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["Windows/**", ".github/workflows/desktop-setup.yml"]
+  push:
+    branches: [master, main]
+    paths: ["Windows/**", ".github/workflows/desktop-setup.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: Windows/ghosted-setup
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Windows/ghosted-setup
+      - name: Build
+        run: cargo build --release --locked
+      - name: Unit tests
+        run: cargo test --release --locked
+      - name: Package
+        run: |
+          mkdir -p out
+          cp target/release/ghosted-setup out/ghosted-setup-linux
+          chmod +x out/ghosted-setup-linux
+          tar -C out -czf ../../ghosted-setup-linux.tar.gz ghosted-setup-linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ghosted-setup-linux
+          path: ghosted-setup-linux.tar.gz
+          retention-days: 30
+
+  mac:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: Windows/ghosted-setup
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Windows/ghosted-setup
+      - name: Add Intel target
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - name: Build both architectures
+        run: |
+          cargo build --release --locked --target aarch64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin
+      - name: Unit tests
+        run: cargo test --release --locked
+      - name: Make a universal Ghosted Setup.app
+        run: |
+          APP="Ghosted Setup.app"
+          mkdir -p "$APP/Contents/MacOS"
+          lipo -create -output "$APP/Contents/MacOS/ghosted-setup" \
+            target/aarch64-apple-darwin/release/ghosted-setup \
+            target/x86_64-apple-darwin/release/ghosted-setup
+          cat > "$APP/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleName</key><string>Ghosted Setup</string>
+            <key>CFBundleDisplayName</key><string>Ghosted Setup</string>
+            <key>CFBundleIdentifier</key><string>com.ssnn.GhostedSetup</string>
+            <key>CFBundleExecutable</key><string>ghosted-setup</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>0.1.0</string>
+            <key>LSMinimumSystemVersion</key><string>11.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          PLIST
+          # Ad-hoc signature so Apple silicon will run it (try to open it, then System Settings > Privacy & Security > Open Anyway).
+          codesign --force --deep --sign - "$APP"
+          ditto -c -k --keepParent "$APP" ../../ghosted-setup-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ghosted-setup-mac
+          path: ghosted-setup-mac.zip
+          retention-days: 30
+
+  release:
+    needs: [linux, mac]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ghosted-setup-linux
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: ghosted-setup-mac
+          path: .
+      - name: Publish rolling releases
+        run: |
+          gh release delete linux-setup-latest --cleanup-tag --yes || true
+          gh release create linux-setup-latest ghosted-setup-linux.tar.gz \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Ghosted Setup for Linux (latest)" \
+            --notes "Linux app: one window that downloads the latest Ghosted, signs and installs it over USB, and copies in the pairing file. Needs usbmuxd running. Built from $GITHUB_SHA."
+          gh release delete mac-setup-latest --cleanup-tag --yes || true
+          gh release create mac-setup-latest ghosted-setup-mac.zip \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Ghosted Setup for Mac (latest)" \
+            --notes "Mac app (Apple silicon and Intel): one window that downloads the latest Ghosted, signs and installs it over USB, and copies in the pairing file. Not notarized: try to open it, then go to System Settings > Privacy & Security and click Open Anyway. Built from $GITHUB_SHA."

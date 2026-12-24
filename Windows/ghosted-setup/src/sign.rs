@@ -2,6 +2,7 @@
 
 use anyhow::{Result, anyhow};
 use isideload::{
+    anisette::remote_v3::RemoteV3AnisetteProvider,
     auth::{
         apple_account::TwoFactorCallbackResponse,
         builder::AppleAccountBuilder,
@@ -36,7 +37,14 @@ pub async fn sign_and_install(
     password: &str,
 ) -> Result<Installed> {
     io.say("Signing in to Apple...");
+    // isideload keeps its anisette state in the current directory by default. A Mac app launched
+    // from Finder runs with "/" as its working directory, which is read-only, so sign-in failed with
+    // "Read-only file system". Keep it in the app's own data folder instead.
+    let anisette = RemoteV3AnisetteProvider::default_provider()
+        .map_err(|e| anyhow!("could not set up Apple sign-in: {e:?}"))?
+        .set_storage(Box::new(FsStorage::new(crate::state::dir().join("anisette"))));
     let account = AppleAccountBuilder::new(apple_id)
+        .anisette_provider(anisette)
         .login(password, {
             let io = io.clone();
             move |params| {

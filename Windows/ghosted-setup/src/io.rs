@@ -16,7 +16,7 @@ impl Mode {
         match self {
             Mode::Install => ["Find your iPhone", "Get Ghosted", "Sign and install"],
             Mode::SendPairing => ["Find your iPhone", "Make the pairing file", "Send to Ghosted"],
-            Mode::SavePairing => ["Find your iPhone", "Make the pairing file", "Save to this PC"],
+            Mode::SavePairing => ["Find your iPhone", "Make the pairing file", "Save to this computer"],
         }
     }
 }
