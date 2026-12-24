@@ -345,8 +345,9 @@ enum StepMapping {
 /// What the voice says. Kept out of the UI layer so the wording is tested.
 public enum NavigationSpeech {
     /// "300 metres", "1.5 kilometres" — rounded the way a person would say it.
-    public static func distance(_ meters: Double) -> String {
+    public static func distance(_ meters: Double, imperial: Bool = false) -> String {
         guard meters.isFinite else { return "" }
+        if imperial { return imperialDistance(meters) }
         if meters < 1000 {
             let n = max(50, Int((meters / 50).rounded()) * 50)
             return n >= 1000 ? "1 kilometre" : "\(n) metres"
@@ -356,13 +357,25 @@ public enum NavigationSpeech {
         return String(format: "%.1f kilometres", km)
     }
 
-    public static func text(for prompt: GuidancePrompt, step: RouteStep) -> String {
+    /// "300 feet", "0.5 miles", "1 mile" — feet below roughly a fifth of a mile.
+    private static func imperialDistance(_ meters: Double) -> String {
+        let feet = meters * 3.28084
+        if feet < 1000 {
+            let n = max(50, Int((feet / 50).rounded()) * 50)
+            if n < 1000 { return "\(n) feet" }
+        }
+        let miles = (meters / 1609.344 * 10).rounded() / 10
+        if miles == miles.rounded() { return "\(Int(miles)) mile\(miles == 1 ? "" : "s")" }
+        return String(format: "%.1f miles", miles)
+    }
+
+    public static func text(for prompt: GuidancePrompt, step: RouteStep, imperial: Bool = false) -> String {
         let instruction = step.instruction
         switch prompt.stage {
         case .now:
             return instruction
         case .far, .near:
-            return "In \(distance(prompt.distanceMeters)), " + instruction.prefix(1).lowercased() + instruction.dropFirst()
+            return "In \(distance(prompt.distanceMeters, imperial: imperial)), " + instruction.prefix(1).lowercased() + instruction.dropFirst()
         }
     }
 }

@@ -213,7 +213,7 @@ final class CarPlayNavigator: NSObject, CPMapTemplateDelegate, CPSearchTemplateD
                 let summary = "\(option.kind.title) · \(Format.duration(option.durationSeconds))"
                 let cameras = Format.count(option.cameraCount, "camera")
                 let choice = CPRouteChoice(summaryVariants: [summary],
-                                           additionalInformationVariants: ["\(Format.distance(option.distanceMeters)) · \(cameras)"],
+                                           additionalInformationVariants: ["\(Format.local(option.distanceMeters)) · \(cameras)"],
                                            selectionSummaryVariants: [summary])
                 choice.userInfo = option
                 return choice
@@ -278,7 +278,7 @@ final class CarPlayNavigator: NSObject, CPMapTemplateDelegate, CPSearchTemplateD
         publish(state, session: session, route: route)
         if let prompt = state.prompt, route.steps.indices.contains(prompt.stepIndex) {
             voice.enabled = model.settings.speakAlerts
-            voice.speak(NavigationSpeech.text(for: prompt, step: route.steps[prompt.stepIndex]))
+            voice.speak(NavigationSpeech.text(for: prompt, step: route.steps[prompt.stepIndex], imperial: Format.usesImperialUnits))
         }
     }
 

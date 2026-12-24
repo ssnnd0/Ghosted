@@ -456,3 +456,13 @@ enum PlaceFilter: String, CaseIterable {
 }
 
 #endif
+
+// MARK: - Units
+
+extension Format {
+    /// Miles and mph in the regions that use them on the road, kilometres elsewhere.
+    static let usesImperialUnits = Format.usesMilesPerHour(regionCode: Locale.current.region?.identifier)
+
+    /// A distance in the user's units. Use this on screen; `Format.distance(_:)` stays metric.
+    static func local(_ meters: Double) -> String { distance(meters, imperial: usesImperialUnits) }
+}

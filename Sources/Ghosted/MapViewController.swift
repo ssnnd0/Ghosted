@@ -556,7 +556,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
             stack.addArrangedSubview(infoRow(
                 symbol: "video.fill", tint: Theme.camera,
                 title: Format.count(model.cameras.count, "camera") + " loaded",
-                detail: near.map { "Nearest to the map centre: \(Format.distance($0))" }
+                detail: near.map { "Nearest to the map centre: \(Format.local($0))" }
                     ?? "None within 3 km of the map centre"))
         } else {
             // Trust state: no camera index. Say so calmly and point at the fix.
@@ -752,7 +752,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         time.font = Theme.digits(.title1, .bold)
         let arrival = Date().addingTimeInterval(option.durationSeconds)
         let delta = option.durationSeconds - fastest.durationSeconds
-        var line = [Format.distance(option.distanceMeters),
+        var line = [Format.local(option.distanceMeters),
                     "arrive \(arrival.formatted(date: .omitted, time: .shortened))"]
         if delta >= 60 { line.insert("+\(Format.duration(delta))", at: 0) }
         if option.candidate.traffic.isKnown { line.append(option.candidate.traffic.title.lowercased()) }
@@ -825,7 +825,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         let avoided = Set(fastest.hits.map(\.camera.id)).subtracting(option.hits.map(\.camera.id)).count
         var parts = [option.cameraCount == 0 ? "No mapped cameras" : Format.count(option.cameraCount, "camera") + " on route"]
         if avoided > 0 { parts.append("avoids \(avoided)") }
-        parts.append("\(Int(model.settings.avoidanceRadiusMeters)) m buffer")
+        parts.append("\(Format.local(model.settings.avoidanceRadiusMeters)) buffer")
         var detail: String? = nil
         if let same = option.sameAs { detail = "Same route as \(same.title)." }
         else if option.cameraCount > 0 && option.kind == .lowExposure { detail = "No detour found that avoids them." }
@@ -852,7 +852,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         let ends = UIStackView(arrangedSubviews: [
             Theme.label("Start", .caption2, color: .secondaryLabel),
             UIView(),
-            Theme.label(Format.distance(option.distanceMeters), .caption2, color: .secondaryLabel),
+            Theme.label(Format.local(option.distanceMeters), .caption2, color: .secondaryLabel),
         ])
         stack.addArrangedSubview(ends)
 
@@ -863,8 +863,8 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         }
         for hit in option.hits {
             let row = infoRow(symbol: "video.fill", tint: Theme.camera,
-                              title: "On route · at \(Format.distance(hit.along))",
-                              detail: "Passes \(Format.distance(hit.distance))" +
+                              title: "On route · at \(Format.local(hit.along))",
+                              detail: "Passes \(Format.local(hit.distance))" +
                                 (hit.camera.facingText.map { " · faces \($0)" } ?? ""))
             row.accessibilityTraits = .button
             row.addGestureRecognizer(ClosureTap { [weak self] in self?.inspect(hit.camera) })
@@ -874,7 +874,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         for hit in fastest.hits where !onRoute.contains(hit.camera.id) {
             let row = infoRow(symbol: "video.slash", tint: .secondaryLabel,
                               title: "Avoided by detour",
-                              detail: "Would pass \(Format.distance(hit.distance)) on the Fastest route")
+                              detail: "Would pass \(Format.local(hit.distance)) on the Fastest route")
             row.accessibilityTraits = .button
             row.addGestureRecognizer(ClosureTap { [weak self] in self?.inspect(hit.camera) })
             stack.addArrangedSubview(row)
@@ -1438,7 +1438,7 @@ final class MapViewController: UIViewController, MKMapViewDelegate, UITextFieldD
         guard let option = selectedOption, let from = origin, let to = destination else { return }
         let suggestion = [fromField.text, toField.text].compactMap { $0 }.joined(separator: " → ")
         Modal.prompt(from: self, symbol: "bookmark.fill", tint: .systemIndigo, title: "Save as favourite path",
-                     message: "\(mode.title) · \(Format.distance(option.distanceMeters))", placeholder: "Name",
+                     message: "\(mode.title) · \(Format.local(option.distanceMeters))", placeholder: "Name",
                      text: suggestion, sentences: true) { [weak self] typed in
             guard let self else { return }
             do {

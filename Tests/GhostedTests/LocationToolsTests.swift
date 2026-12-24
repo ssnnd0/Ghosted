@@ -215,3 +215,15 @@ struct TripStatsTests {
         #expect(!stats.hasData)
     }
 }
+
+@Suite("Imperial distances")
+struct ImperialDistanceTests {
+    @Test func feetThenMiles() {
+        #expect(Format.distance(100, imperial: true) == "330 ft")
+        #expect(Format.distance(1609.344, imperial: true) == "1.0 mi")
+        #expect(Format.distance(20_000, imperial: true) == "12 mi")
+    }
+    @Test func metricUnchanged() {
+        #expect(Format.distance(1500, imperial: false) == Format.distance(1500))
+    }
+}

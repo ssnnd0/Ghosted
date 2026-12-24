@@ -256,7 +256,7 @@ final class NearbyPlacesView: UIStackView {
 
     private func row(_ place: NearbyPlace) -> UIView {
         let info = infoRow(symbol: selected.symbol, tint: Theme.route, title: place.name,
-                           detail: [Format.distance(place.distance), place.subtitle]
+                           detail: [Format.local(place.distance), place.subtitle]
                                .filter { !$0.isEmpty }.joined(separator: " · "))
         info.accessibilityTraits = .button
         info.addGestureRecognizer(ClosureTap { [onDirections] in onDirections(place) })

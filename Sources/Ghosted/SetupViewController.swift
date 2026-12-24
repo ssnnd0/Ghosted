@@ -338,10 +338,10 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
             }
         case .buffer:
             content.text = "Camera buffer"
-            content.secondaryText = "\(Int(settings.avoidanceRadiusMeters)) m around each camera"
+            content.secondaryText = "\(Format.local(settings.avoidanceRadiusMeters)) around each camera"
             content.image = Tile.image("circle.dashed", Theme.camera)
             cell.accessoryView = stepper(value: settings.avoidanceRadiusMeters, label: "Camera buffer", cell: cell,
-                                         subtitle: { "\(Int($0)) m around each camera" }) { [weak self] v in
+                                         subtitle: { "\(Format.local($0)) around each camera" }) { [weak self] v in
                 self?.model.update { $0.avoidanceRadiusMeters = v }
             }
         case .none:
@@ -355,10 +355,10 @@ final class SetupViewController: UITableViewController, UIDocumentPickerDelegate
         switch row {
         case .alertDistance:
             content.text = "Alert distance"
-            content.secondaryText = "Warn \(Int(settings.alertRadiusMeters)) m before a camera"
+            content.secondaryText = "Warn \(Format.local(settings.alertRadiusMeters)) before a camera"
             content.image = Tile.image("bell.badge.fill", .systemRed)
             cell.accessoryView = stepper(value: settings.alertRadiusMeters, label: "Alert distance", cell: cell,
-                                         subtitle: { "Warn \(Int($0)) m before a camera" }) { [weak self] v in
+                                         subtitle: { "Warn \(Format.local($0)) before a camera" }) { [weak self] v in
                 self?.model.update { $0.alertRadiusMeters = v }
             }
         case .voice:

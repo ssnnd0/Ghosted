@@ -53,7 +53,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     private let speedValue = Theme.label("0", .title1, .heavy, lines: 1)
     private let speedUnit = Theme.label(nil, .caption2, .semibold, color: .secondaryLabel, lines: 1)
     private var stats = TripStats()
-    private let usesMph = Format.usesMilesPerHour(regionCode: Locale.current.region?.identifier)
+    private let usesMph = Format.usesImperialUnits
 
     private let bottomBar = Theme.panel(cornerRadius: 22)
     private let arrivalLabel = Theme.label(nil, .title3, .bold, lines: 1)
@@ -543,7 +543,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         guard let prompt = guideState?.prompt,
               option.candidate.steps.indices.contains(prompt.stepIndex) else { return }
         voice.enabled = model.settings.speakAlerts
-        voice.speak(NavigationSpeech.text(for: prompt, step: option.candidate.steps[prompt.stepIndex]))
+        voice.speak(NavigationSpeech.text(for: prompt, step: option.candidate.steps[prompt.stepIndex], imperial: Format.usesImperialUnits))
     }
 
     /// Heading-up, tilted camera that follows the simulated position.
@@ -578,7 +578,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
             bannerIcon.image = UIImage(systemName: step.symbolName)
             bannerIcon.tintColor = .white
             bannerTitle.text = step.kind == .arrive && state.distanceToNextMeters < 30
-                ? "Arrive" : Format.distance(state.distanceToNextMeters)
+                ? "Arrive" : Format.local(state.distanceToNextMeters)
             var detail = step.instruction
             if let then = state.following, then.kind != .arrive, state.distanceToNextMeters < 250 {
                 detail += " · then \(then.instruction.prefix(1).lowercased() + then.instruction.dropFirst())"
@@ -587,14 +587,14 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         } else if let next = ahead.first {
             bannerIcon.image = UIImage(systemName: "video.fill")
             bannerIcon.tintColor = Theme.camera
-            bannerTitle.text = "Camera in \(Format.distance(next.along - along))"
-            bannerDetail.text = "Passes \(Format.distance(next.distance))" +
+            bannerTitle.text = "Camera in \(Format.local(next.along - along))"
+            bannerDetail.text = "Passes \(Format.local(next.distance))" +
                 (next.camera.facingText.map { " · faces \($0)" } ?? "")
         } else if !ended {
             bannerIcon.image = UIImage(systemName: "checkmark.shield.fill")
             bannerIcon.tintColor = .systemGreen
             bannerTitle.text = "No cameras ahead"
-            bannerDetail.text = "\(Format.distance(remaining)) to destination"
+            bannerDetail.text = "\(Format.local(remaining)) to destination"
         }
         banner.accessibilityLabel = [bannerTitle.text, bannerDetail.text].compactMap { $0 }.joined(separator: ", ")
 
@@ -607,7 +607,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         let seconds = option.durationSeconds * (remaining / total) / speed
         let arrival = Date().addingTimeInterval(seconds)
         arrivalLabel.text = arrival.formatted(date: .omitted, time: .shortened)
-        metaLabel.text = [Format.duration(seconds), Format.distance(remaining),
+        metaLabel.text = [Format.duration(seconds), Format.local(remaining),
                           Format.count(ahead.count, "camera")]
             .joined(separator: " · ") + (source == .simulated ? " · \(Format.multiplier(multiplier))" : "")
         arrivalLabel.accessibilityLabel = "Arrival \(arrivalLabel.text ?? "")"
@@ -616,7 +616,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     /// The camera alert scales in, holds, and leaves on its own. Speech and haptics come from
     /// ProximityAlertManager.
     private func showAlert(_ alert: ProximityAlertManager.Alert) {
-        alertLabel.text = "Camera \(Format.distance(alert.distance)) ahead" +
+        alertLabel.text = "Camera \(Format.local(alert.distance)) ahead" +
             (alert.camera.facingText.map { " · faces \($0)" } ?? "")
         if alertStrip.alpha < 0.5 { Haptics.warning() }
         alertStrip.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
