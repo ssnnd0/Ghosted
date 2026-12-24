@@ -199,3 +199,19 @@ struct SpeedFormatTests {
         #expect(!Format.usesMilesPerHour(regionCode: nil))
     }
 }
+
+@Suite("Trip stats")
+struct TripStatsTests {
+    @Test func tracksTopAndAverageOfMovingSamples() {
+        var stats = TripStats()
+        [0, 10, 20, 0.1, .nan, -5].forEach { stats.record(speed: $0) }
+        #expect(stats.topSpeed == 20)
+        #expect(stats.averageSpeed == 15)
+        #expect(stats.hasData)
+    }
+    @Test func emptyTripHasNoData() {
+        let stats = TripStats()
+        #expect(stats.averageSpeed == 0)
+        #expect(!stats.hasData)
+    }
+}

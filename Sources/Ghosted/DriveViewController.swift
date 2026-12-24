@@ -52,6 +52,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     private let speedBadge = Theme.panel(cornerRadius: 16)
     private let speedValue = Theme.label("0", .title1, .heavy, lines: 1)
     private let speedUnit = Theme.label(nil, .caption2, .semibold, color: .secondaryLabel, lines: 1)
+    private var stats = TripStats()
     private let usesMph = Format.usesMilesPerHour(regionCode: Locale.current.region?.identifier)
 
     private let bottomBar = Theme.panel(cornerRadius: 22)
@@ -425,6 +426,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     }
 
     private func showSpeed(_ metersPerSecond: Double?) {
+        if let metersPerSecond { stats.record(speed: metersPerSecond) }
         let shown = Format.speed(metersPerSecond ?? 0, mph: usesMph)
         speedValue.text = "\(shown.value)"
         speedBadge.accessibilityValue = "\(shown.value) \(shown.unit)"
@@ -646,6 +648,10 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
             bannerDetail.text = source == .real
                 ? "You have reached your destination."
                 : "The simulated position is holding at the destination."
+            if stats.hasData {
+                let top = Format.speed(stats.topSpeed, mph: usesMph), avg = Format.speed(stats.averageSpeed, mph: usesMph)
+                bannerDetail.text = (bannerDetail.text ?? "") + " Top \(top.value) \(top.unit), average \(avg.value)."
+            }
             render(remaining: 0)
         case .failed(let reason):
             // Say what failed instead of freezing the map.
