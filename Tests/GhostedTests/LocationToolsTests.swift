@@ -181,3 +181,21 @@ struct JoystickReadingTests {
         #expect(Joystick.reading(dx: 1, dy: 1, radius: 0) == nil)
     }
 }
+
+@Suite("Speed formatting")
+struct SpeedFormatTests {
+    @Test func convertsToKmhAndMph() {
+        #expect(Format.speed(10, mph: false) == (36, "km/h"))
+        #expect(Format.speed(10, mph: true) == (22, "mph"))
+    }
+    @Test func invalidSpeedsReadAsZero() {
+        #expect(Format.speed(-1, mph: false).value == 0)
+        #expect(Format.speed(.nan, mph: true).value == 0)
+    }
+    @Test func mphRegions() {
+        #expect(Format.usesMilesPerHour(regionCode: "us"))
+        #expect(Format.usesMilesPerHour(regionCode: "GB"))
+        #expect(!Format.usesMilesPerHour(regionCode: "GE"))
+        #expect(!Format.usesMilesPerHour(regionCode: nil))
+    }
+}

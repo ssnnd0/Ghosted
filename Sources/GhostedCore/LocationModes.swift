@@ -120,12 +120,17 @@ public struct RealFix: Equatable, Sendable, Codable {
     /// Direction of travel in degrees from true north, when the phone is moving. Older stored
     /// fixes decode without it.
     public var course: Double?
+    /// Ground speed in metres per second, when the phone reports a valid one. Older stored fixes
+    /// decode without it.
+    public var speed: Double?
 
-    public init(coordinate: Coordinate, horizontalAccuracy: Double, timestamp: Date, course: Double? = nil) {
+    public init(coordinate: Coordinate, horizontalAccuracy: Double, timestamp: Date, course: Double? = nil,
+                speed: Double? = nil) {
         self.coordinate = coordinate
         self.horizontalAccuracy = horizontalAccuracy
         self.timestamp = timestamp
         self.course = course
+        self.speed = speed
     }
 }
 

@@ -142,10 +142,11 @@ Done:
   the same way before Apple search.
 
 Still open:
-- **Turn-by-turn.** Provider step data is not parsed, so the Drive banner shows the next camera,
-  and route details say steps are unavailable.
+- **Turn-by-turn.** Provider steps are parsed (`RouteStep`) and spoken by `NavigationVoice`; the
+  Drive banner falls back to the next camera when a provider returns no steps.
 - **Route drawing animation.** MapKit's polyline renderer has no stroke-end animation; routes fade in.
-- **Buffer trade-off.** The buffer setting does not yet show its time cost.
+- **Buffer trade-off.** The route card shows each option's extra time versus Fastest (`+N min`),
+  but the buffer setting itself does not preview its cost before you change it.
 - **Report camera.** Built as a local report: touch and hold the map, choose "Report a camera here…". It is stored on the phone (`reported-cameras.json`), merged into avoidance and alerts, and can be removed from the camera inspector. Nothing is uploaded, so there is still no DeFlock account flow.
 
 ## Not verified

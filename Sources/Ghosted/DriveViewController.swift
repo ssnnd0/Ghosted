@@ -49,6 +49,10 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
     private let sign = UIView()
     private let signCount = Theme.label("0", .title2, .heavy, color: .black, lines: 1)
     private let progressBar = ExposureBarView(axis: .vertical)
+    private let speedBadge = Theme.panel(cornerRadius: 16)
+    private let speedValue = Theme.label("0", .title1, .heavy, lines: 1)
+    private let speedUnit = Theme.label(nil, .caption2, .semibold, color: .secondaryLabel, lines: 1)
+    private let usesMph = Format.usesMilesPerHour(regionCode: Locale.current.region?.identifier)
 
     private let bottomBar = Theme.panel(cornerRadius: 22)
     private let arrivalLabel = Theme.label(nil, .title3, .bold, lines: 1)
@@ -298,6 +302,29 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         progressBar.configure(total: total, hits: option.hits)
         view.addSubview(progressBar)
 
+        // Current speed, like a car's speedometer. Simulated drives show the pace being streamed.
+        speedValue.font = Theme.digits(.title1, .heavy)
+        speedValue.textAlignment = .center
+        speedUnit.textAlignment = .center
+        speedUnit.text = Format.speed(0, mph: usesMph).unit
+        let speedStack = UIStackView(arrangedSubviews: [speedValue, speedUnit])
+        speedStack.axis = .vertical
+        speedStack.spacing = 0
+        speedStack.translatesAutoresizingMaskIntoConstraints = false
+        speedBadge.contentView.addSubview(speedStack)
+        speedBadge.isAccessibilityElement = true
+        speedBadge.accessibilityLabel = "Current speed"
+        speedBadge.accessibilityValue = "0 \(speedUnit.text ?? "")"
+        view.addSubview(speedBadge)
+        NSLayoutConstraint.activate([
+            speedStack.topAnchor.constraint(equalTo: speedBadge.contentView.topAnchor, constant: 8),
+            speedStack.bottomAnchor.constraint(equalTo: speedBadge.contentView.bottomAnchor, constant: -8),
+            speedStack.leadingAnchor.constraint(equalTo: speedBadge.contentView.leadingAnchor, constant: 10),
+            speedStack.trailingAnchor.constraint(equalTo: speedBadge.contentView.trailingAnchor, constant: -10),
+            speedBadge.widthAnchor.constraint(greaterThanOrEqualToConstant: 68),
+            speedBadge.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+        ])
+
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: sign.topAnchor, constant: 6),
             stack.bottomAnchor.constraint(equalTo: sign.bottomAnchor, constant: -6),
@@ -363,6 +390,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
             bottomBar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -8),
             bottomBar.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -4),
             progressBar.bottomAnchor.constraint(equalTo: bottomBar.topAnchor, constant: -24),
+            speedBadge.bottomAnchor.constraint(equalTo: bottomBar.topAnchor, constant: -12),
         ])
     }
 
@@ -396,7 +424,14 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
         session.onDriveEnded = nil
     }
 
+    private func showSpeed(_ metersPerSecond: Double?) {
+        let shown = Format.speed(metersPerSecond ?? 0, mph: usesMph)
+        speedValue.text = "\(shown.value)"
+        speedBadge.accessibilityValue = "\(shown.value) \(shown.unit)"
+    }
+
     private func apply(_ update: MovementUpdate) {
+        showSpeed(update.speed)
         along = max(0, total - update.distanceRemaining)
         car.coordinate = update.coordinate.cl
         car.heading = update.bearing
@@ -426,6 +461,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
             heading = Geo.bearing(option.candidate.polyline[0], option.candidate.polyline[1])
         }
         lastReal = coordinate
+        showSpeed(model.real.fix?.speed)
         car.coordinate = coordinate.cl
         car.heading = model.real.fix?.course ?? heading
         follow(coordinate, heading: car.heading ?? heading, animated: !firstFix)
@@ -629,6 +665,7 @@ final class DriveViewController: UIViewController, MKMapViewDelegate {
 
     private func togglePause() {
         paused.toggle()
+        if paused { showSpeed(0) }
         if paused { model.session.pause() } else { model.session.resume() }
         Theme.crossfade(pauseButton, duration: 0.15) {
             self.pauseButton.configuration?.image = UIImage(systemName: self.paused ? "play.fill" : "pause.fill")

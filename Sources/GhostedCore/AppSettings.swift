@@ -366,6 +366,20 @@ public enum Format {
         String(format: "%.5f, %.5f", c.latitude, c.longitude)
     }
 
+    /// Whether speeds are shown in mph. Only a few regions still use it on the road.
+    public static func usesMilesPerHour(regionCode: String?) -> Bool {
+        guard let code = regionCode?.uppercased() else { return false }
+        return ["US", "GB", "LR", "MM"].contains(code)
+    }
+
+    /// A speed in metres per second as a whole number and its unit, for a speedometer.
+    /// Invalid or negative speeds read as zero.
+    public static func speed(_ metersPerSecond: Double, mph: Bool) -> (value: Int, unit: String) {
+        guard metersPerSecond.isFinite, metersPerSecond > 0 else { return (0, mph ? "mph" : "km/h") }
+        let converted = metersPerSecond * (mph ? 2.236936 : 3.6)
+        return (Int(converted.rounded()), mph ? "mph" : "km/h")
+    }
+
     public static func multiplier(_ m: Double) -> String { String(format: "%.1f×", m) }
 
     public static func count(_ n: Int, _ singular: String, _ plural: String? = nil) -> String {
